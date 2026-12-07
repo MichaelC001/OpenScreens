@@ -16,6 +16,10 @@ public struct ConnectionSettings: Codable, Hashable, Sendable {
     /// ``minimumDesktopSize``.
     public var moreSpace: Bool
     public var displays: DisplayLayout
+    /// Which of a Mac's displays One Display shows in Standard and Full
+    /// Quality: the Mac's own identifier for it. Nil, or a display the Mac
+    /// no longer has, shows the first one it lists.
+    public var preferredDisplayID: UInt32?
     public var scaling: ScalingMode
     public var colorDepth: ColorDepth
     /// Frames per second requested from the remote computer.
@@ -99,6 +103,7 @@ public struct ConnectionSettings: Codable, Hashable, Sendable {
         resolution: ResolutionMode = .matchWindow,
         moreSpace: Bool = false,
         displays: DisplayLayout = .single,
+        preferredDisplayID: UInt32? = nil,
         scaling: ScalingMode = .fit,
         colorDepth: ColorDepth = .full,
         frameRate: Int = 60,
@@ -134,6 +139,7 @@ public struct ConnectionSettings: Codable, Hashable, Sendable {
         self.resolution = resolution
         self.moreSpace = moreSpace
         self.displays = displays
+        self.preferredDisplayID = preferredDisplayID
         self.scaling = scaling
         self.colorDepth = colorDepth
         self.frameRate = frameRate
@@ -173,6 +179,7 @@ public struct ConnectionSettings: Codable, Hashable, Sendable {
         resolution = try c.decodeIfPresent(ResolutionMode.self, forKey: .resolution) ?? d.resolution
         moreSpace = try c.decodeIfPresent(Bool.self, forKey: .moreSpace) ?? d.moreSpace
         displays = try c.decodeIfPresent(DisplayLayout.self, forKey: .displays) ?? d.displays
+        preferredDisplayID = try c.decodeIfPresent(UInt32.self, forKey: .preferredDisplayID)
         scaling = try c.decodeIfPresent(ScalingMode.self, forKey: .scaling) ?? d.scaling
         colorDepth = try c.decodeIfPresent(ColorDepth.self, forKey: .colorDepth) ?? d.colorDepth
         // Numbers are kept within what the interface can set. A record that

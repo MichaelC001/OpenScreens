@@ -44,6 +44,16 @@
         }
       }
     },
+    "%@ (%@)" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@（%2$@）"
+          }
+        }
+      }
+    },
     "%@ Copy" : {
       "localizations" : {
         "zh-Hans" : {
@@ -871,6 +881,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "蓝色"
+          }
+        }
+      }
+    },
+    "Bottom Display" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "下方显示器"
           }
         }
       }
@@ -1875,6 +1895,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "显示器"
+          }
+        }
+      }
+    },
+    "Display %lld" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "显示器%lld"
           }
         }
       }
@@ -3277,6 +3307,16 @@
         }
       }
     },
+    "Left Display" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "左侧显示器"
+          }
+        }
+      }
+    },
     "Let Go to Copy Here" : {
       "localizations" : {
         "zh-Hans" : {
@@ -3513,6 +3553,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "由%@开发。关注以了解后续动态："
+          }
+        }
+      }
+    },
+    "Main Display" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "主显示器"
           }
         }
       }
@@ -5337,6 +5387,16 @@
         }
       }
     },
+    "Right Display" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "右侧显示器"
+          }
+        }
+      }
+    },
     "Run" : {
       "localizations" : {
         "zh-Hans" : {
@@ -5833,6 +5893,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "快捷键"
+          }
+        }
+      }
+    },
+    "Show" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "显示"
           }
         }
       }
@@ -7751,6 +7821,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "显示或隐藏程序坞"
+          }
+        }
+      }
+    },
+    "Top Display" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "上方显示器"
           }
         }
       }

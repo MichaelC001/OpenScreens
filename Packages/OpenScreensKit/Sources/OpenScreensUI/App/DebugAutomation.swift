@@ -14,6 +14,7 @@ import SwiftUI
 ///     OPENSCREENS_RESOLUTION=matchWindow|remote
 ///     OPENSCREENS_MORE_SPACE=1                        a desktop at least 1024 points wide
 ///     OPENSCREENS_DISPLAYS=single|allCombined|twoVirtual
+///     OPENSCREENS_DISPLAY_ID=1                        the Mac's display One Display shows
 ///     OPENSCREENS_HOT_KEYS=1                          send ⌘Tab, ⌘Space and the like too
 ///     OPENSCREENS_LOG_KEYS=1                          print the keys the canvas sends (macOS)
 ///     OPENSCREENS_ALWAYS_TOOLBAR=1                    keep the toolbar in full screen (macOS)
@@ -152,6 +153,9 @@ enum DebugAutomation {
             settings.moreSpace = environment["OPENSCREENS_MORE_SPACE"] == "1"
             if let displays = environment["OPENSCREENS_DISPLAYS"].flatMap(DisplayLayout.init(rawValue:)) {
                 settings.displays = displays
+            }
+            if let displayID = environment["OPENSCREENS_DISPLAY_ID"].flatMap(UInt32.init) {
+                settings.preferredDisplayID = displayID
             }
             if environment["OPENSCREENS_HOT_KEYS"] == "1" {
                 settings.captureSystemShortcuts = true
@@ -447,6 +451,7 @@ enum DebugAutomation {
     ///     where=1           print where the picture is on this Mac's screen (macOS)
     ///     m=640,400         move the pointer to this pixel of the picture
     ///     menus=1           write the menu bar to OPENSCREENS_MENUS again (macOS)
+    ///     display=2         show this display of the Mac's, as its menu does
     ///     drop=/path@640,400  drop a file on the picture at that pixel
     ///     drag=300,300>900,200  press at the first pixel, drag to the second, let go
     ///     send=/path>~/Downloads  copy a file straight into a folder on the Mac
@@ -528,6 +533,9 @@ enum DebugAutomation {
                 let parts = argument.split(separator: ",").compactMap { Double($0) }
                 guard parts.count == 2 else { continue }
                 session.pointer(buttons: [], at: CGPoint(x: parts[0], y: parts[1]))
+            case "display":
+                session.update { $0.preferredDisplayID = UInt32(argument) }
+                print("automation: showing display \(argument)")
             case "c":
                 let parts = argument.split(separator: ",").compactMap { Double($0) }
                 guard parts.count == 2 else { continue }
@@ -750,6 +758,9 @@ enum DebugAutomation {
             ],
             "displayCount": session.engine.activeVideoDisplayCount,
             "displayFrames": session.arrangement.frames.map { [$0.minX, $0.minY, $0.width, $0.height] },
+            "remoteDisplays": session.engine.remoteDisplays.map {
+                [Double($0.id), $0.frame.minX, $0.frame.minY, $0.frame.width, $0.frame.height]
+            },
             "canDropFiles": session.canDropFiles,
             "canFetchFiles": session.canFetchFiles,
             "fileTransfers": session.fileTransfers.transfers.map { transfer in

@@ -77,3 +77,24 @@ struct DesktopSizeTests {
         #expect(settings.minimumDesktopSize == CGSize(width: 720, height: 600))
     }
 }
+
+@Suite("The display One Display shows")
+struct ChosenDisplaySettingTests {
+
+    @Test func noDisplayIsChosenAtFirst() {
+        #expect(ConnectionSettings().preferredDisplayID == nil)
+    }
+
+    @Test func settingsSavedBeforeThereWasAChoiceShowTheFirstDisplay() throws {
+        let decoded = try JSONDecoder().decode(ConnectionSettings.self, from: Data(#"{"displays":"single"}"#.utf8))
+        #expect(decoded.preferredDisplayID == nil)
+    }
+
+    @Test func theChoiceIsKept() throws {
+        var settings = ConnectionSettings()
+        settings.preferredDisplayID = 0x4280_0F3A
+        let decoded = try JSONDecoder().decode(ConnectionSettings.self, from: JSONEncoder().encode(settings))
+        #expect(decoded.preferredDisplayID == 0x4280_0F3A)
+        #expect(decoded == settings)
+    }
+}

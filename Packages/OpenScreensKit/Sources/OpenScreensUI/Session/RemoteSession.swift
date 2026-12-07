@@ -1280,6 +1280,9 @@ public final class RemoteSession: Identifiable {
             || (computer.remoteProtocol == .rdp && newSettings.windowsLook != old.windowsLook)
             || (newSettings.resolution != old.resolution && !resizesInPlace)
             || newSettings.displays != old.displays
+            // The display One Display shows is chosen as the session starts.
+            || (newSettings.displays == .single && newSettings.quality != .highPerformance
+                && newSettings.preferredDisplayID != old.preferredDisplayID)
             || newSettings.colorDepth != old.colorDepth
             || newSettings.cursor != old.cursor
             || newSettings.remoteAudio != old.remoteAudio
@@ -2267,6 +2270,8 @@ public final class RemoteSession: Identifiable {
             remoteSystem: .automatic,
             targetFrameRate: settings.frameRate,
             reconnectionPolicy: VNCReconnectionPolicy(isEnabled: settings.reconnectAutomatically))
+        // Which of the Mac's displays One Display shows.
+        configuration.preferredDisplayID = settings.preferredDisplayID
         // What the remote Mac lists the displays it creates as.
         configuration.virtualDisplayName = "OpenScreens Display"
         // And what it calls this device when it asks whoever is at it to
