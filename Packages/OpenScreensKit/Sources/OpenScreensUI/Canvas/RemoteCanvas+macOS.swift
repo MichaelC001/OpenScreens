@@ -88,6 +88,7 @@ public final class RemoteCanvasView: NSView {
                 track(.layout)
                 track(.cursor)
                 track(.focus)
+                track(.systemHotKeys)
             }
             NotificationCenter.default.addObserver(
                 self, selector: #selector(windowDidBecomeKey),
@@ -95,10 +96,17 @@ public final class RemoteCanvasView: NSView {
             NotificationCenter.default.addObserver(
                 self, selector: #selector(windowDidResignKey),
                 name: NSWindow.didResignKeyNotification, object: window)
+            NotificationCenter.default.addObserver(
+                self, selector: #selector(applicationDidChangeActivation),
+                name: NSApplication.didBecomeActiveNotification, object: nil)
+            NotificationCenter.default.addObserver(
+                self, selector: #selector(applicationDidChangeActivation),
+                name: NSApplication.didResignActiveNotification, object: nil)
             session.clipboard.setHostWindowActive(window?.isKeyWindow ?? true)
         } else {
             isTracking = false
             NotificationCenter.default.removeObserver(self)
+            SystemHotKeys.giveBack(from: self)
             session.clipboard.setHostWindowActive(false)
             releaseAllInput()
             stopEdgePan()
@@ -112,14 +120,33 @@ public final class RemoteCanvasView: NSView {
 
     @objc private func windowDidBecomeKey() {
         session.clipboard.setHostWindowActive(true)
+        updateSystemHotKeys()
     }
 
     @objc private func windowDidResignKey() {
+        SystemHotKeys.giveBack(from: self)
         session.clipboard.setHostWindowActive(false)
         releaseAllInput()
     }
 
+    @objc private func applicationDidChangeActivation() {
+        updateSystemHotKeys()
+    }
+
+    public override func becomeFirstResponder() -> Bool {
+        let accepted = super.becomeFirstResponder()
+        if accepted {
+            // The window makes this view its first responder only once this
+            // has returned.
+            DispatchQueue.main.async { [weak self] in
+                self?.updateSystemHotKeys()
+            }
+        }
+        return accepted
+    }
+
     public override func resignFirstResponder() -> Bool {
+        SystemHotKeys.giveBack(from: self)
         releaseAllInput()
         return super.resignFirstResponder()
     }
@@ -127,7 +154,7 @@ public final class RemoteCanvasView: NSView {
     // MARK: - Observation
 
     private enum Tracked: Sendable {
-        case layout, cursor, focus
+        case layout, cursor, focus, systemHotKeys
     }
 
     /// Re-runs one of the update passes whenever something it read changes.
@@ -138,6 +165,7 @@ public final class RemoteCanvasView: NSView {
             case .layout: applyLayout()
             case .cursor: applyCursor()
             case .focus: applyFocus()
+            case .systemHotKeys: updateSystemHotKeys()
             }
         } onChange: { [weak self] in
             Task { @MainActor [weak self] in
@@ -337,11 +365,19 @@ public final class RemoteCanvasView: NSView {
     }
 
     public override func mouseMoved(with event: NSEvent) {
+        if session.settings.captureSystemHotKeys {
+            updateSystemHotKeys()
+        }
         guard bounds.contains(convert(event.locationInWindow, from: nil)) else { return }
         sendPointer(event)
     }
 
+    public override func mouseEntered(with event: NSEvent) {
+        updateSystemHotKeys()
+    }
+
     public override func mouseExited(with event: NSEvent) {
+        updateSystemHotKeys()
         stopEdgePan()
     }
 
@@ -550,8 +586,36 @@ public final class RemoteCanvasView: NSView {
         return bounds.contains(convert(window.mouseLocationOutsideOfEventStream, from: nil))
     }
 
+    /// Whether ⌘Tab, ⌘Space and the other shortcuts the Mac keeps for itself
+    /// should come to this view, to be sent on: when the settings say so, the
+    /// session takes input, and this view has the keyboard in the active
+    /// window with the pointer over it. Moving the pointer off the remote
+    /// screen is how to use them on this Mac again.
+    private var wantsSystemHotKeys: Bool {
+        guard let window else { return false }
+        let settings = session.settings
+        return settings.captureSystemShortcuts && settings.captureSystemHotKeys
+            && session.canSendInput
+            && NSApp.isActive && window.isKeyWindow && window.attachedSheet == nil
+            && window.firstResponder === self
+            && pointerIsInside
+    }
+
+    private func updateSystemHotKeys() {
+        if wantsSystemHotKeys {
+            SystemHotKeys.setAside(for: self)
+        } else {
+            SystemHotKeys.giveBack(from: self)
+        }
+    }
+
     public override func keyDown(with event: NSEvent) {
         guard session.canSendInput else { return }
+        #if DEBUG
+        if Self.logsKeys {
+            print("automation: key \(event.keyCode) flags 0x\(String(event.modifierFlags.intersection(.deviceIndependentFlagsMask).rawValue, radix: 16))")
+        }
+        #endif
         let letter = commandLetter(of: event)
         if letter == "v" {
             // Flush any pending local clipboard change into the FIFO input
@@ -569,6 +633,10 @@ public final class RemoteCanvasView: NSView {
             session.hardwareKeyUp(key: Int(event.keyCode))
         }
     }
+
+    #if DEBUG
+    private static let logsKeys = ProcessInfo.processInfo.environment["OPENSCREENS_LOG_KEYS"] == "1"
+    #endif
 
     public override func keyUp(with event: NSEvent) {
         session.hardwareKeyUp(key: Int(event.keyCode))

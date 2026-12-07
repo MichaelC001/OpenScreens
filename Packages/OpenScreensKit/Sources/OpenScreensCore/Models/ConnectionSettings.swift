@@ -60,9 +60,13 @@ public struct ConnectionSettings: Codable, Hashable, Sendable {
     /// Tracking speed of the virtual pointer in trackpad mode.
     public var pointerSpeed: Double
     public var keyboardInput: KeyboardInputMode
-    /// Send system shortcuts (⌘Tab, ⌘Space, Mission Control…) to the remote
-    /// computer while its window is focused.
+    /// Send the shortcuts OpenScreens' own menus would take (⌘Q, ⌘W, ⌘H…) to
+    /// the remote computer while the pointer is over its screen.
     public var captureSystemShortcuts: Bool
+    /// Send the ones the Mac keeps for itself as well (⌘Tab, ⌘Space, Mission
+    /// Control, screenshots…), on the same terms. Only a Mac can hand these
+    /// over: on an iPad, iPadOS keeps them.
+    public var captureSystemHotKeys: Bool
     /// What three fingers swiped over the screen do.
     public var threeFingerSwipes: ThreeFingerSwipeAction
     /// Swap ⌘ and ⌃ for computers that are not Macs.
@@ -114,6 +118,7 @@ public struct ConnectionSettings: Codable, Hashable, Sendable {
         pointerSpeed: Double = 1.0,
         keyboardInput: KeyboardInputMode = .automatic,
         captureSystemShortcuts: Bool = true,
+        captureSystemHotKeys: Bool = false,
         threeFingerSwipes: ThreeFingerSwipeAction = .panPicture,
         swapCommandAndControl: Bool = true,
         sharedClipboard: Bool = true,
@@ -148,6 +153,7 @@ public struct ConnectionSettings: Codable, Hashable, Sendable {
         self.pointerSpeed = pointerSpeed
         self.keyboardInput = keyboardInput
         self.captureSystemShortcuts = captureSystemShortcuts
+        self.captureSystemHotKeys = captureSystemHotKeys
         self.threeFingerSwipes = threeFingerSwipes
         self.swapCommandAndControl = swapCommandAndControl
         self.sharedClipboard = sharedClipboard
@@ -199,6 +205,7 @@ public struct ConnectionSettings: Codable, Hashable, Sendable {
         pointerSpeed = try number(.pointerSpeed, in: 0.1...10, default: d.pointerSpeed)
         keyboardInput = try c.decodeIfPresent(KeyboardInputMode.self, forKey: .keyboardInput) ?? d.keyboardInput
         captureSystemShortcuts = try c.decodeIfPresent(Bool.self, forKey: .captureSystemShortcuts) ?? d.captureSystemShortcuts
+        captureSystemHotKeys = try c.decodeIfPresent(Bool.self, forKey: .captureSystemHotKeys) ?? d.captureSystemHotKeys
         threeFingerSwipes = try c.decodeIfPresent(ThreeFingerSwipeAction.self, forKey: .threeFingerSwipes) ?? d.threeFingerSwipes
         swapCommandAndControl = try c.decodeIfPresent(Bool.self, forKey: .swapCommandAndControl) ?? d.swapCommandAndControl
         sharedClipboard = try c.decodeIfPresent(Bool.self, forKey: .sharedClipboard) ?? d.sharedClipboard

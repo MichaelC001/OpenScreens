@@ -382,6 +382,11 @@ struct ConnectionSettingsForm: View {
             }
 
             Toggle("Send System Shortcuts", isOn: $settings.captureSystemShortcuts)
+            #if os(macOS)
+            if settings.captureSystemShortcuts {
+                Toggle("Include ⌘Tab and ⌘Space", isOn: $settings.captureSystemHotKeys)
+            }
+            #endif
 
             if !kind.isApple {
                 Toggle("Use ⌘ as Control", isOn: $settings.swapCommandAndControl)
@@ -407,9 +412,15 @@ struct ConnectionSettingsForm: View {
     }
 
     private var shortcutsFooter: String {
-        kind.isApple
+        let footer = kind.isApple
             ? String(localized: "With system shortcuts on, combinations such as ⌘Q and ⌘W act on the remote Mac while the pointer is over its screen.")
             : String(localized: "With ⌘ as Control, familiar shortcuts such as ⌘C and ⌘V work as Ctrl+C and Ctrl+V on the remote computer.")
+        #if os(macOS)
+        if settings.captureSystemShortcuts, settings.captureSystemHotKeys {
+            return RemoteSession.sentences(footer, String(localized: "⌘Tab, ⌘Space, Mission Control and the other shortcuts this Mac keeps for itself go to the remote computer too while the pointer is over its screen; move the pointer off it to use them here."))
+        }
+        #endif
+        return footer
     }
 
     private var privacySection: some View {

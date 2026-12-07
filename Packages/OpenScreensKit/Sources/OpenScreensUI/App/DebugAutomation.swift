@@ -14,6 +14,8 @@ import SwiftUI
 ///     OPENSCREENS_RESOLUTION=matchWindow|remote
 ///     OPENSCREENS_MORE_SPACE=1                        a desktop at least 1024 points wide
 ///     OPENSCREENS_DISPLAYS=single|allCombined|twoVirtual
+///     OPENSCREENS_HOT_KEYS=1                          send ⌘Tab, ⌘Space and the like too
+///     OPENSCREENS_LOG_KEYS=1                          print the keys the canvas sends (macOS)
 ///     OPENSCREENS_KEYBOARD=automatic|keystrokes|unicode
 ///     OPENSCREENS_OBSERVE=1                           watch without sending input
 ///     OPENSCREENS_REMOTE_AUDIO=0|1                    play the Mac's sound here
@@ -146,6 +148,10 @@ enum DebugAutomation {
             settings.moreSpace = environment["OPENSCREENS_MORE_SPACE"] == "1"
             if let displays = environment["OPENSCREENS_DISPLAYS"].flatMap(DisplayLayout.init(rawValue:)) {
                 settings.displays = displays
+            }
+            if environment["OPENSCREENS_HOT_KEYS"] == "1" {
+                settings.captureSystemShortcuts = true
+                settings.captureSystemHotKeys = true
             }
             if let keyboard = environment["OPENSCREENS_KEYBOARD"].flatMap(KeyboardInputMode.init(rawValue:)) {
                 settings.keyboardInput = keyboard

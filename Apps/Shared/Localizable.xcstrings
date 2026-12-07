@@ -2843,6 +2843,16 @@
         }
       }
     },
+    "Include ⌘Tab and ⌘Space" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "包括⌘Tab和⌘Space"
+          }
+        }
+      }
+    },
     "Insert" : {
       "localizations" : {
         "zh-Hans" : {
@@ -9071,6 +9081,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "•"
+          }
+        }
+      }
+    },
+    "⌘Tab, ⌘Space, Mission Control and the other shortcuts this Mac keeps for itself go to the remote computer too while the pointer is over its screen; move the pointer off it to use them here." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "指针位于远程电脑的屏幕上时，⌘Tab、⌘Space、调度中心以及这台Mac为自己保留的其他快捷键也会发送到远程电脑；将指针移出远程屏幕即可在这台Mac上使用它们。"
           }
         }
       }
