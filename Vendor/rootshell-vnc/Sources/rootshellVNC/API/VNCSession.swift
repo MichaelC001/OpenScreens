@@ -784,6 +784,21 @@ final class OrderedMediaPacketCoalescer: @unchecked Sendable {
 /// // In SwiftUI:
 /// RemoteDesktopView(session: session)
 /// ```
+/// One of the remote computer's displays, as it announced it.
+public struct VNCRemoteDisplay: Sendable, Equatable, Identifiable {
+    /// The computer's own identifier for the display, which
+    /// ``VNCConfiguration/preferredDisplayID`` takes.
+    public let id: UInt32
+    /// Where the display is in the arrangement of all of them, and how
+    /// large, in pixels, with the top left of the arrangement at the origin.
+    public let frame: CGRect
+
+    public init(id: UInt32, frame: CGRect) {
+        self.id = id
+        self.frame = frame
+    }
+}
+
 @MainActor
 @Observable
 public final class VNCSession {
@@ -968,6 +983,9 @@ public final class VNCSession {
     /// ordered as announced by the server (primary first). Standard mode uses
     /// these to present only the number of displays selected by the user.
     private(set) var remoteDisplayRegions: [CGRect] = []
+    /// The remote computer's displays, in the order it announced them.
+    /// Empty until it has, and for a server that does not.
+    public private(set) var remoteDisplays: [VNCRemoteDisplay] = []
     @ObservationIgnored
     private var remoteDisplayRegionByID: [UInt32: CGRect] = [:]
     @ObservationIgnored
@@ -1520,6 +1538,7 @@ public final class VNCSession {
         serverCapabilities = nil
         activeVideoDisplayCount = 1
         remoteDisplayRegions = []
+        remoteDisplays = []
         remoteDisplayRegionByID = [:]
         remoteDisplayRegionOrder = []
         invalidateStandardFramebufferPresentation()
@@ -1615,6 +1634,7 @@ public final class VNCSession {
         serverCapabilities = nil
         activeVideoDisplayCount = 1
         remoteDisplayRegions = []
+        remoteDisplays = []
         remoteDisplayRegionByID = [:]
         remoteDisplayRegionOrder = []
         invalidateStandardFramebufferPresentation()
@@ -2629,6 +2649,12 @@ public final class VNCSession {
         guard !screens.isEmpty else { return }
         let shownRegion = presentedFramebufferSurfaceRegion
         defer { showFramebufferAgainIfRegionChanged(from: shownRegion) }
+        remoteDisplays = screens.map {
+            VNCRemoteDisplay(id: $0.id, frame: CGRect(
+                x: Int($0.x), y: Int($0.y),
+                width: Int($0.width), height: Int($0.height)))
+        }
+        let screens = withShownDisplayFirst(screens, id: \.id)
         remoteDisplayRegionByID.removeAll(keepingCapacity: true)
         remoteDisplayRegionOrder = screens.map(\.id)
         remoteDisplayRegions = screens.map {
@@ -2648,6 +2674,13 @@ public final class VNCSession {
         guard !displays.isEmpty else { return }
         let shownRegion = presentedFramebufferSurfaceRegion
         defer { showFramebufferAgainIfRegionChanged(from: shownRegion) }
+        remoteDisplays = displays.compactMap { display in
+            guard display.width > 0, display.height > 0 else { return nil }
+            return VNCRemoteDisplay(id: display.displayIndex, frame: CGRect(
+                x: Int(display.originX), y: Int(display.originY),
+                width: Int(display.width), height: Int(display.height)))
+        }
+        let displays = withShownDisplayFirst(displays, id: \.displayIndex)
         remoteDisplayRegionByID.removeAll(keepingCapacity: true)
         remoteDisplayRegionOrder = displays.map(\.displayIndex)
         remoteDisplayRegions = displays.compactMap { display in
@@ -2662,6 +2695,30 @@ public final class VNCSession {
         }
         await installDeferredFramebufferFromRemoteDisplayLayoutIfPossible()
         applyDiscoveredRemoteMediaGeometry()
+    }
+
+    /// The display one-display mode is to show, if one was chosen. Only
+    /// Standard connections choose: High Performance shows the first
+    /// display, as it always has, or one the Mac makes for this client.
+    var shownDisplayPreference: UInt32? {
+        guard configuration.displayCount == 1,
+              configuration.videoQualityMode != .adaptive else { return nil }
+        return configuration.preferredDisplayID
+    }
+
+    /// Displays in the order they were announced, but for the one being
+    /// shown, which goes first: one display is the first of them to
+    /// everything that presents the picture. The transport chooses it by
+    /// the same rule, and a display that is not there leaves the order alone.
+    private func withShownDisplayFirst<Display>(
+        _ displays: [Display], id: (Display) -> UInt32
+    ) -> [Display] {
+        guard let preferred = shownDisplayPreference,
+              let index = displays.firstIndex(where: { id($0) == preferred }),
+              index > 0 else { return displays }
+        var ordered = displays
+        ordered.insert(ordered.remove(at: index), at: 0)
+        return ordered
     }
 
     /// ServerInit is the full physical desktop union, while Apple's media
@@ -3335,6 +3392,7 @@ public final class VNCSession {
             leftOverFramebufferPictureSize = framebufferPresenter.presentedPixelSize
         }
         remoteDisplayRegions = []
+        remoteDisplays = []
         remoteDisplayRegionByID = [:]
         remoteDisplayRegionOrder = []
         remoteCursor = nil
@@ -4327,6 +4385,7 @@ public final class VNCSession {
             preferFullQualityVideo: configuration.videoQualityMode == .fullQuality,
             targetFrameRate: configuration.targetFrameRate,
             displayCount: configuration.displayCount,
+            preferredDisplayID: shownDisplayPreference,
             requestsVirtualDisplays:
                 configuration.displaySizingMode == .matchClient,
             virtualDisplayName: configuration.virtualDisplayName,

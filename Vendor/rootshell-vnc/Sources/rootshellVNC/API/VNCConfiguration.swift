@@ -289,6 +289,13 @@ public struct VNCConfiguration: Sendable {
         }
     }
 
+    /// Which of the remote Mac's own displays ``DisplayMode/oneDisplay``
+    /// shows in Standard connections: the identifier one of
+    /// ``VNCSession/remoteDisplays`` has. Nil, or a display the Mac no longer
+    /// has, shows the first it announces. High Performance always shows the
+    /// first, or a display the Mac makes for this client.
+    public var preferredDisplayID: UInt32?
+
     /// What the remote Mac calls the virtual displays it creates for this
     /// session. With two displays each name gets its number appended.
     public var virtualDisplayName: String = "rootshell Virtual Display"

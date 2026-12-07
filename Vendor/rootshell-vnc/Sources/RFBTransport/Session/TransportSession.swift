@@ -794,6 +794,14 @@ public actor TransportSession {
     /// User-selected upper bound shared by Apple display selection, HEVC
     /// receiver negotiation, and virtual display configuration.
     private let requestedDisplayCount: Int
+    /// The display one-display mode shows, if one was chosen: the Mac's own
+    /// identifier for it. One the Mac does not announce leaves the choice to
+    /// the first it does, as when none was chosen.
+    private let preferredDisplayID: UInt32?
+    /// Classic ServerDisplayInfo arrives a record at a time. With a display
+    /// chosen, the selection waits for the end of the update in which the
+    /// records came, in case the chosen one is among the later ones.
+    private var classicDisplaySelectionCandidates: [AppleDisplayInfo] = []
     /// What the remote Mac calls the displays it creates for this session,
     /// in its Displays settings and wherever else it lists them.
     private let virtualDisplayName: String
@@ -972,6 +980,7 @@ public actor TransportSession {
         preferFullQualityVideo: Bool = false,
         targetFrameRate: Int = 60,
         displayCount: Int = 1,
+        preferredDisplayID: UInt32? = nil,
         requestsVirtualDisplays: Bool = false,
         virtualDisplayName: String = "rootshell Virtual Display",
         viewerName: String = "rootshell",
@@ -1051,6 +1060,7 @@ public actor TransportSession {
         self.sessionChoiceHandler = sessionChoiceHandler
         self.requiresServerIdentity = requiresServerIdentity
         self.requestedDisplayCount = min(2, max(1, displayCount))
+        self.preferredDisplayID = preferredDisplayID
         self.virtualDisplayName = virtualDisplayName
         self.viewerName = viewerName
         self.requestedFrameRate = max(1, min(120, targetFrameRate))
@@ -2906,8 +2916,13 @@ public actor TransportSession {
                 // The batched layout event below is additive and is used for
                 // atomic topology replacement/geometry recovery.
                 continuation?.yield(.displayInfo(info))
-                try await sendAppleStandardDisplaySelectionIfNeeded(
-                    display: info)
+                if let preferredDisplayID, info.displayIndex != preferredDisplayID {
+                    // Perhaps a later record of this update is the one.
+                    classicDisplaySelectionCandidates.append(info)
+                } else {
+                    try await sendAppleStandardDisplaySelectionIfNeeded(
+                        display: info)
+                }
                 // Feed to state machine (informational, no response)
                 let _ = stateMachine.handle(event: .receivedAppleDisplayInfo(info))
                 pixelData = Data()
@@ -3031,9 +3046,9 @@ public actor TransportSession {
                     let displayInfos = appleDisplayInfo2Records(payload)
                     completeAppleDisplayLayout = displayInfos
                     emitAppleDisplayInfoCompatibilityEvents(displayInfos)
-                    if let firstDisplay = displayInfos.first {
+                    if let display = preferredDisplay(in: displayInfos) {
                         try await sendAppleStandardDisplaySelectionIfNeeded(
-                            display: firstDisplay,
+                            display: display,
                             announcedDisplayCount: displayInfos.count)
                     }
                 }
@@ -3094,6 +3109,13 @@ public actor TransportSession {
             if rect.isSuccessfulDesktopResize {
                 pendingResize = rect
             }
+        }
+
+        if let firstCandidate = classicDisplaySelectionCandidates.first {
+            // The chosen display was not among this update's records.
+            classicDisplaySelectionCandidates.removeAll()
+            try await sendAppleStandardDisplaySelectionIfNeeded(
+                display: firstCandidate)
         }
 
         if let selectedDisplayResize = pendingSelectedDisplayResize {
@@ -3919,7 +3941,11 @@ public actor TransportSession {
             total += width * height
         }
         appleMediaActiveCaptureLumaSamples = aggregateLumaSamples
-        let first = displays[0]
+        // The display the stream carries: with displays of its own made for
+        // this client, the first of those; otherwise the one being shown.
+        let first = requestsVirtualDisplays
+            ? displays[0]
+            : preferredDisplay(in: displays) ?? displays[0]
         activeAppleMediaTilesPerFrame = selectedAppleMediaTilesPerFrame(
             pixelWidth: Int(first.width),
             pixelHeight: Int(first.height))
@@ -4012,18 +4038,28 @@ public actor TransportSession {
         if combinesAllDisplays {
             displayID = 0
         } else {
-            guard let firstDisplay = appleMediaDisplayInfos.first else {
+            guard let display = preferredDisplay(in: appleMediaDisplayInfos) else {
                 // DisplayInfo2 normally precedes 0x455/0x456. If it does not,
                 // wait for a later control record rather than sending display
                 // ID zero, which is not a portable alias for the main screen.
                 return
             }
-            displayID = firstDisplay.displayIndex
+            displayID = display.displayIndex
         }
         sentAppleMediaInitialSetDisplay = true
         try await sendAppleMediaControlPayload(appleSetDisplayMessage(
             isGlobal: combinesAllDisplays,
             displayID: displayID))
+    }
+
+    /// The display one-display mode is to show, of those announced: the
+    /// chosen one, or else the first.
+    private func preferredDisplay(in displays: [AppleDisplayInfo]) -> AppleDisplayInfo? {
+        if let preferredDisplayID,
+           let chosen = displays.first(where: { $0.displayIndex == preferredDisplayID }) {
+            return chosen
+        }
+        return displays.first
     }
 
     private func sendAppleStandardDisplaySelectionIfNeeded(

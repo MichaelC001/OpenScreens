@@ -1645,6 +1645,119 @@ final class TransportSessionScriptedTests: XCTestCase {
         await session.disconnect()
     }
 
+    /// The display One Display shows when one has been chosen, as a
+    /// framebuffer update of the given rectangles announces them: what
+    /// SetDisplay messages went out, and the size the framebuffer took.
+    private func selectedDisplay(
+        preferring preferredDisplayID: UInt32?,
+        announcedBy rectangles: [(header: Data, payload: Data)]
+    ) async throws -> (sent: Data, resize: FramebufferRect?) {
+        let connection = ScriptedRFBConnection()
+        var script = ProtocolVersion.apple.wireBytes()
+        script.append(contentsOf: [1, SecurityType.none.rawValue])
+        script.append(contentsOf: [0, 0, 0, 0])
+        script.append(Self.serverInitMessage(
+            width: 6, height: 2, name: "apple-two-displays"))
+        script.append(Self.framebufferUpdate(rectangles))
+        await connection.enqueueServerBytes(script)
+
+        let session = TransportSession(
+            host: "apple-two-displays.test",
+            port: 5900,
+            password: "",
+            preferredEncodings: Self.appleDCTEncodings,
+            displayCount: 1,
+            preferredDisplayID: preferredDisplayID,
+            connection: connection)
+        let updateTask = Task { () -> FramebufferRect? in
+            for await event in session.events {
+                guard case .framebufferUpdate(let rects) = event else { continue }
+                try? await session.finishFramebufferUpdate()
+                return rects.last?.0
+            }
+            return nil
+        }
+        try await session.connect()
+        let lastRect = await Self.withTimeout(seconds: 2) {
+            await updateTask.value
+        } ?? nil
+        let sent = await connection.sentBytes()
+        await session.disconnect()
+        return (sent, lastRect)
+    }
+
+    /// The built-in display first, to the right of the larger external one,
+    /// as in the test above.
+    private static let builtInAndExternal = [
+        AppleDisplayInfo(displayIndex: 1, originX: 4, originY: 0, width: 2, height: 1, flags: 0),
+        AppleDisplayInfo(displayIndex: 3, originX: 0, originY: 0, width: 4, height: 2, flags: 0),
+    ]
+
+    private static func setDisplayMessage(_ displayID: UInt32) -> Data {
+        var message = Data([0x0d, 0x00, 0x00, 0x00])
+        message.append(uint32Bytes(displayID))
+        return message
+    }
+
+    func testAppleStandardOneDisplayShowsTheChosenDisplay() async throws {
+        let (sent, resize) = try await selectedDisplay(
+            preferring: 3,
+            announcedBy: [(
+                Self.rectangleHeader(x: 0, y: 0, width: 0, height: 0, encoding: 1105),
+                appleDisplayInfo2TestPayload(displays: Self.builtInAndExternal)
+            )])
+        XCTAssertEqual(Self.occurrenceCount(of: Self.setDisplayMessage(3), in: sent), 1)
+        XCTAssertEqual(Self.occurrenceCount(of: Self.setDisplayMessage(1), in: sent), 0)
+        XCTAssertEqual(resize?.encoding, .desktopSize)
+        XCTAssertEqual(resize?.width, 4)
+        XCTAssertEqual(resize?.height, 2)
+    }
+
+    func testAppleStandardOneDisplayShowsTheFirstWhenTheChosenOneIsGone() async throws {
+        let (sent, resize) = try await selectedDisplay(
+            preferring: 9,
+            announcedBy: [(
+                Self.rectangleHeader(x: 0, y: 0, width: 0, height: 0, encoding: 1105),
+                appleDisplayInfo2TestPayload(displays: Self.builtInAndExternal)
+            )])
+        XCTAssertEqual(Self.occurrenceCount(of: Self.setDisplayMessage(1), in: sent), 1)
+        XCTAssertEqual(Self.occurrenceCount(of: Self.setDisplayMessage(9), in: sent), 0)
+        XCTAssertEqual(resize?.width, 2)
+        XCTAssertEqual(resize?.height, 1)
+    }
+
+    func testClassicDisplayInfoWaitsForTheChosenDisplaysRecord() async throws {
+        let records = Self.builtInAndExternal.map { display in
+            (
+                header: Self.rectangleHeader(
+                    x: 0, y: 0, width: 0, height: 0,
+                    encoding: Encoding.serverDisplayInfo.rawValue),
+                payload: Self.appleDisplayInfoPayload(display)
+            )
+        }
+        let (sent, resize) = try await selectedDisplay(preferring: 3, announcedBy: records)
+        XCTAssertEqual(Self.occurrenceCount(of: Self.setDisplayMessage(3), in: sent), 1)
+        XCTAssertEqual(Self.occurrenceCount(of: Self.setDisplayMessage(1), in: sent), 0)
+        XCTAssertEqual(resize?.width, 4)
+        XCTAssertEqual(resize?.height, 2)
+    }
+
+    func testClassicDisplayInfoShowsTheFirstWhenNoRecordIsTheChosenDisplay() async throws {
+        let records = Self.builtInAndExternal.map { display in
+            (
+                header: Self.rectangleHeader(
+                    x: 0, y: 0, width: 0, height: 0,
+                    encoding: Encoding.serverDisplayInfo.rawValue),
+                payload: Self.appleDisplayInfoPayload(display)
+            )
+        }
+        let (sent, resize) = try await selectedDisplay(preferring: 9, announcedBy: records)
+        XCTAssertEqual(Self.occurrenceCount(of: Self.setDisplayMessage(1), in: sent), 1)
+        XCTAssertEqual(Self.occurrenceCount(of: Self.setDisplayMessage(3), in: sent), 0)
+        XCTAssertEqual(resize?.width, 2)
+        XCTAssertEqual(resize?.height, 1)
+    }
+
     func testAppleStandardSoleDisplayAnnouncementDoesNotResetBootstrapSelection() async throws {
         let connection = ScriptedRFBConnection()
         let width: UInt16 = 2
