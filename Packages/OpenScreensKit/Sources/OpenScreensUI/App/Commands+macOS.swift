@@ -90,6 +90,9 @@ struct SessionCommands: Commands {
                     get: { model.settings.showsStatisticsOverlay },
                     set: { model.settings.showsStatisticsOverlay = $0 }))
                     .keyboardShortcut("i", modifiers: Self.local)
+                Toggle("Always Show Toolbar in Full Screen", isOn: Binding(
+                    get: { model.settings.alwaysShowsToolbarInFullScreen },
+                    set: { model.settings.alwaysShowsToolbarInFullScreen = $0 }))
             }
         }
 

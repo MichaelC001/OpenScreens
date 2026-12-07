@@ -163,6 +163,11 @@ struct SessionWindow: View {
             .toolbar {
                 SessionToolbar(session: session)
             }
+            // In full screen the remote screen gets all of it: the title and
+            // toolbar come back with the menu bar when the pointer goes to
+            // the top, unless they are to stay.
+            .windowToolbarFullScreenVisibility(
+                model.settings.alwaysShowsToolbarInFullScreen ? .visible : .onHover)
             .focusedSceneValue(\.activeSession, session)
             .frame(minWidth: 480, minHeight: 320)
             .onDisappear {

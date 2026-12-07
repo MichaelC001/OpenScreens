@@ -695,6 +695,16 @@
         }
       }
     },
+    "Always Show Toolbar in Full Screen" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在全屏幕模式下始终显示工具栏"
+          }
+        }
+      }
+    },
     "An access token lets OpenScreens read the list of devices in your tailnet, and nothing else is asked of it. Leave the tailnet as “-” to use the one the token belongs to. Access tokens expire after at most 90 days; an OAuth client does not." : {
       "localizations" : {
         "zh-Hans" : {

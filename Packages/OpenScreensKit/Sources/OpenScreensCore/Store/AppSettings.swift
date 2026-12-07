@@ -39,6 +39,13 @@ public final class AppSettings {
         didSet { defaults.set(showsStatisticsOverlay, forKey: Key.showsStatistics) }
     }
 
+    /// Keep a session window's title and toolbar on screen in full screen.
+    /// Off, they slide away with the menu bar and come back when the pointer
+    /// goes to the top of the screen, so the remote screen has all of it.
+    public var alwaysShowsToolbarInFullScreen: Bool {
+        didSet { defaults.set(alwaysShowsToolbarInFullScreen, forKey: Key.alwaysShowsToolbarInFullScreen) }
+    }
+
     /// Keep this device awake while a session is open.
     public var keepsDisplayAwake: Bool {
         didSet { defaults.set(keepsDisplayAwake, forKey: Key.keepsAwake) }
@@ -132,6 +139,7 @@ public final class AppSettings {
         showsNearbyComputers = defaults.object(forKey: Key.showsNearby) as? Bool ?? true
         savesSessionPreviews = defaults.object(forKey: Key.savesPreviews) as? Bool ?? true
         showsStatisticsOverlay = defaults.bool(forKey: Key.showsStatistics)
+        alwaysShowsToolbarInFullScreen = defaults.bool(forKey: Key.alwaysShowsToolbarInFullScreen)
         keepsDisplayAwake = defaults.object(forKey: Key.keepsAwake) as? Bool ?? true
         confirmsDisconnect = defaults.bool(forKey: Key.confirmsDisconnect)
         hapticFeedback = defaults.object(forKey: Key.haptics) as? Bool ?? true
@@ -162,6 +170,7 @@ public final class AppSettings {
         showsNearbyComputers = fresh.showsNearbyComputers
         savesSessionPreviews = fresh.savesSessionPreviews
         showsStatisticsOverlay = fresh.showsStatisticsOverlay
+        alwaysShowsToolbarInFullScreen = fresh.alwaysShowsToolbarInFullScreen
         keepsDisplayAwake = fresh.keepsDisplayAwake
         confirmsDisconnect = fresh.confirmsDisconnect
         hapticFeedback = fresh.hapticFeedback
@@ -192,6 +201,7 @@ public final class AppSettings {
         static let showsNearby = "showsNearbyComputers"
         static let savesPreviews = "savesSessionPreviews"
         static let showsStatistics = "showsStatisticsOverlay"
+        static let alwaysShowsToolbarInFullScreen = "alwaysShowsToolbarInFullScreen"
         static let keepsAwake = "keepsDisplayAwake"
         static let confirmsDisconnect = "confirmsDisconnect"
         static let haptics = "hapticFeedback"
@@ -212,7 +222,7 @@ public final class AppSettings {
 
         static let all = [
             defaultConnection, libraryLayout, librarySort, showsNearby, savesPreviews,
-            showsStatistics, keepsAwake, confirmsDisconnect, haptics, toolbarItems,
+            showsStatistics, alwaysShowsToolbarInFullScreen, keepsAwake, confirmsDisconnect, haptics, toolbarItems,
             customShortcuts, requiresAuthentication, syncsWithICloud, tailscaleEnabled,
             tailnet, hidesOfflineTailscale, menuBarItem, controlsEdge, keepsControlsVisible,
         ]

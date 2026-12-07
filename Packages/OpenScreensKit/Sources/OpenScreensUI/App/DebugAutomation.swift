@@ -16,6 +16,7 @@ import SwiftUI
 ///     OPENSCREENS_DISPLAYS=single|allCombined|twoVirtual
 ///     OPENSCREENS_HOT_KEYS=1                          send ⌘Tab, ⌘Space and the like too
 ///     OPENSCREENS_LOG_KEYS=1                          print the keys the canvas sends (macOS)
+///     OPENSCREENS_ALWAYS_TOOLBAR=1                    keep the toolbar in full screen (macOS)
 ///     OPENSCREENS_KEYBOARD=automatic|keystrokes|unicode
 ///     OPENSCREENS_OBSERVE=1                           watch without sending input
 ///     OPENSCREENS_REMOTE_AUDIO=0|1                    play the Mac's sound here
@@ -122,6 +123,9 @@ enum DebugAutomation {
         setvbuf(stdout, nil, _IOLBF, 0)
         if environment["OPENSCREENS_STATISTICS"] == "1" {
             model.settings.showsStatisticsOverlay = true
+        }
+        if let always = environment["OPENSCREENS_ALWAYS_TOOLBAR"] {
+            model.settings.alwaysShowsToolbarInFullScreen = always == "1"
         }
         if let level = environment["OPENSCREENS_ENGINE_LOG"] {
             // The engine logs privately to the system log, which cannot be
