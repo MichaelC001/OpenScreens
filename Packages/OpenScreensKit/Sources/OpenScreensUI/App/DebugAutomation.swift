@@ -83,22 +83,30 @@ enum DebugAutomation {
         Task {
             // The menus are made after the first window is.
             try? await Task.sleep(for: .seconds(2))
-            var lines: [String] = []
-            func walk(_ menu: NSMenu, depth: Int) {
-                menu.update()
-                for item in menu.items {
-                    let title = item.isSeparatorItem ? "---" : item.title
-                    lines.append(String(repeating: "\t", count: depth) + title)
-                    if let submenu = item.submenu {
-                        walk(submenu, depth: depth + 1)
-                    }
+            writeMenus(to: path)
+        }
+    }
+
+    /// The menu bar as it is now, a level to a tab, a ✓ before what is
+    /// chosen.
+    private static func writeMenus(to path: String) {
+        var lines: [String] = []
+        func walk(_ menu: NSMenu, depth: Int) {
+            // SwiftUI fills a menu in as it opens.
+            menu.delegate?.menuNeedsUpdate?(menu)
+            menu.update()
+            for item in menu.items {
+                let title = item.isSeparatorItem ? "---" : (item.state == .on ? "✓ " : "") + item.title
+                lines.append(String(repeating: "\t", count: depth) + title)
+                if let submenu = item.submenu {
+                    walk(submenu, depth: depth + 1)
                 }
             }
-            if let menu = NSApp.mainMenu {
-                walk(menu, depth: 0)
-            }
-            try? lines.joined(separator: "\n").write(toFile: path, atomically: true, encoding: .utf8)
         }
+        if let menu = NSApp.mainMenu {
+            walk(menu, depth: 0)
+        }
+        try? lines.joined(separator: "\n").write(toFile: path, atomically: true, encoding: .utf8)
     }
     #endif
 
@@ -108,6 +116,8 @@ enum DebugAutomation {
               let address = environment["OPENSCREENS_CONNECT"],
               var target = ConnectionTarget(text: address) else { return }
         didStart = true
+        // A line at a time, so that a script can follow along as it happens.
+        setvbuf(stdout, nil, _IOLBF, 0)
         if environment["OPENSCREENS_STATISTICS"] == "1" {
             model.settings.showsStatisticsOverlay = true
         }
@@ -423,6 +433,10 @@ enum DebugAutomation {
     ///                       code and the flags that are down afterwards
     ///     c=640,400         click at this pixel of the picture
     ///     win=1100x640      resize the session's window (macOS), in points
+    ///     fs=1              take the session's window in or out of full screen (macOS)
+    ///     where=1           print where the picture is on this Mac's screen (macOS)
+    ///     m=640,400         move the pointer to this pixel of the picture
+    ///     menus=1           write the menu bar to OPENSCREENS_MENUS again (macOS)
     ///     drop=/path@640,400  drop a file on the picture at that pixel
     ///     drag=300,300>900,200  press at the first pixel, drag to the second, let go
     ///     send=/path>~/Downloads  copy a file straight into a folder on the Mac
@@ -479,7 +493,31 @@ enum DebugAutomation {
                 frame.origin.y += frame.height - parts[1]
                 frame.size = CGSize(width: parts[0], height: parts[1])
                 window.setFrame(frame, display: true)
+            case "fs":
+                guard let window = NSApp.windows.lazy.compactMap({ findCanvas(in: $0.contentView)?.window }).first
+                else { continue }
+                window.toggleFullScreen(nil)
+                try? await Task.sleep(for: .seconds(2))
+            case "menus":
+                // Again, to see them as a session has them.
+                if let path = ProcessInfo.processInfo.environment["OPENSCREENS_MENUS"] {
+                    writeMenus(to: path)
+                }
+            case "where":
+                guard let canvas = NSApp.windows.lazy.compactMap({ findCanvas(in: $0.contentView) }).first,
+                      let window = canvas.window, let screen = window.screen else { continue }
+                // In the screen's pixels from its top left, as a picture of
+                // it has them, for a session to this Mac to point at.
+                let frame = window.convertToScreen(canvas.convert(canvas.bounds, to: nil))
+                let scale = screen.backingScaleFactor
+                let top = (screen.frame.maxY - frame.maxY) * scale
+                let left = (frame.minX - screen.frame.minX) * scale
+                print("automation: canvas at \(Int(left)),\(Int(top)) size \(Int(frame.width * scale))x\(Int(frame.height * scale)) center \(Int(left + frame.width * scale / 2)),\(Int(top + frame.height * scale / 2)) screen \(Int(screen.frame.width * scale))x\(Int(screen.frame.height * scale)) key=\(window.isKeyWindow) active=\(NSApp.isActive) fullScreen=\(window.styleMask.contains(.fullScreen))")
             #endif
+            case "m":
+                let parts = argument.split(separator: ",").compactMap { Double($0) }
+                guard parts.count == 2 else { continue }
+                session.pointer(buttons: [], at: CGPoint(x: parts[0], y: parts[1]))
             case "c":
                 let parts = argument.split(separator: ",").compactMap { Double($0) }
                 guard parts.count == 2 else { continue }
