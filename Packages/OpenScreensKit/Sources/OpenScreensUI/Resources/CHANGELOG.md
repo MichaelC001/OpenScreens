@@ -3,6 +3,55 @@
 Notable changes to OpenScreens. Versions follow
 [Semantic Versioning](https://semver.org).
 
+## 1.6.6
+
+- **⌘Tab and ⌘Space on the remote computer.** Send System Shortcuts sends
+  ⌘Q, ⌘W and the like to the remote computer while the pointer is over its
+  screen, but ⌘Tab, ⌘Space, Mission Control and the other shortcuts macOS
+  keeps for itself stayed on your Mac. On a Mac, a computer's Keyboard
+  settings now have Include ⌘Tab and ⌘Space under it. Turned on, those go
+  to the remote computer too, on the same terms. Move the pointer off the
+  remote screen, or switch to another window or app, and they work on your
+  Mac again; if OpenScreens quits, even unexpectedly, your Mac has them
+  back. It is off until you turn it on. Tried on macOS 27. An iPad keeps
+  these shortcuts for itself. This follows djholt's #27.
+- **Full screen is all remote screen.** In full screen a session window
+  kept its title and toolbar, and the remote screen lost a strip at the top.
+  They now go away with the menu bar and come back when you move the pointer
+  to the top of the screen. To keep them, choose View > Always Show Toolbar
+  in Full Screen. This follows V55555V's #28.
+- **Choose which of a Mac's displays to show.** In Standard and Full
+  Quality, One Display showed a Mac's main display, the one with the menu
+  bar, and no other. The Display menu (on a Mac, Remote > Display) now lists
+  the Mac's displays by where they are, with their sizes — Main Display and
+  Bottom Display, say — and shows the one you pick. OpenScreens remembers
+  the choice for that computer; if the display is gone, the main one is
+  shown. So an iPad can show a MacBook's external display on its own. High
+  Performance shows the main display, or a display made for the session, as
+  before. This follows Kh05ifr4nD's #29.
+- **Fewer paste prompts on iPhone and iPad.** With the clipboard shared,
+  OpenScreens read your device's clipboard when it changed and each time you
+  came back to the app, and the system can ask before each read of what
+  another app copied: coming back to OpenScreens could ask again and again.
+  It now reads only when there is something it could send, and after Don't
+  Allow it stops asking for the rest of the connection; Send Clipboard asks
+  again. To never be asked, set Paste from Other Apps to Allow on
+  OpenScreens' page in the Settings app. Kh05ifr4nD reported this in #30,
+  where inside LiveContainer the prompt stopped responding.
+- **A clean picture on a Mac's other displays in Standard.** Standard could
+  show diagonal corruption on a Mac's external display while its built-in
+  display stayed clear. When the Mac copied part of the screen from a spot
+  between the 8-pixel tiles OpenScreens decodes, a later refresh of that
+  copy took its pixels from the wrong place. Kh05ifr4nD found the cause and
+  fixed it in #31, with a test that tries every such spot.
+- **OpenScreens is now under the GPL.** From this version OpenScreens is
+  under the GNU General Public License, version 3 or (at your option) any
+  later version, where it was under the MIT License. It stays free and open
+  source: anyone can use it, change it and pass it on, and whatever is built
+  from it is passed on with its source, under the same terms. Releases up to
+  1.6.5 remain under the MIT License, and NOTICE.md lists the parts that
+  stay under it.
+
 ## 1.6.5
 
 - **Log in at a Mac's lock screen.** Offer to Type the Password at the

@@ -193,6 +193,28 @@ them, compressed, with its id echoed. A viewer that asks on every state
 change fetches the whole pasteboard every two seconds and, if it shares the
 clipboard, writes it over the local one each time.
 
+## One of several displays
+
+In Standard and Full Quality a Mac with more than one display describes
+them in a rectangle of encoding 1105 (DisplayInfo2) or -300
+(ServerDisplayInfo): for each, the identifier macOS gives it, its
+`CGDirectDisplayID`, and where it is. The main display, the one with the
+menu bar, comes first, as `CGGetActiveDisplayList` lists them, wherever
+it is, and the positions are moved so that the top-left corner of all of
+them together is (0, 0). A Mac mini with a 1920 × 1080 display placed to
+the left of its 3440 × 1440 one listed the 3440 × 1440 display first, at
+(1920, 0), and the other at (0, 0).
+
+A viewer picks one with
+
+    0d 00 00 00 <display id: u32>
+
+From then on the framebuffer is that display alone, at its size, and the
+pointer positions the viewer sends are within it: on that Mac mini, with
+the 1920 × 1080 display picked, (960, 540) put the pointer at (-960, 540)
+in macOS's own coordinates, the middle of that display, and (1900, 1060)
+at (-20, 1060).
+
 ## Virtual displays
 
 High Performance mode can replace the Mac's displays with virtual ones the

@@ -343,7 +343,8 @@ to the same Macs. What OpenScreens adds:
   it can show; ask for more space when you want the room instead.
 - **One display, all of them side by side, or two virtual displays** of your
   own, which share the window: beside each other when it is wide, one above
-  the other on a phone held upright.
+  the other on a phone held upright. In Standard and Full Quality, One
+  Display shows whichever of the Mac's displays you pick.
 - **Standard and Full Quality** modes for every Mac, and for Windows, Linux
   and Raspberry Pi computers running a VNC server. A VNC server with a
   desktop of its own, such as TigerVNC, makes it the size of your window
@@ -377,6 +378,8 @@ to the same Macs. What OpenScreens adds:
 - Shortcuts in one tap — Mission Control, Spotlight, Control-Alt-Delete — and
   your own. Type Text sends a whole paragraph as keystrokes, and Type
   Password types the saved password where the cursor is.
+- On a Mac, ⌘Tab, ⌘Space and Mission Control can go to the remote computer
+  as well, while the pointer is over its screen.
 
 **Getting there**
 
