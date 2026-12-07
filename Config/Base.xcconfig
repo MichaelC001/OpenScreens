@@ -4,8 +4,8 @@
 // Copy Config/Signing.example.xcconfig to Config/Signing.xcconfig and fill in
 // your own team to build for a device or to archive.
 
-MARKETING_VERSION = 1.6.5
-CURRENT_PROJECT_VERSION = 18
+MARKETING_VERSION = 1.6.6
+CURRENT_PROJECT_VERSION = 19
 
 OPENSCREENS_BUNDLE_ID = com.burakgon.openscreens
 OPENSCREENS_APP_GROUP = group.$(OPENSCREENS_BUNDLE_ID)
