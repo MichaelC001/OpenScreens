@@ -677,7 +677,7 @@ final class AppleMediaNegotiationTests: XCTestCase {
     }
 }
 
-private struct ProtoMessage {
+struct ProtoMessage {
     enum Value {
         case varint(UInt64)
         case bytes(Data)
@@ -769,7 +769,7 @@ private func dataFromHex(_ value: String) -> Data? {
     return result
 }
 
-private func zlibDecompress(_ input: Data) throws -> Data {
+func zlibDecompress(_ input: Data) throws -> Data {
     guard input.count > 6, input.prefix(2) == Data([0x78, 0xda]) else {
         throw ProtoError.decompressionFailed
     }

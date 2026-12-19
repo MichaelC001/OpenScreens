@@ -90,14 +90,19 @@ public final class HEVCDecoder: @unchecked Sendable {
 
     // MARK: - Init
 
-    /// The pixel formats a display layer shows as they are: the decoder's
-    /// own for eight bits a sample. A picture in one of them needs nothing
-    /// done to it before it is shown.
-    ///
-    /// The formats of ten bits a sample are left out on purpose. A picture
-    /// in one of them may hold a high dynamic range, none was at hand to be
-    /// looked at, and such pictures go on being drawn again as BGRA before
-    /// they are shown, as they always were.
+    /// Keep PQ metadata and precision intact until presentation.
+    public static func isHDRPicture(_ picture: CVPixelBuffer) -> Bool {
+        CVBufferCopyAttachment(picture, kCVImageBufferTransferFunctionKey, nil) as? String
+            == kCVImageBufferTransferFunction_SMPTE_ST_2084_PQ as String
+    }
+
+    public static func canPresentDirectly(_ picture: CVPixelBuffer) -> Bool {
+        // Hardware can return compressed or packed 10-bit surfaces too.
+        // Sending any PQ surface through the BGRA converter loses highlights.
+        isHDRPicture(picture) || directlyShownPixelFormats.contains(CVPixelBufferGetPixelFormatType(picture))
+    }
+
+    /// Eight-bit formats supported without conversion.
     public static let directlyShownPixelFormats: Set<OSType> = [
         kCVPixelFormatType_444YpCbCr8BiPlanarFullRange,
         kCVPixelFormatType_444YpCbCr8BiPlanarVideoRange,
@@ -105,11 +110,8 @@ public final class HEVCDecoder: @unchecked Sendable {
         kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
     ]
 
-    /// - Parameter deliversDecodedPictures: Whether a picture in one of the
-    ///   ``directlyShownPixelFormats`` is handed over as the decoder made it,
-    ///   with the colour it was sent in and nothing copied. Otherwise, and
-    ///   for a picture in any other format, each is first drawn again as
-    ///   BGRA.
+    /// - Parameter deliversDecodedPictures: Pass supported native frames
+    ///   through directly. Other pictures are converted to BGRA.
     public init(
         frameCallback: @escaping FrameCallback,
         failureCallback: FailureCallback? = nil,
@@ -279,8 +281,7 @@ public final class HEVCDecoder: @unchecked Sendable {
                 }
 
                 if callbacks.deliversDecodedPictures,
-                   HEVCDecoder.directlyShownPixelFormats.contains(
-                    CVPixelBufferGetPixelFormatType(pixelBuffer)) {
+                   HEVCDecoder.canPresentDirectly(pixelBuffer) {
                     callbacks.frame(pixelBuffer, presentationTimeStamp, tag)
                     return
                 }

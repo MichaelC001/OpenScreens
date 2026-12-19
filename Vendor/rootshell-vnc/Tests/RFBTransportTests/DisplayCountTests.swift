@@ -213,6 +213,20 @@ final class DisplayCountTests: XCTestCase {
         }
     }
 
+    func testHDRModeWordOnlyForOneRequestedVirtualDisplay() {
+        for (count, enabled, word) in [(1, true, UInt8(1)), (1, false, 0), (2, true, 0)] {
+            let displays = appleVirtualDisplays(
+                count: count, name: "Desk", pixelWidth: 2048, pixelHeight: 1536,
+                pointWidth: 1024, pointHeight: 768, maximumPixelWidth: 8192,
+                maximumPixelHeight: 8192, requestsHDR: enabled)
+            let data = MessageWriter.writeAppleDisplayConfiguration(.init(displays: displays))
+            for index in 0..<count {
+                let start = 12 + 184 * index + 156 + 24
+                XCTAssertEqual(Array(data[start..<(start + 4)]), [0, 0, 0, word])
+            }
+        }
+    }
+
     func testOneVirtualDisplayKeepsItsNameAsGiven() {
         let displays = appleVirtualDisplays(
             count: 1,

@@ -22,7 +22,17 @@ final class TransportSessionScriptedTests: XCTestCase {
         try await verifyPasswordStartup(sized: true, supportsVirtual: false)
     }
 
-    private func verifyPasswordStartup(sized: Bool, supportsVirtual: Bool) async throws {
+    func testHDRModeFromAVCPortMessage() async throws {
+        try await verifyPasswordStartup(sized: true, supportsVirtual: true, requestsHDR: true, flags: 3, expectedModes: 9)
+        try await verifyPasswordStartup(sized: false, supportsVirtual: false, requestsHDR: true, flags: 3, expectedModes: 9)
+        try await verifyPasswordStartup(sized: false, supportsVirtual: false, requestsHDR: true, flags: 1, expectedModes: 1)
+        try await verifyPasswordStartup(sized: false, supportsVirtual: false, requestsHDR: false, flags: 3, expectedModes: 1)
+    }
+
+    private func verifyPasswordStartup(
+        sized: Bool, supportsVirtual: Bool, requestsHDR: Bool = false,
+        flags: UInt8 = 1, expectedModes: UInt64 = 1
+    ) async throws {
         let encodings: [Encoding] = [
             .appleH264, .mediaStreamOffer, .serverDisplayInfo, .raw,
         ]
@@ -52,7 +62,7 @@ final class TransportSessionScriptedTests: XCTestCase {
             port: fixture.port,
             password: "vnc-password",
             preferredEncodings: encodings,
-            requestsVirtualDisplays: true)
+            requestsVirtualDisplays: true, requestsHDR: requestsHDR)
 
         if sized {
             _ = try await session.requestRemoteDisplaySize(
@@ -106,6 +116,7 @@ final class TransportSessionScriptedTests: XCTestCase {
         mediaMessageOne[9] = UInt8(fixture.port & 0xff)
         mediaMessageOne[14] = UInt8(fixture.port >> 8)
         mediaMessageOne[15] = UInt8(fixture.port & 0xff)
+        mediaMessageOne[19] = flags
         var framedMediaMessage = Data([0, UInt8(mediaMessageOne.count)])
         framedMediaMessage.append(mediaMessageOne)
         try fixture.sendServerBytes(Self.framebufferUpdate([(
@@ -130,6 +141,22 @@ final class TransportSessionScriptedTests: XCTestCase {
         XCTAssertEqual(mediaOffer?.height, 1800)
         let awaitingAfterMessageOne = await session.isAwaitingAppleMediaAnswer
         XCTAssertTrue(awaitingAfterMessageOne)
+
+        // Inspect the actual type-28 reply, including the compressed screen offer.
+        let prefix = await fixture.waitForClientBytes(atLeast: expectedCount + 16)
+        let header = try XCTUnwrap(prefix)
+        XCTAssertEqual(header[expectedCount], 0x1c)
+        func length(at index: Int) -> Int {
+            Int(header[expectedCount + index]) << 8 | Int(header[expectedCount + index + 1])
+        }
+        let start = expectedCount + 0xdc + length(at: 10)
+        let end = start + length(at: 12)
+        let reply = await fixture.waitForClientBytes(atLeast: end)
+        let offer = try XCTUnwrap(reply).subdata(in: start..<end)
+        let plist = try PropertyListSerialization.propertyList(from: offer, format: nil) as? [String: Any]
+        let blob = try XCTUnwrap(plist?["avcMediaStreamNegotiatorMediaBlob"] as? Data)
+        let screen = try XCTUnwrap(ProtoMessage(zlibDecompress(blob)).message(5))
+        XCTAssertEqual(screen.varint(9), expectedModes)
 
         await session.disconnect()
     }

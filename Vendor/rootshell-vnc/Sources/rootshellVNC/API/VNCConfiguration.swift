@@ -300,6 +300,9 @@ public struct VNCConfiguration: Sendable {
     /// session. With two displays each name gets its number appended.
     public var virtualDisplayName: String = "rootshell Virtual Display"
 
+    /// Ask for HDR on a single High Performance virtual display.
+    public var requestsHDR = false
+
     /// What a Mac calls this viewer when it asks whoever is at it to share
     /// their screen: "A guest user connecting from address …". At most 63
     /// bytes of it are sent.

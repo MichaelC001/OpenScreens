@@ -362,7 +362,8 @@ func appleVirtualDisplays(
     pointWidth: UInt16,
     pointHeight: UInt16,
     maximumPixelWidth: UInt32,
-    maximumPixelHeight: UInt32
+    maximumPixelHeight: UInt32,
+    requestsHDR: Bool = false
 ) -> [AppleVirtualDisplay] {
     // The display command describes a 2× virtual display with both pixel
     // and point dimensions. A nominal 110 points/inch gives the virtual display
@@ -372,7 +373,9 @@ func appleVirtualDisplays(
         pixelWidth: UInt32(pixelWidth),
         pixelHeight: UInt32(pixelHeight),
         pointWidth: UInt32(pointWidth),
-        pointHeight: UInt32(pointHeight))
+        pointHeight: UInt32(pointHeight),
+        // Mode word at +24. Multi-display offers need independent HDR negotiation.
+        flags: requestsHDR && count == 1 ? 1 : 0)
     // These are fixed capability maxima, not the active mode or an active
     // resolution cap. The requested pixel/point pair selects 2×.
     return (0..<max(1, count)).map { index in
@@ -805,6 +808,7 @@ public actor TransportSession {
     /// What the remote Mac calls the displays it creates for this session,
     /// in its Displays settings and wherever else it lists them.
     private let virtualDisplayName: String
+    private let requestsHDR: Bool
     /// What a Mac calls this viewer when it asks whoever is at it to share
     /// their screen.
     private let viewerName: String
@@ -985,6 +989,7 @@ public actor TransportSession {
         preferredDisplayID: UInt32? = nil,
         requestsVirtualDisplays: Bool = false,
         virtualDisplayName: String = "rootshell Virtual Display",
+        requestsHDR: Bool = false,
         viewerName: String = "rootshell",
         appleMediaTilesPerFrameOverride: UInt64? = nil,
         serverRendersCursor: Bool = false,
@@ -1064,6 +1069,7 @@ public actor TransportSession {
         self.requestedDisplayCount = min(2, max(1, displayCount))
         self.preferredDisplayID = preferredDisplayID
         self.virtualDisplayName = virtualDisplayName
+        self.requestsHDR = requestsHDR && requestsVirtualDisplays && displayCount == 1
         self.viewerName = viewerName
         self.requestedFrameRate = max(1, min(120, targetFrameRate))
         self.requestsVirtualDisplays = requestsVirtualDisplays
@@ -4475,7 +4481,8 @@ public actor TransportSession {
             pointWidth: requested.pointWidth,
             pointHeight: requested.pointHeight,
             maximumPixelWidth: appleVirtualDisplayMaximumPixelWidth,
-            maximumPixelHeight: appleVirtualDisplayMaximumPixelHeight)
+            maximumPixelHeight: appleVirtualDisplayMaximumPixelHeight,
+            requestsHDR: requestsHDR)
         let previousCaptureLumaSamples = appleMediaActiveCaptureLumaSamples
         let previousTilesPerFrame = activeAppleMediaTilesPerFrame
         let requestedDisplayLumaSamples = Int(requested.pixelWidth)
@@ -5202,9 +5209,7 @@ public actor TransportSession {
                     offered: offer.videoStreamDisplayCount,
                     requested: requestedDisplayCount)
             }
-            appleMediaSupportsHDR = offer.videoStream1Flags.map { flags in
-                flags & 0x02 != 0
-            } ?? false
+            appleMediaSupportsHDR = offer.primaryDisplayIsHDR
         }
         try configureAppleMediaComCryptionIfPresent(offer.rawPayload)
         try await configureAppleMediaUDP(for: offer)
@@ -6169,7 +6174,7 @@ public actor TransportSession {
         let profile = AppleMediaNegotiationProfile(
             framebufferWidth: profileWidth,
             framebufferHeight: profileHeight,
-            supportsHDR: appleMediaSupportsHDR,
+            supportsHDR: requestsHDR && appleMediaSupportsHDR,
             tilesPerFrame: UInt64(selectedAppleMediaTilesPerFrame(
                 pixelWidth: Int(profileWidth),
                 pixelHeight: Int(profileHeight)))
@@ -6179,7 +6184,7 @@ public actor TransportSession {
                 + "ssrc=\(ssrc) aspect=\(profile.aspectRatio.landscapeWidth)/"
                 + "\(profile.aspectRatio.landscapeHeight) "
                 + "display=\(displayIndex.map { String($0 + 1) } ?? "audio") "
-                + "hdr=\(appleMediaSupportsHDR) tiles=\(profile.tilesPerFrame)"
+                + "hdrDisplay=\(appleMediaSupportsHDR) hdrOffer=\(profile.supportsHDR) tiles=\(profile.tilesPerFrame)"
         )
         let data = try profile.makeOffer(
             kind: mode == 8 ? .audio : .screen,
@@ -6262,6 +6267,13 @@ public actor TransportSession {
             return true
         }
         beginAppleMediaGeneration(transition)
+
+        // Encoding 1010 carries the current display's ports on every negotiation,
+        // including the change from the initial SDR desktop to a virtual Mac.
+        // The earlier 1103 exchange can be encryption-only or absent.
+        var portReader = MessageReader(data: message.body)
+        let portOffer = try AppleMediaStreamOffer(reader: &portReader)
+        appleMediaSupportsHDR = portOffer.primaryDisplayIsHDR
 
         // Without the earlier encrypted RFBMediaStreamOffer/Answer exchange,
         // encoding-1010 message 1 is the point at which the native viewer

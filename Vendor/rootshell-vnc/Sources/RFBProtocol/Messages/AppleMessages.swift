@@ -109,6 +109,8 @@ public struct AppleMediaStreamOffer: Sendable, Equatable {
     public let videoStream1UDPPort: UInt16?
     /// Native primary video stream flags from message 1.
     public let videoStream1Flags: UInt32?
+    /// Bit 1 of the primary video port flags selects an HDR display.
+    public var primaryDisplayIsHDR: Bool { (videoStream1Flags ?? 0) & 0x02 != 0 }
     /// UDP port advertised for the secondary video stream in native message 1.
     public let videoStream2UDPPort: UInt16?
     /// Number of video receivers advertised by the native secondary-stream flag.

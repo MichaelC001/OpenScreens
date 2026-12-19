@@ -2,6 +2,7 @@ import SwiftUI
 import CoreVideo
 import CoreMedia
 import CoreImage
+import Metal
 import QuartzCore
 import AVFoundation
 import VideoToolbox
@@ -24,6 +25,35 @@ import RFBTransport
 public final class VideoBandLayerRenderer {
 
     private let displayLayer = AVSampleBufferDisplayLayer()
+    private var hdrPresenter: HDRVideoPresenter?
+    #if os(iOS)
+    /// The screen hosting the video can differ from the phone's built-in panel.
+    public weak var presentationScreen: UIScreen?
+    #endif
+    public private(set) var presentingHDR = false
+    public var receivingHDR: Bool { bandBuffers.values.contains(where: HEVCDecoder.isHDRPicture) }
+
+    private var displayHeadroom: Float? {
+        #if os(iOS)
+        presentationScreen.map { Float($0.currentEDRHeadroom) }
+        #else
+        nil
+        #endif
+    }
+
+    private func presentHDR(_ frame: CVPixelBuffer, at time: UInt64?) -> Bool {
+        guard receivingHDR else {
+            hdrPresenter?.layer.removeFromSuperlayer()
+            hdrPresenter = nil
+            return false
+        }
+        if hdrPresenter == nil, let presenter = HDRVideoPresenter() {
+            presenter.layer.frame = containerLayer.bounds
+            containerLayer.addSublayer(presenter.layer)
+            hdrPresenter = presenter
+        }
+        return hdrPresenter?.render(frame, at: time, headroom: displayHeadroom) == true
+    }
     private let brightnessPresenter = VNCBrightnessPresenter(contentsGravity: .resize)
     /// The layer the host view displays. Boosted IOSurface contents live on
     /// this same layer, preserving the renderer's one atomic display sublayer.
@@ -125,7 +155,7 @@ public final class VideoBandLayerRenderer {
     public func setBrightnessGain(_ gain: Double) {
         guard brightnessGain != gain else { return }
         brightnessGain = gain
-        brightnessPresenter.setGain(gain)
+        brightnessPresenter.setGain(presentingHDR ? 1 : gain)
         reconcilePresentationPath()
     }
 
@@ -363,8 +393,7 @@ public final class VideoBandLayerRenderer {
               let only = bandBuffers.first?.value,
               CVPixelBufferGetWidth(only) == width,
               CVPixelBufferGetHeight(only) == height,
-              HEVCDecoder.directlyShownPixelFormats.contains(
-                CVPixelBufferGetPixelFormatType(only)) else { return nil }
+              HEVCDecoder.canPresentDirectly(only) else { return nil }
         return only
     }
 
@@ -399,8 +428,6 @@ public final class VideoBandLayerRenderer {
         // next ones in other surfaces for as long as this one is held.
         previousDisplayedBuffer = displayedBuffer
         displayedBuffer = frame
-        brightnessPresenter.setSource(frame, gain: brightnessGain)
-        reconcilePresentationPath()
 
         if layerFailed {
             videoRenderer.flush()
@@ -412,10 +439,15 @@ public final class VideoBandLayerRenderer {
             displayLayer.controlTimebase != nil
                 && $0 > now &+ Self.presentationLeadNanos && $0 < now &+ Self.longestWaitNanos ? $0 : nil
         }
-        if let timed {
+        if timed != nil {
             pacedCommitCount &+= 1
         }
-        if let sampleBuffer = Self.makeDisplaySample(from: frame, presentAt: timed) {
+        let wasHDR = presentingHDR
+        presentingHDR = presentHDR(frame, at: timed)
+        if presentingHDR && !wasHDR { videoRenderer.flush() }
+        brightnessPresenter.setSource(frame, gain: presentingHDR ? 1 : brightnessGain)
+        reconcilePresentationPath()
+        if !presentingHDR, let sampleBuffer = Self.makeDisplaySample(from: frame, presentAt: timed) {
             videoRenderer.enqueue(sampleBuffer)
         }
         onFrameCommitted?(frame, streamGenerationCount)
@@ -471,6 +503,22 @@ public final class VideoBandLayerRenderer {
         return sampleBuffer
     }
 
+    /// Preserve the full range of the Mac's desktop, independent of the
+    /// current brightness of the viewer's screen.
+    public func hdrScreenshotImage() -> CIImage? {
+        guard receivingHDR, let displayedBuffer else { return nil }
+        return HDRVideoPresenter.desktopImage(displayedBuffer, headroom: nil, device: nil)
+    }
+
+    /// A library preview uses the same white level as the live desktop.
+    /// Keep HDR highlights even if the screen has lost headroom at disconnect.
+    public func hdrPreviewImage() -> CIImage? {
+        guard receivingHDR, let displayedBuffer else { return nil }
+        let headroom = displayHeadroom.flatMap { $0 > 1 ? $0 : nil }
+        return HDRVideoPresenter.desktopImage(
+            displayedBuffer, headroom: headroom, device: hdrPresenter?.layer.device)
+    }
+
     /// The frame currently on screen as an image, for screenshots and
     /// previews. Nil until the first frame of a stream has been presented.
     public func snapshotImage() -> CGImage? {
@@ -502,13 +550,32 @@ public final class VideoBandLayerRenderer {
         CATransaction.setDisableActions(true)
         containerLayer.frame = CGRect(x: originX, y: originY, width: fitWidth, height: fitHeight)
         displayLayer.frame = containerLayer.bounds
+        hdrPresenter?.layer.frame = containerLayer.bounds
         CATransaction.commit()
     }
 
     private func reconcilePresentationPath() {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        displayLayer.isHidden = brightnessPresenter.isPresentingBoostedContent
+        #if !os(visionOS)
+        if #available(iOS 26.0, macCatalyst 26.0, macOS 26.0, *) {
+            let hdr = displayedBuffer.map {
+                CVPixelBufferGetPixelFormatType($0) == kCVPixelFormatType_64RGBAHalf
+                    || HEVCDecoder.isHDRPicture($0)
+            } ?? false
+            let range: CALayer.DynamicRange = hdr ? .high : .standard
+            if displayLayer.preferredDynamicRange != range {
+                displayLayer.preferredDynamicRange = range
+            }
+        }
+        #endif
+        if displayedBuffer == nil {
+            hdrPresenter?.layer.removeFromSuperlayer()
+            hdrPresenter = nil
+            presentingHDR = false
+        }
+        hdrPresenter?.layer.isHidden = !presentingHDR
+        displayLayer.isHidden = presentingHDR || brightnessPresenter.isPresentingBoostedContent
         CATransaction.commit()
     }
 }
@@ -517,28 +584,23 @@ public final class VideoBandLayerRenderer {
 /// compound HEVC pipeline. Input buffers are ordered by their monotonically
 /// assigned SSRCs, placed top-to-bottom, and cropped to the negotiated desktop
 /// height. Core Image performs both YCbCr/RGB conversion (when needed) and the
-/// GPU copy into one IOSurface-backed BGRA frame, which is drawn as
-/// ``DrawnPictureColour`` says and says so itself.
+/// GPU copy into one IOSurface. SDR uses BGRA and HDR uses linear half-float P3.
 private final class CompoundBandSurfaceCompositor {
     private let context = CIContext(options: [.cacheIntermediates: false])
-    private let colorSpace = DrawnPictureColour.space
-    private var pool: CVPixelBufferPool?
-    private var poolWidth = 0
-    private var poolHeight = 0
+    private let hdrSpace = CGColorSpace(name: CGColorSpace.extendedLinearDisplayP3)!
+    private let surfaces = VideoSurfacePool()
 
-    func reset() {
-        pool = nil
-        poolWidth = 0
-        poolHeight = 0
-    }
+    func reset() { surfaces.reset() }
 
     func compose(
         bands: [UInt32: CVPixelBuffer],
         width: Int,
         height: Int
     ) -> CVPixelBuffer? {
+        let hdr = bands.values.contains(where: HEVCDecoder.isHDRPicture)
+        let format = hdr ? kCVPixelFormatType_64RGBAHalf : kCVPixelFormatType_32BGRA
         guard !bands.isEmpty,
-              let destination = makeDestination(width: width, height: height)
+              let destination = surfaces.makeDestination(width: width, height: height, format: format)
         else { return nil }
 
         let outputBounds = CGRect(x: 0, y: 0, width: width, height: height)
@@ -574,20 +636,90 @@ private final class CompoundBandSurfaceCompositor {
             frame,
             to: destination,
             bounds: outputBounds,
-            colorSpace: colorSpace)
-        DrawnPictureColour.mark(destination)
+            colorSpace: hdr ? hdrSpace : DrawnPictureColour.space)
+        if hdr {
+            CVBufferSetAttachment(destination, kCVImageBufferColorPrimariesKey,
+                                  kCVImageBufferColorPrimaries_P3_D65, .shouldPropagate)
+            CVBufferSetAttachment(destination, kCVImageBufferTransferFunctionKey,
+                                  kCVImageBufferTransferFunction_Linear, .shouldPropagate)
+        } else {
+            DrawnPictureColour.mark(destination)
+        }
         return destination
     }
+}
 
-    private func makeDestination(width: Int, height: Int) -> CVPixelBuffer? {
-        if pool == nil || poolWidth != width || poolHeight != height {
+/// Convert the selected HDR frames for a standard-range sample-buffer layer.
+/// Rendering stays off the main actor and never modifies the decoder's frame.
+public actor SDRVideoRenderer {
+    private let surfaces = VideoSurfacePool()
+    // A standard P3 render target lets Core Image compress direct PQ input
+    // again. Extended P3 keeps the mapped white at 1 until the final 8-bit
+    // write. In the 0...1 interval both spaces use the same transfer curve.
+    private let outputSpace = CGColorSpace(name: CGColorSpace.extendedDisplayP3)!
+    private lazy var context = CIContext(options: [
+        .workingColorSpace: CGColorSpace(name: CGColorSpace.extendedLinearDisplayP3)!,
+        .workingFormat: CIFormat.RGBAh, .cacheIntermediates: false
+    ])
+
+    public init() {}
+
+    public nonisolated static func needsMapping(_ frame: CVPixelBuffer) -> Bool {
+        // A direct frame is PQ. The compositor already decoded stitched
+        // frames to half-float linear P3, still relative to 203 nits.
+        HEVCDecoder.isHDRPicture(frame)
+            || CVPixelBufferGetPixelFormatType(frame) == kCVPixelFormatType_64RGBAHalf
+    }
+
+    @MainActor private static let device = MTLCreateSystemDefaultDevice()
+
+    @MainActor public func map(_ frame: CVPixelBuffer, maximumDimension: Int) async -> CVPixelBuffer? {
+        guard Self.needsMapping(frame) else { return frame }
+        let image = HDRVideoPresenter.desktopImage(frame, headroom: 1, device: Self.device)
+        return await render(image, maximumDimension: maximumDimension)?.buffer
+    }
+
+    private func render(_ image: CIImage, maximumDimension: Int) -> SendablePixelBuffer? {
+        let size = image.extent.size
+        guard !Task.isCancelled, maximumDimension > 0, size.width > 0, size.height > 0 else { return nil }
+        let scale = min(1, CGFloat(maximumDimension) / max(size.width, size.height))
+        let width = max(1, Int((size.width * scale).rounded()))
+        let height = max(1, Int((size.height * scale).rounded()))
+        guard let output = surfaces.makeDestination(
+            width: width, height: height, format: kCVPixelFormatType_32BGRA) else { return nil }
+        let scaled = scale == 1 ? image : image.transformed(by: CGAffineTransform(
+            scaleX: CGFloat(width) / size.width, y: CGFloat(height) / size.height),
+            highQualityDownsample: true)
+        context.render(scaled, to: output, bounds: CGRect(x: 0, y: 0, width: width, height: height),
+                       colorSpace: outputSpace)
+        DrawnPictureColour.mark(output)
+        return SendablePixelBuffer(output)
+    }
+}
+
+/// Separate pools keep the stitched display and Picture in Picture from
+/// recycling each other's surfaces or reallocating on each change of format.
+private final class VideoSurfacePool {
+    private var poolFormat: OSType = 0
+    private var pool: CVPixelBufferPool?
+    private var poolWidth = 0
+    private var poolHeight = 0
+
+    func reset() {
+        pool = nil
+        poolWidth = 0
+        poolHeight = 0
+    }
+
+    func makeDestination(width: Int, height: Int, format: OSType) -> CVPixelBuffer? {
+        if pool == nil || poolWidth != width || poolHeight != height || poolFormat != format {
             let poolAttributes: [String: Any] = [
                 kCVPixelBufferPoolMinimumBufferCountKey as String: 4,
             ]
             let pixelAttributes: [String: Any] = [
                 kCVPixelBufferWidthKey as String: width,
                 kCVPixelBufferHeightKey as String: height,
-                kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
+                kCVPixelBufferPixelFormatTypeKey as String: format,
                 kCVPixelBufferIOSurfacePropertiesKey as String: [:] as [String: Any],
                 kCVPixelBufferMetalCompatibilityKey as String: true,
             ]
@@ -601,6 +733,7 @@ private final class CompoundBandSurfaceCompositor {
             pool = newPool
             poolWidth = width
             poolHeight = height
+            poolFormat = format
         }
 
         guard let pool else { return nil }
@@ -632,6 +765,9 @@ private final class BandHostView: UIView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
+        #if os(iOS)
+        renderer.presentationScreen = window?.windowScene?.screen
+        #endif
         #if os(visionOS)
         let scale = traitCollection.displayScale
         #else
