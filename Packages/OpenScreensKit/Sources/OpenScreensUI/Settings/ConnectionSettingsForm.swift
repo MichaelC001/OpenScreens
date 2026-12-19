@@ -159,6 +159,13 @@ struct ConnectionSettingsForm: View {
                     }
                 }
 
+                if isHighPerformance, settings.resolution == .matchWindow, settings.displays == .single {
+                    Toggle(isOn: $settings.prefersHDR) {
+                        Text("HDR")
+                        Text("Request 10-bit HDR video from the Mac. Changing this reconnects the session.")
+                    }
+                }
+
                 Picker("Displays", selection: $settings.displays) {
                     ForEach(DisplayLayout.allCases) { layout in
                         if layout != .twoVirtual || isHighPerformance {

@@ -6,11 +6,9 @@ import rootshellVNC
 /// Hands a Picture in Picture window the pictures a session shows, as they
 /// are shown, no closer together than the window wants them.
 ///
-/// What it hands on is the picture on the session's own screen, itself: in
-/// High Performance the decoder's own picture, or the one the bands were
-/// stitched into, and in Standard the surface the framebuffer was copied
-/// to. Nothing is copied or drawn on the way. With two displays it is the
-/// first display's picture.
+/// SDR surfaces pass straight through. HDR pictures are mapped to desktop
+/// white after pacing, so skipped pictures cost no conversion. With two
+/// displays it is the first display's picture.
 ///
 /// Pictures are taken as the session shows them, so a still screen costs
 /// nothing. One that comes before its turn waits for it, unless a newer one
@@ -33,6 +31,12 @@ final class PictureInPictureFeed {
     private var pacer = PictureInPicturePacer<CVPixelBuffer>(interval: 0)
     /// Hands on the picture waiting, when its turn comes.
     private var turn: Task<Void, Never>?
+    private let converter = SDRVideoRenderer()
+    private var conversion: Task<Void, Never>?
+    private var nextHDR: CVPixelBuffer?
+    /// Keep enough detail to enlarge a still desktop without another frame.
+    /// Bound the cost of tone mapping 4K and larger desktops.
+    private static let maximumDimension = 2560
     /// Whether the session tells this feed of each picture it shows.
     private var isFollowing = false
 
@@ -45,6 +49,7 @@ final class PictureInPictureFeed {
 
     isolated deinit {
         turn?.cancel()
+        conversion?.cancel()
     }
 
     private func follow() {
@@ -79,6 +84,7 @@ final class PictureInPictureFeed {
         session?.engine.framebufferPresenter.onPicturePresented = nil
         turn?.cancel()
         turn = nil
+        cancelConversion()
         pacer.reset()
     }
 
@@ -105,7 +111,38 @@ final class PictureInPictureFeed {
         // shows nothing then either, and what it shows once it may again
         // comes here as any picture does.
         guard !VNCPresentationPolicy.isPresentationProhibited() else { return }
-        give(picture)
+        guard SDRVideoRenderer.needsMapping(picture) else {
+            cancelConversion()
+            give(picture)
+            return
+        }
+        // A busy GPU may take longer than a frame. Keep at most the
+        // current conversion and the newest waiting picture.
+        guard conversion == nil else {
+            nextHDR = picture
+            return
+        }
+        conversion = Task { [weak self, converter] in
+            guard !Task.isCancelled else { return }
+            guard !VNCPresentationPolicy.isPresentationProhibited() else {
+                self?.cancelConversion()
+                return
+            }
+            let mapped = await converter.map(picture, maximumDimension: Self.maximumDimension)
+            guard let self, !Task.isCancelled else { return }
+            conversion = nil
+            let next = nextHDR
+            nextHDR = nil
+            guard !VNCPresentationPolicy.isPresentationProhibited() else { return }
+            if let mapped { give(mapped) }
+            if let next, isFollowing { hand(next) }
+        }
+    }
+
+    private func cancelConversion() {
+        conversion?.cancel()
+        conversion = nil
+        nextHDR = nil
     }
 
     /// Hands on the picture waiting once its turn has come.

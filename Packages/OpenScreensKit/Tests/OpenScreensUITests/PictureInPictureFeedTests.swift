@@ -8,9 +8,7 @@ import Testing
 import rootshellVNC
 @testable import OpenScreensUI
 
-/// What a Picture in Picture window is given of a session, against the
-/// loopback test server: the picture the session shows, itself and not a
-/// copy, as it is shown, no closer together than the window asks for.
+/// What a Picture in Picture window is given, against a loopback session.
 @Suite(.serialized)
 struct PictureInPictureFeedTests {
 
@@ -73,6 +71,71 @@ struct PictureInPictureFeedTests {
         server.setImage(try desktop(.sunrise))
         #expect(await waitUntil { given.count >= 2 })
         #expect(given.last === presenter.presentedPicture, "The surface on the session's layer")
+        feed.interval = nil
+    }
+
+    private func hdrPicture(width: Int, height: Int) throws -> CVPixelBuffer {
+        var buffer: CVPixelBuffer?
+        let status = CVPixelBufferCreate(nil, width, height, kCVPixelFormatType_64RGBAHalf,
+            [kCVPixelBufferIOSurfacePropertiesKey: [:] as [String: Any]] as CFDictionary, &buffer)
+        #expect(status == kCVReturnSuccess)
+        let hdr = try #require(buffer)
+        CVBufferSetAttachment(hdr, kCVImageBufferTransferFunctionKey, kCVImageBufferTransferFunction_Linear, .shouldPropagate)
+        CVBufferSetAttachment(hdr, kCVImageBufferColorPrimariesKey, kCVImageBufferColorPrimaries_P3_D65, .shouldPropagate)
+        return hdr
+    }
+
+    @Test func cancellingDuringHDRStartupDiscardsOnlyTheOldConversion() async throws {
+        let (session, server, model) = try await connectedSession()
+        defer {
+            model.sessions.close(session)
+            server.stop()
+        }
+        var widths: [Int] = []
+        let feed = PictureInPictureFeed(session: session) { widths.append(CVPixelBufferGetWidth($0)) }
+        for width in [160, 80] {
+            feed.interval = 0
+            widths.removeAll() // Drop the loopback server's initial SDR picture.
+            let offer = try #require(session.engine.videoBandRenderer.onPicturePresented)
+            offer(try hdrPicture(width: width, height: 64))
+            #expect(widths.isEmpty, "HDR conversion hasn't delivered a frame when the feed starts")
+            if width == 160 { feed.interval = nil }
+        }
+        #expect(await waitUntil { !widths.isEmpty })
+        #expect(widths == [80])
+        feed.interval = nil
+    }
+
+    @Test func hdrFramesAreMappedAndCannotReplaceANewerSDRFrame() async throws {
+        let (session, server, model) = try await connectedSession()
+        defer {
+            model.sessions.close(session)
+            server.stop()
+        }
+        var given: [CVPixelBuffer] = []
+        let feed = PictureInPictureFeed(session: session) { given.append($0) }
+        feed.interval = 0
+        let original = try #require(given.first)
+        let offer = try #require(session.engine.videoBandRenderer.onPicturePresented)
+        // Retain the original detail even before the PiP window opens.
+        let hdr = try hdrPicture(width: 1920, height: 1080)
+        offer(hdr)
+        #expect(await waitUntil { given.count == 2 })
+        let mapped = try #require(given.last)
+        #expect(CVPixelBufferGetPixelFormatType(mapped) == kCVPixelFormatType_32BGRA)
+        #expect(CVPixelBufferGetWidth(mapped) == 1920)
+        #expect(CVPixelBufferGetHeight(mapped) == 1080)
+        offer(try hdrPicture(width: 1800, height: 3200))
+        #expect(await waitUntil { given.count == 3 })
+        let portrait = try #require(given.last)
+        #expect(CVPixelBufferGetWidth(portrait) == 1440)
+        #expect(CVPixelBufferGetHeight(portrait) == 2560)
+        offer(hdr)
+        offer(hdr)
+        offer(original)
+        try await Task.sleep(for: .milliseconds(120))
+        #expect(given.count == 4)
+        #expect(given.last === original)
         feed.interval = nil
     }
 

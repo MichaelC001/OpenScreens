@@ -67,6 +67,7 @@ struct ComputerArtwork: View {
                 Image(decorative: preview, scale: 1)
                     .resizable()
                     .interpolation(.high)
+                    .allowedDynamicRange(preview.contentHeadroom > 1 ? .high : nil)
                     .aspectRatio(contentMode: .fill)
             } else {
                 placeholder

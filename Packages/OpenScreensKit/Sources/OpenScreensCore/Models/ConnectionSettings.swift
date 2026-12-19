@@ -15,6 +15,17 @@ public struct ConnectionSettings: Codable, Hashable, Sendable {
     /// Mac window rather than one sized for the screen. See
     /// ``minimumDesktopSize``.
     public var moreSpace: Bool
+
+    // Missing in existing libraries. A saved preference survives switching modes.
+    private var hdr: Bool?
+    public var prefersHDR: Bool {
+        get { hdr ?? false }
+        set { hdr = newValue ? true : nil }
+    }
+
+    public var requestsHDR: Bool {
+        prefersHDR && quality == .highPerformance && resolution == .matchWindow && displays == .single
+    }
     public var displays: DisplayLayout
     /// Which of a Mac's displays One Display shows in Standard and Full
     /// Quality: the Mac's own identifier for it. Nil, or a display the Mac
@@ -185,6 +196,7 @@ public struct ConnectionSettings: Codable, Hashable, Sendable {
         let d = ConnectionSettings()
         quality = try c.decodeIfPresent(QualityMode.self, forKey: .quality) ?? d.quality
         resolution = try c.decodeIfPresent(ResolutionMode.self, forKey: .resolution) ?? d.resolution
+        hdr = try c.decodeIfPresent(Bool.self, forKey: .hdr)
         moreSpace = try c.decodeIfPresent(Bool.self, forKey: .moreSpace) ?? d.moreSpace
         displays = try c.decodeIfPresent(DisplayLayout.self, forKey: .displays) ?? d.displays
         preferredDisplayID = try c.decodeIfPresent(UInt32.self, forKey: .preferredDisplayID)

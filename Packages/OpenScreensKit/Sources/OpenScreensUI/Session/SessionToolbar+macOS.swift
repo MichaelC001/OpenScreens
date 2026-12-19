@@ -212,18 +212,18 @@ enum SessionActions {
     /// Asks where to save a screenshot of the remote screen, then writes it.
     static func saveScreenshot(of session: RemoteSession) {
         guard let image = session.screenshot(),
-              let data = ScreenshotEncoder.pngData(image) else {
+              let file = ScreenshotEncoder.file(image, for: session.computer.displayName) else {
             NSSound.beep()
             return
         }
         let panel = NSSavePanel()
-        panel.allowedContentTypes = [.png]
-        panel.nameFieldStringValue = ScreenshotEncoder.fileName(for: session.computer.displayName)
+        panel.allowedContentTypes = [file.type]
+        panel.nameFieldStringValue = file.name
         panel.canCreateDirectories = true
         panel.begin { response in
             guard response == .OK, let url = panel.url else { return }
             do {
-                try data.write(to: url, options: .atomic)
+                try file.data.write(to: url, options: .atomic)
             } catch {
                 NSApp.presentError(error)
             }

@@ -1751,6 +1751,16 @@
         }
       }
     },
+    "Couldn’t Start Picture in Picture" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法启动画中画"
+          }
+        }
+      }
+    },
     "Create" : {
       "localizations" : {
         "zh-Hans" : {
@@ -2919,6 +2929,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "硬件"
+          }
+        }
+      }
+    },
+    "HDR" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "HDR"
           }
         }
       }
@@ -4957,6 +4977,16 @@
         }
       }
     },
+    "Picture in Picture is currently unavailable. Try again in a moment." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "画中画暂时不可用。请稍后再试。"
+          }
+        }
+      }
+    },
     "Pink" : {
       "localizations" : {
         "zh-Hans" : {
@@ -5563,6 +5593,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "报告问题"
+          }
+        }
+      }
+    },
+    "Request 10-bit HDR video from the Mac. Changing this reconnects the session." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "向 Mac 请求 10 位 HDR 视频。更改此设置将重新连接会话。"
           }
         }
       }
@@ -7915,6 +7955,16 @@
         }
       }
     },
+    "The video preview didn’t become ready. Try again once the desktop is visible." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "视频预览尚未就绪。请在桌面出现后重试。"
+          }
+        }
+      }
+    },
     "The wake signal could not be sent: %@" : {
       "localizations" : {
         "zh-Hans" : {
@@ -8745,6 +8795,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "版本%1$@ (%2$@)"
+          }
+        }
+      }
+    },
+    "Video" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "视频"
           }
         }
       }

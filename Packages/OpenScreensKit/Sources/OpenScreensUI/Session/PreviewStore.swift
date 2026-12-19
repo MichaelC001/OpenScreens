@@ -1,13 +1,48 @@
 import CoreGraphics
+import CoreImage
 import Foundation
 import ImageIO
 import Observation
 import OpenScreensCore
 import UniformTypeIdentifiers
 
+enum HDRDesktopImage {
+    private static let linearP3 = CGColorSpace(name: CGColorSpace.extendedLinearDisplayP3)!
+    static let context = CIContext(options: [
+        .workingColorSpace: linearP3, .workingFormat: CIFormat.RGBAh, .cacheIntermediates: false
+    ])
+
+    static func render(_ image: CIImage) -> CGImage? {
+        let bounds = CGRect(x: image.extent.minX, y: image.extent.minY,
+                            width: max(1, image.extent.width.rounded()),
+                            height: max(1, image.extent.height.rounded()))
+        guard let linear = context.createCGImage(image, from: bounds, format: .RGBAh, colorSpace: linearP3)
+        else { return nil }
+        let headroom: Float
+        if #available(macOS 26, *) {
+            headroom = linear.calculatedContentHeadroom
+        } else {
+            headroom = peakComponent(of: CIImage(cgImage: linear))
+        }
+        return CGImageCreateCopyWithContentHeadroom(max(1, headroom), linear)
+    }
+
+    // macOS 15 lacks calculatedContentHeadroom. Measure the brightest
+    // component in linear P3 without reading the full image back to the CPU.
+    static func peakComponent(of image: CIImage) -> Float {
+        let peak = image.applyingFilter("CIAreaMaximum", parameters: [
+            kCIInputExtentKey: CIVector(cgRect: image.extent)
+        ])
+        var pixel = SIMD4<Float>()
+        context.render(peak, toBitmap: &pixel, rowBytes: MemoryLayout<SIMD4<Float>>.stride,
+                       bounds: peak.extent, format: .RGBAf, colorSpace: linearP3)
+        return max(pixel.x, pixel.y, pixel.z)
+    }
+}
+
 /// Last-seen pictures of saved computers, shown on their library cards.
 ///
-/// Previews are small JPEGs kept in the app's own storage. They exist purely
+/// Previews are small JPEGs or 10-bit HDR HEICs in the app's own storage. They exist purely
 /// for recognition, are never synced, and can be turned off entirely.
 @Observable
 public final class PreviewStore {
@@ -31,14 +66,24 @@ public final class PreviewStore {
         self.directory = directory
     }
 
-    private func url(for id: UUID) -> URL? {
-        directory?.appending(path: "\(id.uuidString).jpg")
+    private func url(for id: UUID, hdr: Bool) -> URL? {
+        directory?.appending(path: id.uuidString).appendingPathExtension(hdr ? "heic" : "jpg")
     }
 
     public func image(for id: UUID) -> CGImage? {
         _ = revision
         if let cached = cache[id] { return cached }
-        guard let url = url(for: id),
+        if let url = url(for: id, hdr: true), FileManager.default.fileExists(atPath: url.path),
+           let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+           let decoded = CGImageSourceCreateImageAtIndex(source, 0, [
+               kCGImageSourceDecodeRequest: kCGImageSourceDecodeToHDR,
+               kCGImageSourceShouldAllowFloat: true
+           ] as CFDictionary),
+           let image = HDRDesktopImage.render(CIImage(cgImage: decoded)) {
+            cache[id] = image
+            return image
+        }
+        guard let url = url(for: id, hdr: false),
               let source = CGImageSourceCreateWithURL(url as CFURL, nil),
               let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else { return nil }
         cache[id] = image
@@ -47,31 +92,57 @@ public final class PreviewStore {
 
     public func save(_ image: CGImage, for id: UUID) {
         guard let scaled = Self.downscaled(image, maximumDimension: Self.maximumDimension) else { return }
-        if let destinationURL = url(for: id) {
-            guard Self.write(scaled, to: destinationURL) else { return }
+        store(scaled, for: id, hdr: false)
+    }
+
+    /// Scale in linear light and tag the actual peak of the thumbnail. A
+    /// desktop with a white document may use very little HDR headroom.
+    func saveHDR(_ image: CIImage, for id: UUID) {
+        let longest = max(image.extent.width, image.extent.height)
+        guard longest.isFinite, longest > 0 else { return }
+        let ratio = min(1, CGFloat(Self.maximumDimension) / longest)
+        let scaled = image.transformed(by: CGAffineTransform(scaleX: ratio, y: ratio), highQualityDownsample: true)
+        guard let preview = HDRDesktopImage.render(scaled) else { return }
+        store(preview, for: id, hdr: true)
+    }
+
+    private func store(_ image: CGImage, for id: UUID, hdr: Bool) {
+        if let destinationURL = url(for: id, hdr: hdr) {
+            if hdr {
+                guard let pq = CGColorSpace(name: CGColorSpace.displayP3_PQ),
+                      let data = try? HDRDesktopImage.context.heif10Representation(
+                          of: CIImage(cgImage: image), colorSpace: pq, options: [:]),
+                      (try? data.write(to: destinationURL, options: .atomic)) != nil else { return }
+            } else {
+                guard Self.writeJPEG(image, to: destinationURL) else { return }
+            }
+            // Previews show remote screen contents; keep them out of backups.
+            var values = URLResourceValues()
+            values.isExcludedFromBackup = true
+            var mutableURL = destinationURL
+            try? mutableURL.setResourceValues(values)
+            if let previous = url(for: id, hdr: !hdr) {
+                try? FileManager.default.removeItem(at: previous)
+            }
         }
-        cache[id] = scaled
+        cache[id] = image
         revision += 1
     }
 
-    private static func write(_ image: CGImage, to destinationURL: URL) -> Bool {
+    private static func writeJPEG(_ image: CGImage, to destinationURL: URL) -> Bool {
         guard let destination = CGImageDestinationCreateWithURL(
             destinationURL as CFURL, UTType.jpeg.identifier as CFString, 1, nil) else { return false }
         CGImageDestinationAddImage(destination, image, [
             kCGImageDestinationLossyCompressionQuality: 0.8,
         ] as CFDictionary)
-        guard CGImageDestinationFinalize(destination) else { return false }
-        // Previews show remote screen contents; keep them out of backups.
-        var values = URLResourceValues()
-        values.isExcludedFromBackup = true
-        var mutableURL = destinationURL
-        try? mutableURL.setResourceValues(values)
-        return true
+        return CGImageDestinationFinalize(destination)
     }
 
     public func remove(for id: UUID) {
-        if let url = url(for: id) {
-            try? FileManager.default.removeItem(at: url)
+        for hdr in [true, false] {
+            if let url = url(for: id, hdr: hdr) {
+                try? FileManager.default.removeItem(at: url)
+            }
         }
         cache[id] = nil
         revision += 1
@@ -110,6 +181,33 @@ public final class PreviewStore {
 
 /// Encodes screenshots for saving and sharing.
 public enum ScreenshotEncoder {
+    struct File {
+        let data: Data
+        let type: UTType
+        let name: String
+    }
+
+    static func file(_ image: CGImage, for computerName: String, scale: CGFloat = 2) -> File? {
+        if image.colorSpace?.name == CGColorSpace.extendedLinearDisplayP3,
+           let p3 = CGColorSpace(name: CGColorSpace.displayP3) {
+            // Give SDR readers an explicit base with 1.0 at desktop white.
+            // The gain map restores the original highlight levels in HDR.
+            let hdr = CIImage(cgImage: image)
+            let dpi = 72.0 * Double(max(1, scale))
+            let base = hdr.applyingFilter("CIColorClamp").settingProperties([
+                kCGImagePropertyDPIWidth as String: dpi, kCGImagePropertyDPIHeight as String: dpi
+            ])
+            let quality = CIImageRepresentationOption(rawValue: kCGImageDestinationLossyCompressionQuality as String)
+            if let data = HDRDesktopImage.context.heifRepresentation(
+                of: base, format: .RGBA8, colorSpace: p3,
+                options: [.hdrImage: hdr, .hdrGainMapAsRGB: true, quality: 0.98]) {
+                return File(data: data, type: .heic, name: fileName(for: computerName, type: .heic))
+            }
+        }
+        guard let data = pngData(image, scale: scale) else { return nil }
+        return File(data: data, type: .png, name: fileName(for: computerName))
+    }
+
     /// PNG data for an image, tagged with the pixel density it was captured at
     /// so it opens at the right physical size.
     public static func pngData(_ image: CGImage, scale: CGFloat = 2) -> Data? {
@@ -125,7 +223,7 @@ public enum ScreenshotEncoder {
         return data as Data
     }
 
-    public static func fileName(for computerName: String, date: Date = .now) -> String {
+    public static func fileName(for computerName: String, date: Date = .now, type: UTType = .png) -> String {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.dateFormat = String(
@@ -134,6 +232,6 @@ public enum ScreenshotEncoder {
         let safeName = computerName
             .components(separatedBy: CharacterSet(charactersIn: "/:\\"))
             .joined(separator: "-")
-        return "\(safeName) \(formatter.string(from: date)).png"
+        return "\(safeName) \(formatter.string(from: date)).\(type.preferredFilenameExtension ?? "png")"
     }
 }

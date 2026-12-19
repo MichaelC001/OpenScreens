@@ -1357,6 +1357,7 @@ public final class RemoteSession: Identifiable {
         // VNC server is simply asked for another size.
         let resizesInPlace = !computer.kind.isApple
         let needsReconnect = newSettings.quality != old.quality
+            || newSettings.requestsHDR != old.requestsHDR
             // The Remote Desktop driver is told how keys go when it starts,
             // and Windows takes its look only as a session is connected to.
             || (computer.remoteProtocol == .rdp && newSettings.keyboardInput != old.keyboardInput)
@@ -2111,12 +2112,21 @@ public final class RemoteSession: Identifiable {
 
     /// The remote screen as an image.
     public func screenshot() -> CGImage? {
-        engine.snapshotImage()
+        if engine.isHighPerformanceMode, engine.activeVideoDisplayCount == 1,
+           let hdr = engine.videoBandRenderer.hdrScreenshotImage() {
+            return HDRDesktopImage.render(hdr)
+        }
+        return engine.snapshotImage()
     }
 
     private func savePreviewIfWanted() {
-        guard isSaved, appSettings.savesSessionPreviews, let image = screenshot() else { return }
-        previews.save(image, for: computer.id)
+        guard isSaved, appSettings.savesSessionPreviews else { return }
+        if engine.isHighPerformanceMode, engine.activeVideoDisplayCount == 1,
+           let hdr = engine.videoBandRenderer.hdrPreviewImage() {
+            previews.saveHDR(hdr, for: computer.id)
+        } else if let image = screenshot() {
+            previews.save(image, for: computer.id)
+        }
     }
 
     // MARK: - Statistics
@@ -2183,7 +2193,22 @@ public final class RemoteSession: Identifiable {
             encryption: computer.ssh.isEnabled
                 ? String(localized: "SSH tunnel")
                 : Self.describe(engine.negotiatedContentEncryption),
-            usesHardwareDecoder: raw.usesHardwareVideoDecoder)
+            usesHardwareDecoder: raw.usesHardwareVideoDecoder,
+            dynamicRange: videoDynamicRange)
+    }
+
+    private var videoDynamicRange: String? {
+        guard engine.isHighPerformanceMode else { return nil }
+        let renderer = engine.videoBandRenderer
+        guard renderer.presentedPicture != nil else { return nil }
+        guard renderer.receivingHDR else { return "SDR" }
+        guard renderer.presentingHDR else { return "PQ · AV" }
+        #if os(iOS)
+        if let screen = canvasBridge.canvas?.window?.windowScene?.screen {
+            return String(format: "PQ · Metal · %.1f×", Double(screen.currentEDRHeadroom))
+        }
+        #endif
+        return "PQ · Metal"
     }
 
     // MARK: - Files dragged to and from a Mac
@@ -2362,6 +2387,7 @@ public final class RemoteSession: Identifiable {
         configuration.preferredDisplayID = settings.preferredDisplayID
         // What the remote Mac lists the displays it creates as.
         configuration.virtualDisplayName = "OpenScreens Display"
+        configuration.requestsHDR = computer.kind.isApple && settings.requestsHDR
         // And what it calls this device when it asks whoever is at it to
         // share their screen.
         configuration.viewerName = viewerName
@@ -2478,6 +2504,7 @@ public struct SessionStatistics: Equatable, Sendable {
     /// Whether this device decodes the video in hardware; nil when there is
     /// no video stream or that is not known.
     public var usesHardwareDecoder: Bool?
+    public var dynamicRange: String? = nil
 }
 
 /// Carries fractional scroll distance from one sample to the next so slow

@@ -1,11 +1,51 @@
 import CoreGraphics
+import CoreImage
 import Foundation
+import ImageIO
 import RFBTestServer
 import Testing
+import UniformTypeIdentifiers
 @testable import OpenScreensUI
 
 /// Where the last-seen pictures of screens are kept, and where they are not.
 struct PreviewStoreTests {
+    @Test func screenshotKeepsHDRHighlightsAndHasAWhiteSDRBase() throws {
+        let space = try #require(CGColorSpace(name: CGColorSpace.extendedLinearDisplayP3))
+        func patch(_ level: CGFloat, x: CGFloat) throws -> CIImage {
+            let color = try #require(CIColor(red: level, green: level, blue: level, alpha: 1, colorSpace: space))
+            return CIImage(color: color).cropped(to: CGRect(x: x, y: 0, width: 512, height: 256))
+        }
+        let desktop = try patch(1, x: 0).composited(over: patch(3.1, x: 512))
+        #expect(abs(HDRDesktopImage.peakComponent(of: desktop) - 3.1) < 0.01)
+        let image = try #require(HDRDesktopImage.render(desktop))
+        let file = try #require(ScreenshotEncoder.file(image, for: "Remote/Mac", scale: 3))
+        #expect(file.type == .heic)
+        #expect(file.name.hasSuffix(".heic"))
+        #expect(!file.name.contains("/"))
+        let source = try #require(CGImageSourceCreateWithData(file.data as CFData, nil))
+        #expect(CGImageSourceGetType(source) as String? == UTType.heic.identifier)
+        let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [String: Any]
+        #expect(properties?[kCGImagePropertyDPIWidth as String] as? Int == 216)
+        for (mode, peak) in [(kCGImageSourceDecodeToHDR, Float(3.1)), (kCGImageSourceDecodeToSDR, Float(1))] {
+            let decoded = try #require(CGImageSourceCreateImageAtIndex(source, 0, [
+                kCGImageSourceDecodeRequest: mode, kCGImageSourceShouldAllowFloat: true
+            ] as CFDictionary))
+            #expect(decoded.width == 1024)
+            #expect(decoded.height == 256)
+            for (x, expected) in [(256, Float(1)), (768, peak)] {
+                var pixel = SIMD4<Float>()
+                HDRDesktopImage.context.render(CIImage(cgImage: decoded), toBitmap: &pixel, rowBytes: 16,
+                    bounds: CGRect(x: x, y: 128, width: 1, height: 1), format: .RGBAf, colorSpace: space)
+                #expect(abs(pixel.x - expected) < expected * 0.03)
+            }
+        }
+        let sdr = try #require(DemoDesktop.testCard())
+        let png = try #require(ScreenshotEncoder.file(sdr, for: "PC"))
+        #expect(png.type == .png)
+        #expect(png.name.hasSuffix(".png"))
+        #expect(png.data.starts(with: [137, 80, 78, 71]))
+    }
+
     /// A folder of the test's own, removed by the caller.
     private func scratchDirectory() throws -> URL {
         let url = FileManager.default.temporaryDirectory
@@ -50,6 +90,51 @@ struct PreviewStoreTests {
 
         store.remove(for: id)
         #expect(store.image(for: id) == nil)
+    }
+
+    @Test func hdrWhiteAndHighlightsSurviveScalingAndReopening() throws {
+        let directory = try scratchDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let id = UUID()
+        let store = PreviewStore(directory: directory)
+        let space = try #require(CGColorSpace(name: CGColorSpace.extendedLinearDisplayP3))
+        let context = CIContext(options: [.workingColorSpace: space])
+        func patch(_ value: CGFloat, x: CGFloat) throws -> CIImage {
+            let color = try #require(CIColor(red: value, green: value, blue: value, alpha: 1, colorSpace: space))
+            return CIImage(color: color).cropped(to: CGRect(x: x, y: 0, width: 960, height: 1080))
+        }
+        let hdr = try patch(1, x: 0).composited(over: patch(3.1, x: 960))
+        let sdr = try #require(DemoDesktop.testCard())
+        store.save(sdr, for: id)
+        store.saveHDR(hdr, for: id)
+        let name = "\(id.uuidString).heic"
+        #expect(try files(in: directory) == [name])
+        let url = directory.appending(path: name)
+        let source = try #require(CGImageSourceCreateWithURL(url as CFURL, nil))
+        let encoded = try #require(CGImageSourceCreateImageAtIndex(source, 0, [
+            kCGImageSourceDecodeRequest: kCGImageSourceDecodeToHDR
+        ] as CFDictionary))
+        #expect(encoded.bitsPerComponent >= 10)
+        for reader in [store, PreviewStore(directory: directory)] {
+            let preview = try #require(reader.image(for: id))
+            #expect(preview.width == 960)
+            #expect(preview.height == 540)
+            #expect(preview.contentHeadroom > 3)
+            let image = CIImage(cgImage: preview)
+            for (x, level) in [(240, Float(1)), (720, Float(3.1))] {
+                var pixel = SIMD4<Float>()
+                context.render(image, toBitmap: &pixel, rowBytes: 16,
+                    bounds: CGRect(x: x, y: 270, width: 1, height: 1), format: .RGBAf, colorSpace: space)
+                for channel in 0..<3 {
+                    #expect(abs(pixel[channel] - level) < level * 0.03)
+                }
+            }
+        }
+        store.save(sdr, for: id)
+        #expect(try files(in: directory) == ["\(id.uuidString).jpg"])
+        store.saveHDR(hdr, for: id)
+        store.remove(for: id)
+        #expect(try files(in: directory).isEmpty)
     }
 
     @Test func removingAPreviewTakesItsFile() throws {

@@ -97,6 +97,9 @@ struct StatisticsOverlay: View {
                 if let delay = statistics.queueDelayMilliseconds, statistics.quality == .highPerformance {
                     row("Delay", "\(Int(delay.rounded())) ms")
                 }
+                if let range = statistics.dynamicRange {
+                    row("Video", range)
+                }
                 if let hardware = statistics.usesHardwareDecoder {
                     // Software means this device cannot decode the stream
                     // in hardware, and nothing else matters as much.

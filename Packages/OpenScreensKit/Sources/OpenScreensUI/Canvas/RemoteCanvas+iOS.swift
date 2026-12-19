@@ -349,6 +349,8 @@ public final class RemoteCanvasView: UIView {
         videoRefresh.setActive(isVideo && window != nil)
         let primary = engine.videoBandRenderer
         let secondary = engine.secondaryVideoBandRenderer
+        primary.presentationScreen = window?.windowScene?.screen
+        secondary.presentationScreen = primary.presentationScreen
         primary.containerLayer.isHidden = !isVideo
         secondary.containerLayer.isHidden = !isVideo || frames.count < 2
         if isVideo, pictureSize.width > 0, pictureSize.height > 0 {

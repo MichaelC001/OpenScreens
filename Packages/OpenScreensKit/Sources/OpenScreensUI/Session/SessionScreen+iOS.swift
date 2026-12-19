@@ -97,6 +97,14 @@ struct SessionScreen: View {
         .sheet(isPresented: $showsSettings) {
             SessionSettingsSheet(session: session)
         }
+        .alert("Couldn’t Start Picture in Picture", isPresented: Binding(
+            get: { pictureInPicture?.startFailure != nil },
+            set: { if !$0 { pictureInPicture?.startFailure = nil } }
+        )) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(pictureInPicture?.startFailure ?? "")
+        }
         .confirmationDialog(
             "Disconnect from \(session.computer.displayName)?",
             isPresented: $showsCloseConfirmation,
@@ -648,11 +656,11 @@ struct SessionControls: View {
 
     private static func writeScreenshot(of session: RemoteSession, scale: CGFloat) -> URL? {
         guard let image = session.screenshot(),
-              let data = ScreenshotEncoder.pngData(image, scale: scale) else { return nil }
-        let url = FileManager.default.temporaryDirectory
-            .appending(path: ScreenshotEncoder.fileName(for: session.computer.displayName))
+              let file = ScreenshotEncoder.file(image, for: session.computer.displayName, scale: scale)
+        else { return nil }
+        let url = FileManager.default.temporaryDirectory.appending(path: file.name)
         do {
-            try data.write(to: url, options: .atomic)
+            try file.data.write(to: url, options: .atomic)
             return url
         } catch {
             return nil
