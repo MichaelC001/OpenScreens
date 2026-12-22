@@ -38,4 +38,24 @@ struct SessionTests {
         #expect(Framebuffer.canHold(width: 8192, height: 8192))
         #expect(!Framebuffer.canHold(width: 65_535, height: 65_535))
     }
+
+    /// A few bytes can stand for a bitmap of any size, and room is made for
+    /// all of it before they are looked at.
+    @Test(arguments: [(32, [0x10]), (16, [0x60, 0, 0])] as [(Int, [UInt8])])
+    func aBitmapLargerThanTheDesktopEndsTheSession(bitsPerPixel: Int, data: [UInt8]) async throws {
+        let session = try await TestSession.start(width: 640, height: 480)
+        try await session.server.sendBitmap(
+            width: 640, height: 1024, bitsPerPixel: bitsPerPixel, compressed: true, data)
+        #expect(await session.events.end(within: .seconds(3)) == .malformed("a bitmap of 640 by 1024 pixels"))
+    }
+
+    @Test func aBitmapMayBePaddedBeyondTheDesktop() async throws {
+        let session = try await TestSession.start(width: 650, height: 470)
+        try await session.server.sendBitmap(
+            width: 704, height: 8, bitsPerPixel: 24, compressed: false, [UInt8](repeating: 0x55, count: 704 * 8 * 3))
+        #expect(await session.events.include { if case .picture = $0 { true } else { false } })
+        let snapshot = try #require(await session.client.snapshot())
+        #expect(Array(snapshot.bgra[(650 * 4 - 4)..<(650 * 4)]) == [0x55, 0x55, 0x55, 0xFF])
+        await session.client.disconnect()
+    }
 }

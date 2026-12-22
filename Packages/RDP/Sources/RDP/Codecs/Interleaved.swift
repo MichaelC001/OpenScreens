@@ -244,6 +244,9 @@ enum InterleavedCodec {
     static func decodeUncompressed(
         _ data: Data, width: Int, height: Int, bitsPerPixel: Int, palette: [UInt32]?
     ) throws -> [UInt8] {
+        guard [8, 15, 16, 24, 32].contains(bitsPerPixel) else {
+            throw RDPError.unsupported("bitmaps of \(bitsPerPixel) bits per pixel")
+        }
         let bytesPerPixel = (bitsPerPixel + 7) / 8
         let rowBytes = width * bytesPerPixel
         guard data.count >= rowBytes * height else {

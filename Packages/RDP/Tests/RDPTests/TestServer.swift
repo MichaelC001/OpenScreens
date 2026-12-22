@@ -223,6 +223,19 @@ actor TestServer {
         try await send([0x00, 0x80 | UInt8(length >> 8), UInt8(length & 0xFF)] + body.data)
     }
 
+    /// One bitmap at the top left of the desktop.
+    func sendBitmap(
+        width: Int, height: Int, bitsPerPixel: Int, compressed: Bool, _ data: [UInt8]
+    ) async throws {
+        var body = WireWriter()
+        body.u16le(1); body.u16le(1)                            // bitmaps, one of them
+        body.u16le(0); body.u16le(0); body.u16le(UInt16(width - 1)); body.u16le(UInt16(height - 1))
+        body.u16le(UInt16(width)); body.u16le(UInt16(height)); body.u16le(UInt16(bitsPerPixel))
+        body.u16le(compressed ? 0x0401 : 0); body.u16le(UInt16(data.count))
+        body.bytes(data)
+        try await sendUpdates([(0x1, Array(body.data))])
+    }
+
     func sendX224(_ payload: [UInt8]) async throws { try await send(Array(X224.data(payload))) }
 
     func send(_ bytes: [UInt8]) async throws {

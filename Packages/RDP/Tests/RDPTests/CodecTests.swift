@@ -159,6 +159,15 @@ struct InterleavedTests {
         #expect(Array(decoded[0..<8]) == [7, 8, 9, 0xFF, 10, 11, 12, 0xFF])
     }
 
+    /// With a depth of nothing, no bytes at all made up a whole bitmap.
+    @Test(arguments: [0, 1, 4, 48])
+    func anUncompressedBitmapOfAnotherDepthIsRefused(bitsPerPixel: Int) {
+        #expect(throws: RDPError.unsupported("bitmaps of \(bitsPerPixel) bits per pixel")) {
+            try InterleavedCodec.decodeUncompressed(
+                Data(repeating: 0, count: 64), width: 2, height: 2, bitsPerPixel: bitsPerPixel, palette: nil)
+        }
+    }
+
     @Test func sixteenBitColoursSpreadToTheFullRange() {
         let white16 = InterleavedCodec.rgb(0xFFFF, bitsPerPixel: 16, palette: nil)
         let white15 = InterleavedCodec.rgb(0x7FFF, bitsPerPixel: 15, palette: nil)
