@@ -1138,6 +1138,8 @@ final class DownloadWriter: @unchecked Sendable {
         var permissions: Int?
         /// Entries this device couldn't recreate.
         var skipped: [String] = []
+        /// Files that stopped before the length the Mac gave for them.
+        var incomplete: [String] = []
         var remainingData: UInt64 = 0
         var remainingResource: UInt64 = 0
         var inflater: RFBZlibStreamInflater?
@@ -1206,6 +1208,13 @@ final class DownloadWriter: @unchecked Sendable {
                 stream.error = String(
                     localized: "The Mac couldn't send the item (error \(Int32(bitPattern: status))).",
                     bundle: .module)
+            }
+            // The Mac ends such a session like any other, and whoever is told
+            // that the download is complete may delete the original.
+            if !stream.incomplete.isEmpty, stream.error == nil {
+                let names = ListFormatter.localizedString(byJoining: stream.incomplete)
+                stream.error = String(
+                    localized: "The Mac sent only part of \(names).", bundle: .module)
             }
             if !stream.skipped.isEmpty, stream.error == nil {
                 let names = ListFormatter.localizedString(byJoining: stream.skipped)
@@ -1308,6 +1317,10 @@ final class DownloadWriter: @unchecked Sendable {
     }
 
     private func closeFile(_ stream: inout Stream) {
+        if stream.remainingData > 0, let url = stream.fileURL {
+            stream.incomplete.append(url.lastPathComponent)
+        }
+        stream.remainingData = 0
         try? stream.file?.close()
         stream.file = nil
         if let url = stream.fileURL {

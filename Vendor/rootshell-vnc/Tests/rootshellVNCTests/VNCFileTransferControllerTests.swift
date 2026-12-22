@@ -327,6 +327,32 @@ final class VNCFileTransferControllerTests: XCTestCase {
         XCTAssertNotNil(finished.error)
     }
 
+    /// A file that stops before the length the Mac gave for it is not the file
+    /// that was asked for, even when the Mac ends the session like any other.
+    func testAFileThatStopsEarlyIsNotReportedAsComplete() async throws {
+        let events = WriterEvents()
+        let writer = DownloadWriter(folder: try temporaryFolder()) { events.append($0) }
+        writer.addSession(1)
+        feed(writer, [
+            .item(session: 1, .init(kind: .folder, name: "top", level: 0)),
+            .item(session: 1, .init(kind: .file, name: "first", level: 1, dataSize: 8)),
+            .fileData(session: 1, Data("half".utf8)),
+            .item(session: 1, .init(kind: .file, name: "second", level: 1, dataSize: 4)),
+            .fileData(session: 1, Data("done".utf8)),
+            .item(session: 1, .init(kind: .file, name: "last", level: 1, dataSize: 4)),
+            .end(session: 1, status: 0),
+        ])
+        let finished = try await events.finished()
+        let error = try XCTUnwrap(finished.error)
+        XCTAssertTrue(error.contains("first"), error)
+        XCTAssertFalse(error.contains("second"), error)
+        XCTAssertTrue(error.contains("last"), error)
+        // What did come is kept.
+        let top = try XCTUnwrap(finished.url)
+        XCTAssertEqual(try String(contentsOf: top.appendingPathComponent("first"), encoding: .utf8), "half")
+        XCTAssertEqual(try String(contentsOf: top.appendingPathComponent("second"), encoding: .utf8), "done")
+    }
+
     // MARK: - Helpers
 
     private func reply(paths: [String], handle: UInt32 = 1) -> P.DragOutReply {

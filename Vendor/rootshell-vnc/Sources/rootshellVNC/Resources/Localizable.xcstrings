@@ -22546,6 +22546,16 @@
         }
       }
     },
+    "The Mac sent only part of %@." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac 只发送了 %@ 的一部分。"
+          }
+        }
+      }
+    },
     "The Mac stopped receiving %@." : {
       "localizations" : {
         "zh-Hans" : {
