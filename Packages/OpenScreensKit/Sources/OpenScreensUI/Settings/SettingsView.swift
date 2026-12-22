@@ -143,7 +143,11 @@ struct GeneralSettingsPane: View {
                 Toggle("Open New Sessions in Tabs", isOn: $settings.opensSessionsInTabs)
                 #endif
                 Toggle("Keep This Device Awake While Connected", isOn: $settings.keepsDisplayAwake)
+                #if os(iOS)
+                // A Mac's session ends with its window, which is not closed
+                // by a stray touch.
                 Toggle("Ask Before Disconnecting", isOn: $settings.confirmsDisconnect)
+                #endif
                 Toggle("Show Connection Statistics", isOn: $settings.showsStatisticsOverlay)
                 #if os(iOS)
                 Toggle("Haptic Feedback", isOn: $settings.hapticFeedback)
