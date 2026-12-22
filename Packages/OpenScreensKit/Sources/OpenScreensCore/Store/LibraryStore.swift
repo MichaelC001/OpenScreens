@@ -551,9 +551,20 @@ public final class LibraryStore {
             lastError = "Could not write the automatic backup: \(error.localizedDescription)"
             return
         }
-        let existing = automaticBackups()
-        for stale in existing.dropFirst(LibraryStore.maximumAutomaticBackups) {
-            try? FileManager.default.removeItem(at: stale.url)
+        trimAutomaticBackups(in: backupsDirectory)
+    }
+
+    /// Removes the oldest of the copies written here, going by the date in
+    /// their names. None has to be read for that, and one that is damaged
+    /// goes when its time has come. Other files are not the store's to
+    /// remove.
+    private func trimAutomaticBackups(in directory: URL) {
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? []
+        let written = names
+            .filter { $0.wholeMatch(of: /Library \d{4}-\d{2}-\d{2}\.json/) != nil }
+            .sorted(by: >)
+        for stale in written.dropFirst(Self.maximumAutomaticBackups) {
+            try? FileManager.default.removeItem(at: directory.appending(path: stale))
         }
     }
 

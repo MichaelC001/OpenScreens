@@ -1101,6 +1101,44 @@ struct LibraryStoreTests {
         #expect(store.automaticBackups().map(\.date) == days.suffix(10).reversed())
     }
 
+    /// The oldest was found by reading them all. One that could not be read
+    /// was passed over, and stayed for good.
+    @Test func aDamagedBackupIsRemovedWhenItsTimeHasCome() throws {
+        let scratch = try ScratchDirectory()
+        let backups = try scratch.directory("Backups")
+        let store = LibraryStore(fileURL: nil, backupsDirectory: backups)
+        store.add(Computer(name: "Studio", host: "studio.local"))
+        let days = try (0..<12).map { try noon(daysAgo: 20 - $0) }
+        for day in days.dropLast() {
+            store.writeAutomaticBackupIfNeeded(now: day)
+            if day == days[1] {
+                try Data("damaged".utf8).write(to: backups.appending(path: backupName(for: day)))
+            }
+        }
+
+        store.writeAutomaticBackupIfNeeded(now: days[11])
+
+        #expect(fileNames(in: backups) == Set(days.suffix(10).map(backupName(for:))))
+    }
+
+    /// A library somebody exported into the folder counted as one of the
+    /// copies, and went when it was the oldest.
+    @Test func onlyAutomaticBackupsAreTrimmed() throws {
+        let scratch = try ScratchDirectory()
+        let backups = try scratch.directory("Backups")
+        let store = LibraryStore(fileURL: nil, backupsDirectory: backups)
+        store.add(Computer(name: "Studio", host: "studio.local"))
+        let own = backups.appending(path: "Library before the move.json")
+        try store.exportBackup().write(to: own)
+        try FileManager.default.setAttributes([.modificationDate: noon(daysAgo: 60)], ofItemAtPath: own.path)
+
+        let days = try (0..<12).map { try noon(daysAgo: 20 - $0) }
+        for day in days { store.writeAutomaticBackupIfNeeded(now: day) }
+
+        #expect(fileNames(in: backups)
+            == Set(days.suffix(10).map(backupName(for:)) + [own.lastPathComponent]))
+    }
+
     @Test func anEmptyLibraryIsNotBackedUp() throws {
         let scratch = try ScratchDirectory()
         let backups = try scratch.directory("Backups")
