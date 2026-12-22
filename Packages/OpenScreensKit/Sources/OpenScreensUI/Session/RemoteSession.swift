@@ -2207,6 +2207,10 @@ public final class RemoteSession: Identifiable {
         if let screen = canvasBridge.canvas?.window?.windowScene?.screen {
             return String(format: "PQ · Metal · %.1f×", Double(screen.currentEDRHeadroom))
         }
+        #elseif os(macOS)
+        if let screen = renderer.presentationWindow?.screen {
+            return String(format: "PQ · Metal · %.1f×", screen.maximumExtendedDynamicRangeColorComponentValue)
+        }
         #endif
         return "PQ · Metal"
     }

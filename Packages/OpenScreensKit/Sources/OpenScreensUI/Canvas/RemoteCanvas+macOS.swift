@@ -229,6 +229,8 @@ public final class RemoteCanvasView: NSView {
 
         let primary = engine.videoBandRenderer
         let secondary = engine.secondaryVideoBandRenderer
+        primary.presentationWindow = window
+        secondary.presentationWindow = window
         primary.containerLayer.isHidden = !isVideo
         secondary.containerLayer.isHidden = !isVideo || frames.count < 2
         if isVideo, pictureSize.width > 0, pictureSize.height > 0 {
