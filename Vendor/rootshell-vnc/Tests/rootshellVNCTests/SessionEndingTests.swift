@@ -340,6 +340,31 @@ final class SessionEndingTests: XCTestCase {
         session.disconnect()
     }
 
+    // MARK: Files
+
+    func testWhatWasBeingCopiedIsNotLeftUnfinished() async throws {
+        let (session, _) = makeSession()
+        try await session.connect(credentials: credentials)
+        await assertEventually { session.connectionState.isConnected }
+        let files = session.fileTransfers
+        files.updateSupport(upload: true, download: true)
+        files.dragOutTarget = CGRect(x: 0, y: 0, width: 200, height: 50)
+        files.observePointer(buttonMask: 1, x: 300, y: 300)
+        files.observePointer(buttonMask: 1, x: 100, y: 20)
+        let dragged = AppleFileTransferProtocol.DragOutReply(
+            handle: 1, paths: ["/Users/x/a.txt"], dragImagePNG: nil)
+        files.handle(dragged)
+        files.observePointer(buttonMask: 1, x: 100, y: 21)
+        files.observePointer(buttonMask: 0, x: 100, y: 21)
+        files.handle(dragged)
+        XCTAssertEqual(files.transfers.map(\.isActive), [true])
+
+        session.disconnect()
+        guard case .failed = files.transfers.first?.state else {
+            return XCTFail("\(String(describing: files.transfers.first?.state))")
+        }
+    }
+
     private func assertEventually(
         within limit: Duration = .seconds(5), line: UInt = #line, _ condition: @MainActor () async -> Bool
     ) async {

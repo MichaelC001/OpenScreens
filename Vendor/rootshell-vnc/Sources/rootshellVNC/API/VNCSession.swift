@@ -1648,6 +1648,9 @@ public final class VNCSession {
         closeTransport()
         invalidateInputQueue()
         heldInputWhenLost = HeldInput()
+        // What was being copied is not going to be, and half a file is
+        // taken away again.
+        fileTransfers.transportDidEnd()
         transportSession = nil
         activeCredentials = nil
         resetAppleLoginPromptState()
