@@ -414,6 +414,10 @@ public final class VideoStreamManager: @unchecked Sendable {
         demuxer = RTPDemuxer(
             usesDecodingOrderNumbers: self.usesDecodingOrderNumbers)
         presentationTimeline.reset()
+        // The new decoder has none of the pictures the old one had, and the
+        // ordinals its pictures are timed by start again.
+        referenceTracker.reset()
+        timestampsByOrdinal.removeAll(keepingCapacity: true)
         pendingVPS = nil
         pendingSPS = nil
         pendingPPS = nil

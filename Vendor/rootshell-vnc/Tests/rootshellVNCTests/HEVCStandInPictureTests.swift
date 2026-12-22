@@ -214,6 +214,45 @@ final class HEVCStandInPictureTests: XCTestCase {
         XCTAssertFalse(broken.allSatisfy { $0.status == noErr && $0.picture != nil })
     }
 
+    /// A stream negotiated again comes with a new decoder, and a new decoder
+    /// has no pictures. When the key frame of the new stream was lost, the
+    /// pictures after it were taken to follow the last of the old one, and
+    /// stand-ins for those in between were given to a decoder that had
+    /// nothing to make them from.
+    func testAStreamNegotiatedAgainIsNotJudgedByThePicturesBefore() throws {
+        let stream = try encodedStream(pictures: 6, width: 320, height: 192)
+        let manager = VideoStreamManager()
+        manager.startStream(
+            streamID: 1, width: 320, height: 192,
+            usesDecodingOrderNumbers: false, numberOfTiles: 1) { _, _ in }
+        defer { manager.stopStream() }
+        var sequence: UInt16 = 0
+        func send(_ units: [Data], endsThePicture: Bool) {
+            for (index, unit) in units.enumerated() {
+                let isLast = endsThePicture && index == units.count - 1
+                var packet = Data([
+                    0x80, (isLast ? 0x80 : 0) | 100,
+                    UInt8(sequence >> 8), UInt8(sequence & 0xff),
+                    0, 0, 0, 1,
+                    0, 0, 0, 7,
+                ])
+                packet.append(unit)
+                sequence += 1
+                manager.feedRTPData(packet)
+            }
+        }
+
+        send(stream.parameterSets, endsThePicture: false)
+        send(stream.pictures[0], endsThePicture: true)
+        send(stream.pictures[1], endsThePicture: true)
+        manager.prepareForStreamReconfiguration(mediaGeneration: 2)
+        send(stream.parameterSets, endsThePicture: false)
+        send(stream.pictures[5], endsThePicture: true)
+
+        XCTAssertEqual(manager.lossStatsSnapshot.picturesStoodIn, 0)
+        XCTAssertEqual(manager.lossStatsSnapshot.picturesWithheld, 0)
+    }
+
     // MARK: - Helpers
 
     private func macTracker() -> HEVCReferenceTracker {
