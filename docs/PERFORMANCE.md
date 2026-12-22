@@ -1,9 +1,9 @@
 # How fast it is
 
-What a session costs and what it shows, measured on the display itself, and
-how that was measured. Every number here can be measured again with
-[the glass bench](../scripts/glass-bench/README.md), which is in this
-repository for that.
+What a session costs and what it shows, and how that was measured. The
+numbers for a Mac were measured on the display itself, and can be measured
+again with [the glass bench](../scripts/glass-bench/README.md), which is in
+this repository for that. Those for other computers say where they come from.
 
 ## What was measured, and on what
 
@@ -215,6 +215,79 @@ From starting the app with an address to open until the other screen is on
 the glass: 1.6 seconds, in Standard and in High Performance, in 1.3.0 and
 now.
 
+## Linux and virtual machines, over VNC
+
+1.8.0 is the work that followed 1.7.1, and both were measured in December
+2026 on a MacBook Pro (M5 Max, macOS 27.3), against the servers of
+[the compatibility lab](../scripts/compat-lab/README.md), which run in a
+container on the same Mac.
+
+**A server that is far away.** A VNC client asks for every update, and up
+to 1.7.1 asked for the next one when it had the last. The picture could
+change no more often than a question gets there and its answer back. A
+server that knows how is now told once to send what changes as it changes.
+TigerVNC, TurboVNC and wayvnc do. Updates a second of a window of text that
+is new about fifty times a second, through a relay that delays what goes
+through it:
+
+| | 1.7.1 | 1.8.0 |
+|---|---|---|
+| **50 ms there and back** | | |
+| TigerVNC | 16.5 | 51.7 |
+| wayvnc | 14.2 | 29.9 |
+| TurboVNC | 13.2 | 20.7 |
+| **100 ms there and back** | | |
+| TigerVNC | 9.0 | 52.5 |
+| wayvnc | 8.2 | 29.7 |
+| TurboVNC | 8.0 | 21.0 |
+
+What is left is the server's own pace: wayvnc sends thirty updates a second
+at most. A whole screen of text arrives as often as the window does, within
+two updates a second.
+
+x11vnc and KDE's Desktop Sharing are asked for each update as before. They
+sent what they sent before, 7 to 25 and 7 to 10 updates a second.
+
+**A narrow connection as well.** With no more than 20 Mbit/s passing, all of
+that stays as it is, within two updates a second. With 4 Mbit/s the
+connection is full, and it is up to the server to send no more than fits:
+
+| 4 Mbit/s, 100 ms there and back | 1.7.1 | 1.8.0 |
+|---|---|---|
+| TigerVNC, a window of text | 6.5 | 37.0 |
+| TigerVNC, a whole screen | 5.2 | 15.7 |
+| wayvnc, a window of text | 7.0 | 21.7 |
+| wayvnc, a whole screen | 6.0 | 12.7 |
+| TurboVNC, a window of text | 6.0 | 20.2 |
+| TurboVNC, a whole screen | 6.5 | 20.7 |
+
+`scripts/compat-lab/lab.sh speed` measures all of this again. It is a relay
+on one Mac, not a network that is really far, and it loses nothing.
+
+**Drawing.** The pictures these servers send, as they are packed, put
+together for a screen of 3840 by 2160. The old and the new code by turns in
+one process, in a release build, the median of five rounds:
+
+| | 1.7.1 | 1.8.0 |
+|---|---|---|
+| Tight, full colour | 336 ms | 3.2 ms |
+| Tight, 2 colours | 111 ms | 3.2 ms |
+| Tight, 16 colours | 112 ms | 3.5 ms |
+| Tight, 16 of thousands of colours | 109 ms | 3.5 ms |
+| ZRLE, 16 of thousands of colours | 144 ms | 7.4 ms |
+| ZRLE, runs of thousands of colours | 102 ms | 3.5 ms |
+
+**The app itself**, showing a TigerVNC desktop of 3840 by 2160 with text on
+it that is new fifty times a second, took 46% of a processor core in 1.7.1
+and takes 16 to 18% now. Both showed 50 to 52 updates a second.
+
+**A desktop where nothing happens.** TurboVNC draws the pointer into the
+picture of a viewer that has not moved it, and then answers every request
+at once, whether anything has changed or not. 1.7.1 asked again as often as
+it could, three thousand times a second, which took 94 to 98% of a
+processor core for as long as the session was open. It takes 2% now. With
+the other servers an idle session took under 1% before and after.
+
 ## Windows' look, over Remote Desktop
 
 What a Remote Desktop session receives depends on how much of Windows' look
@@ -231,12 +304,24 @@ counting every byte received in the first 10 seconds, twice each way:
 
 Each part is a setting of its own on a Windows PC, under Windows Look.
 
+**What the client makes of it.** Twelve seconds of moving text from the
+server that comes with FreeRDP 3.15, about 70 MB of plain bitmaps, taken in
+by the client alone, with no window to show them in. Twice each way, on the
+same Mac as the server:
+
+| | 1.7.1 | 1.8.0 |
+|---|---|---|
+| Processor time | 0.96 s and 0.88 s | 0.57 s and 0.51 s |
+| Memory at its highest | 104 MB and 59 MB | 35 MB and 31 MB |
+
+1.7.1 kept what it had received for as long as the session ran.
+
 ## What was not measured
 
 - **A network.** Both ends are one Mac, so the delay is what the two
   programs and the display add and nothing else. Loss was made by the app
   throwing packets away, at random; a real Wi-Fi network was not measured,
-  nor a slow link.
+  nor a slow link to a Mac.
 - **An iPhone or an iPad losing packets.** Their hardware decoder was taken
   to fail a picture with a missing reference as a Mac's does. Pictures
   stand in for lost ones the same way there.
@@ -266,5 +351,5 @@ Each part is a setting of its own on a Windows PC, under Windows Look.
   every request and answers about fifty requests a second, so a change in
   many pieces takes as many fiftieths of a second to arrive. That is the
   Mac's pace and was left as it is.
-- **A computer that is not a Mac.** Its frames are drawn by the same code
-  as a Mac's Standard ones, and were not measured on the glass.
+- **A computer that is not a Mac, on the glass.** Its frames are drawn by
+  the same code as a Mac's Standard ones. What was counted is what arrives.
