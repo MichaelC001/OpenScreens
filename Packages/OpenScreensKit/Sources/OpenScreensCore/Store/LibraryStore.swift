@@ -528,8 +528,10 @@ public final class LibraryStore {
     }
 
     /// Removes every computer and group, here and — through sync — on the
-    /// user's other devices.
+    /// user's other devices. The automatic backups go with them on this
+    /// device; each of the others has its own.
     public func eraseAll() {
+        removeCopies()
         let now = Date.now
         for computer in computers {
             tombstones[computer.id.uuidString] = Self.stamp(after: computer.modifiedAt, now: now)
@@ -547,11 +549,32 @@ public final class LibraryStore {
     /// deleted, so nothing is removed from the user's other devices. Sync has
     /// to be off first, or the next pass brings everything back.
     public func eraseThisDeviceOnly() {
+        removeCopies()
         computers = []
         groups = []
         tombstones = [:]
         hasTakenInFile = true
         saveNow()
+    }
+
+    /// Removes what was kept of the library besides its own file: automatic
+    /// backups, and damaged files that were put aside. Whoever erases the
+    /// library does not expect it to be in either, or to be offered back.
+    private func removeCopies() {
+        damagedFile = nil
+        backupError = nil
+        if let backupsDirectory {
+            for name in Self.automaticBackupNames(in: backupsDirectory) {
+                try? FileManager.default.removeItem(at: backupsDirectory.appending(path: name))
+            }
+        }
+        if let fileURL {
+            let directory = fileURL.deletingLastPathComponent()
+            let start = fileURL.deletingPathExtension().lastPathComponent + ".unreadable-"
+            for name in Self.names(in: directory) where name.hasPrefix(start) && name.hasSuffix(".json") {
+                try? FileManager.default.removeItem(at: directory.appending(path: name))
+            }
+        }
     }
 
     // MARK: - Automatic backups
@@ -589,13 +612,19 @@ public final class LibraryStore {
     /// goes when its time has come. Other files are not the store's to
     /// remove.
     private func trimAutomaticBackups(in directory: URL) {
-        let names = (try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? []
-        let written = names
-            .filter { $0.wholeMatch(of: /Library \d{4}-\d{2}-\d{2}\.json/) != nil }
-            .sorted(by: >)
+        let written = Self.automaticBackupNames(in: directory).sorted(by: >)
         for stale in written.dropFirst(Self.maximumAutomaticBackups) {
             try? FileManager.default.removeItem(at: directory.appending(path: stale))
         }
+    }
+
+    /// The files in `directory` that are named as the store names its copies.
+    private static func automaticBackupNames(in directory: URL) -> [String] {
+        names(in: directory).filter { $0.wholeMatch(of: /Library \d{4}-\d{2}-\d{2}\.json/) != nil }
+    }
+
+    private static func names(in directory: URL) -> [String] {
+        (try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? []
     }
 
     /// Automatic backups, newest first.

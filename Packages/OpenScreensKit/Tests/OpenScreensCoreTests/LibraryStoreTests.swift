@@ -972,6 +972,35 @@ struct LibraryStoreTests {
         #expect(announcements == 0)
     }
 
+    /// What had been erased was still in the automatic backups, and Settings
+    /// went on offering to restore it.
+    @Test func erasingLeavesNoCopyOfTheLibraryBehind() throws {
+        for erase in [LibraryStore.eraseAll, LibraryStore.eraseThisDeviceOnly] {
+            let scratch = try ScratchDirectory()
+            let backups = try scratch.directory("Backups")
+            let file = scratch.file("Library.json")
+            // One that was damaged, and one that began again after it.
+            try Data("damaged".utf8).write(to: file)
+            let store = LibraryStore(fileURL: file, backupsDirectory: backups)
+            try #require(store.damagedFile != nil)
+            store.add(Computer(name: "Studio", host: "studio.local"))
+            store.writeAutomaticBackupIfNeeded()
+            store.writeAutomaticBackupIfNeeded(now: .now.addingTimeInterval(86_400))
+            try #require(store.automaticBackups().count == 2)
+            // Put there by the user, and not the store's to remove.
+            try store.exportBackup().write(to: backups.appending(path: "My Computers.json"))
+
+            erase(store)()
+            store.saveNow()
+
+            #expect(store.damagedFile == nil)
+            let left = try FileManager.default.contentsOfDirectory(
+                atPath: file.deletingLastPathComponent().path)
+            #expect(Set(left) == ["Backups", "Library.json"])
+            #expect(try FileManager.default.contentsOfDirectory(atPath: backups.path) == ["My Computers.json"])
+        }
+    }
+
     // MARK: - Clocks that disagree
 
     /// Settings put back to their defaults say nothing about native touch,

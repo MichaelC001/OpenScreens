@@ -2367,12 +2367,12 @@
         }
       }
     },
-    "Erasing on all your devices removes every saved computer through iCloud, along with every saved password and SSH key. Erasing this device only removes the library, trusted servers, previews and preferences here, turns iCloud sync off on this device, and leaves your keychain alone. Neither can be undone." : {
+    "Erasing on all your devices removes every saved computer through iCloud, along with every saved password and SSH key. Erasing this device only removes the library, trusted servers, previews and preferences here, turns iCloud sync off on this device, and leaves your keychain alone. Both remove this device's automatic backups. Neither can be undone." : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "在你的所有设备上抹掉会通过iCloud移除每台已保存的电脑，以及所有已保存的密码和SSH密钥。仅抹掉此设备会移除这里的资料库、受信任的服务器、预览和偏好设置，并关闭此设备上的iCloud同步，但不会改动你的钥匙串。两者都无法撤销。"
+            "value" : "在你的所有设备上抹掉会通过iCloud移除每台已保存的电脑，以及所有已保存的密码和SSH密钥。仅抹掉此设备会移除这里的资料库、受信任的服务器、预览和偏好设置，并关闭此设备上的iCloud同步，但不会改动你的钥匙串。两者都会移除此设备上的自动备份，并且都无法撤销。"
           }
         }
       }

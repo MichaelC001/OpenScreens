@@ -568,15 +568,20 @@ struct PrivacySettingsPane: View {
             titleVisibility: .visible
         ) {
             Button("Erase on All My Devices", role: .destructive) {
-                model.eraseAllContent(everywhere: true)
+                erase(everywhere: true)
             }
             Button("Erase This Device Only", role: .destructive) {
-                model.eraseAllContent(everywhere: false)
+                erase(everywhere: false)
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Erasing on all your devices removes every saved computer through iCloud, along with every saved password and SSH key. Erasing this device only removes the library, trusted servers, previews and preferences here, turns iCloud sync off on this device, and leaves your keychain alone. Neither can be undone.")
+            Text("Erasing on all your devices removes every saved computer through iCloud, along with every saved password and SSH key. Erasing this device only removes the library, trusted servers, previews and preferences here, turns iCloud sync off on this device, and leaves your keychain alone. Both remove this device's automatic backups. Neither can be undone.")
         }
+    }
+
+    private func erase(everywhere: Bool) {
+        model.eraseAllContent(everywhere: everywhere)
+        backups = model.library.automaticBackups()
     }
 
     private var syncStatus: String {
