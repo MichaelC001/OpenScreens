@@ -677,7 +677,7 @@ public final class FileBrowser: Identifiable {
                 // In a task of its own: this one is cancelled if the copy
                 // was, and what was copied before it may still have to be
                 // shown.
-                await Task { await self.load(self.path) }.value
+                _ = await Task { await self.load(self.path) }.value
             }
             self.runNext()
         }
