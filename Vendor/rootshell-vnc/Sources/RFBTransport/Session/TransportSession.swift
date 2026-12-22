@@ -2701,6 +2701,13 @@ public actor TransportSession {
         guard handshakeComplete,
               !isDisconnecting,
               !terminalDisconnectHandled else { return }
+        // What the server said last can arrive together with the end of the
+        // connection, and closing now would throw it away. The read loop gets
+        // to it, and then to the end, by itself. It is not waited for long:
+        // it may be waiting itself, for updates to be shown that nobody is
+        // showing.
+        await readTask?.wait(atMost: .seconds(1))
+        guard !isDisconnecting, !terminalDisconnectHandled else { return }
         log.error("TCP state reported connection loss: \(error.localizedDescription)")
         continuation?.yield(.error(error))
         await terminateUnexpectedConnection(error, origin: "tcp-state")
