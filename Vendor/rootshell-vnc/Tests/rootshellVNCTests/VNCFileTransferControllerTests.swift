@@ -317,6 +317,38 @@ final class VNCFileTransferControllerTests: XCTestCase {
         XCTAssertNotNil(finished.error)
     }
 
+    /// A download is kept under another name when there is one like it, and
+    /// a link must not lead into that other one by the name it arrived with.
+    func testWriterKeepsLinksInsideAFolderKeptUnderAnotherName() async throws {
+        let events = WriterEvents()
+        let writer = DownloadWriter(folder: try temporaryFolder()) { events.append($0) }
+        writer.addSession(1)
+        feed(writer, [
+            .item(session: 1, .init(kind: .folder, name: "top", level: 0)),
+            .item(session: 1, .init(kind: .folder, name: "sub", level: 1)),
+            .item(session: 1, .init(kind: .symbolicLink, name: "back", level: 2, symbolicLinkTarget: "../../top/secret")),
+            .item(session: 1, .init(kind: .symbolicLink, name: "self", level: 1, symbolicLinkTarget: "../top")),
+            .end(session: 1, status: 0),
+        ])
+        let finished = try await events.finished()
+        let arrived = try XCTUnwrap(finished.url)
+
+        // Kept as "top 2", beside a "top" that is no part of the download.
+        let manager = FileManager.default
+        let downloads = try temporaryFolder()
+        let other = downloads.appendingPathComponent("top")
+        try manager.createDirectory(at: other, withIntermediateDirectories: false)
+        try Data("private".utf8).write(to: other.appendingPathComponent("secret"))
+        let kept = downloads.appendingPathComponent("top 2")
+        try manager.moveItem(at: arrived, to: kept)
+
+        for link in ["sub/back", "self"].map({ kept.appendingPathComponent($0).path }) {
+            XCTAssertFalse(manager.fileExists(atPath: link), "\(link) leads into the other folder")
+            XCTAssertNil(try? manager.destinationOfSymbolicLink(atPath: link))
+        }
+        XCTAssertNotNil(finished.error)
+    }
+
     func testOnlyLeadingStepsUpAreTakenInALink() {
         let top = URL(fileURLWithPath: "/tmp/download/top", isDirectory: true)
         let sub = top.appendingPathComponent("sub", isDirectory: true)
@@ -328,7 +360,11 @@ final class VNCFileTransferControllerTests: XCTestCase {
         XCTAssertTrue(safe("../other/file", sub))
         XCTAssertTrue(safe("..", sub))
         XCTAssertFalse(safe("../..", sub))
+        XCTAssertFalse(safe("../../top/file", sub), "Back in by a name it may not keep")
+        XCTAssertFalse(safe("../top", top))
+        XCTAssertFalse(safe("file", top.deletingLastPathComponent()), "A link beside the folder")
         XCTAssertFalse(safe("d/..", top))
+        XCTAssertFalse(safe("d/../\u{308}x", top), "A slash with a mark after it is still a slash")
         XCTAssertFalse(safe("a/../b", sub))
         XCTAssertFalse(safe("/etc/hosts", sub))
         XCTAssertFalse(safe("", sub))

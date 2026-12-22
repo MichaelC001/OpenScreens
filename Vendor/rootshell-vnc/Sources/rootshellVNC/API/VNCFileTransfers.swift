@@ -1351,41 +1351,44 @@ final class DownloadWriter: @unchecked Sendable {
     private var finishedTotal: Int64 = 0
     private var finishedWritten: Int64 = 0
 
-    /// Accepts only non-empty relative symlink targets whose standardized
-    /// destination remains inside `root`.
+    /// Whether a link's target is relative and stays inside `root`, whatever
+    /// name the download is kept under.
     ///
-    /// Standardizing reads `..` as a step back along the text, while the
-    /// file system takes it from wherever the name before it leads, and that
-    /// name may be another link of the same download: with `d -> .`,
-    /// `d/..` is the folder above the download. So `..` is taken only at the
-    /// front, where it climbs through the folders this writer made itself.
+    /// The folder is moved out of here with its links as they are, and gets
+    /// another name when there is one like it already. So `..` never climbs
+    /// above `root`, not even to come back in by the name it has here: that
+    /// would then lead into the other folder.
+    ///
+    /// `..` is also taken only at the front, where it climbs through the
+    /// folders this writer made itself. The file system takes it from
+    /// wherever the name before it leads, and that name may be another link
+    /// of the same download: with `d -> .`, `d/..` is the folder above.
     static func isSafeRelativeSymlinkTarget(
         _ target: String,
         in parent: URL,
         within root: URL
     ) -> Bool {
+        // Bytes and not characters, as the file system reads it: a "/" with
+        // a combining mark after it is one character that is not "/".
         guard !target.isEmpty,
-              !target.hasPrefix("/"),
+              target.utf8.first != UInt8(ascii: "/"),
               !target.utf8.contains(0) else {
             return false
         }
+        let rootFolders = URL(fileURLWithPath: root.path).standardizedFileURL.pathComponents
+        let parentFolders = URL(fileURLWithPath: parent.path).standardizedFileURL.pathComponents
+        guard parentFolders.starts(with: rootFolders) else { return false }
+        var depth = parentFolders.count - rootFolders.count
         var passedAName = false
-        for component in target.split(separator: "/") {
-            if component == ".." {
-                if passedAName { return false }
-            } else if component != "." {
+        for component in target.utf8.split(separator: UInt8(ascii: "/")) {
+            if component.elementsEqual("..".utf8) {
+                if passedAName || depth == 0 { return false }
+                depth -= 1
+            } else if !component.elementsEqual(".".utf8) {
                 passedAName = true
             }
         }
-        let parentDir = URL(fileURLWithPath: parent.path, isDirectory: true)
-        var rootPath = URL(fileURLWithPath: root.path, isDirectory: true)
-            .standardizedFileURL.path
-        while rootPath.count > 1, rootPath.hasSuffix("/") {
-            rootPath.removeLast()
-        }
-        let resolvedPath = URL(fileURLWithPath: target, relativeTo: parentDir)
-            .standardizedFileURL.path
-        return resolvedPath == rootPath || resolvedPath.hasPrefix(rootPath + "/")
+        return true
     }
 }
 
