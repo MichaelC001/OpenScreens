@@ -3117,8 +3117,9 @@ public actor TransportSession {
                     payload.append(try await readControlChannel(exactly: remaining))
                 }
                 let layout = try ExtendedDesktopSizePayload(data: payload)
-                try await noteStandardDesktopSizeSupport(layout)
-                continuation?.yield(.desktopLayout(layout))
+                if try await noteStandardDesktopLayout(layout, in: rect) {
+                    continuation?.yield(.desktopLayout(layout))
+                }
                 pixelData = payload
 
             case .encryptionInfo:
@@ -4627,11 +4628,27 @@ public actor TransportSession {
             width: fbWidth, height: fbHeight).serialize()
     }
 
-    private func noteStandardDesktopSizeSupport(
-        _ layout: ExtendedDesktopSizePayload
-    ) async throws {
+    /// Keeps the layout of the server's desktop, and asks for the size that
+    /// is wanted if it could not be asked for before the server had sent one.
+    ///
+    /// Returns whether it is the server's layout at all. A size that is
+    /// turned down is answered in the same form, with why in the rectangle's
+    /// `y`, and there may be anything in it: neatvnc, and so wayvnc, sends
+    /// back what was asked for. Taken for the desktop, the picture would be
+    /// laid out and the pointer placed on one that does not exist.
+    @discardableResult
+    private func noteStandardDesktopLayout(
+        _ layout: ExtendedDesktopSizePayload,
+        in rect: FramebufferRect
+    ) async throws -> Bool {
+        guard rect.isSuccessfulDesktopResize else {
+            log.info(
+                "The server turned down a desktop of \(rect.width)x\(rect.height) "
+                    + "(status \(rect.y))")
+            return false
+        }
         standardDesktopLayout = layout
-        guard !usesAppleVirtualDisplays else { return }
+        guard !usesAppleVirtualDisplays else { return true }
         if let pendingRemoteDisplaySize {
             try await sendStandardDesktopSize(pendingRemoteDisplaySize)
         } else if let wanted = wantedStandardDesktopSize, wanted != lastSentRemoteDisplaySize {
@@ -4641,6 +4658,7 @@ public actor TransportSession {
             // another, and neither is to be argued with.
             try await sendStandardDesktopSize(wanted)
         }
+        return true
     }
 
     /// Asks a conventional VNC server for a desktop of this many pixels.
@@ -5432,7 +5450,7 @@ public actor TransportSession {
         for (rect, pixelData) in rectsWithData {
             if rect.encoding == .extendedDesktopSize {
                 let layout = try ExtendedDesktopSizePayload(data: pixelData)
-                try await noteStandardDesktopSizeSupport(layout)
+                try await noteStandardDesktopLayout(layout, in: rect)
             } else if rect.encoding == .mediaStreamOffer {
                 try await handleAppleMediaStreamOfferPayload(pixelData)
             } else if rect.encoding == .appleH264,
