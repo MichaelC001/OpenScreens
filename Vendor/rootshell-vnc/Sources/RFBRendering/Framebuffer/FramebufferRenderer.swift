@@ -49,7 +49,7 @@ public final class FramebufferRenderer: @unchecked Sendable {
     private var zrleDecoder: ZRLEEncodingRenderer
     private var tightDecoder: TightEncodingRenderer
     private var appleDCTDecoder: AppleAdaptiveDCTDecoder
-    private var appleCursorCache: [UInt32: RemoteCursor] = [:]
+    private var appleCursorCache = CursorCache()
     /// What has been written since the last surface frame was made. Like the
     /// decoders, it belongs to the one queue that applies updates.
     private var pendingDamage = FramebufferDamage.everything
@@ -148,9 +148,9 @@ public final class FramebufferRenderer: @unchecked Sendable {
                 if let record = RemoteCursorDecoder.decodeAppleCursorRecord(
                     rect: rect, data: data) {
                     if let cursor = record.cursor {
-                        appleCursorCache[record.identifier] = cursor
+                        appleCursorCache.store(cursor, as: record.identifier)
                     }
-                    if let cursor = appleCursorCache[record.identifier] {
+                    if let cursor = appleCursorCache.cursor(record.identifier) {
                         cursorUpdate = .shape(cursor)
                     }
                 }
