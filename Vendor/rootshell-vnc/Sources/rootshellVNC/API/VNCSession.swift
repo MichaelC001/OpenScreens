@@ -1256,6 +1256,13 @@ public final class VNCSession {
     private var inputGeneration: UInt64 = 0
     @ObservationIgnored
     private var inputQueue = SessionInputQueue()
+    /// What this connection has told the other side is held down.
+    @ObservationIgnored
+    private var heldInput = HeldInput()
+    /// What was held when a connection was lost, to be let go of when it is
+    /// back: it may have been let go of here in between, with nobody to tell.
+    @ObservationIgnored
+    private var heldInputWhenLost = HeldInput()
     private let diagnostics = ConnectionDiagnostics()
     private let logger = VNCLogger(category: "Session")
     /// GPU renderer for the high-performance HEVC screen bands. The
@@ -1510,6 +1517,7 @@ public final class VNCSession {
         invalidateInputQueue()
         reconnectTask?.cancel()
         reconnectTask = nil
+        heldInputWhenLost = HeldInput()
         intentionallyDisconnected = false
         hasEstablishedConnection = false
         consecutiveMediaBootstrapReconnects = 0
@@ -1612,14 +1620,12 @@ public final class VNCSession {
         remoteDisplayResizeTask?.cancel()
         remoteDisplayResizeTask = nil
         lastRequestedClientDisplaySize = nil
-        invalidateInputQueue()
+        streamReplacementTask?.cancel()
+        streamReplacementTask = nil
 
-        // Close the transport
-        if let transport = transportSession {
-            Task {
-                await transport.disconnect()
-            }
-        }
+        closeTransport()
+        invalidateInputQueue()
+        heldInputWhenLost = HeldInput()
         transportSession = nil
         activeCredentials = nil
         resetAppleLoginPromptState()
@@ -1711,10 +1717,33 @@ public final class VNCSession {
         // Mirror the proven media-bootstrap recovery path: close the old
         // transport while the reconnect task performs ordered cleanup and
         // establishes a fresh transport with the replacement configuration.
-        let transport = transportSession
-        Task { await transport?.disconnect() }
+        closeTransport()
         scheduleReconnect(immediate: true, minimumAttempts: 1)
         return true
+    }
+
+    /// Closes the connection there is, after letting go of whatever is held
+    /// down on the other side.
+    ///
+    /// Called before what is waiting to be sent is thrown away. A connection
+    /// that does not take the releases in a quarter of a second is closed
+    /// without them.
+    private func closeTransport() {
+        guard let transport = transportSession else { return }
+        let held = heldInput
+        let pump = inputTask
+        invalidateInputQueue()
+        Task {
+            if !held.isEmpty {
+                let letGo = Task {
+                    // What is on its way already goes first.
+                    await pump?.value
+                    await held.release(on: transport)
+                }
+                await letGo.wait(atMost: .milliseconds(250))
+            }
+            await transport.disconnect()
+        }
     }
 
     // MARK: - Input Events
@@ -2647,9 +2676,19 @@ public final class VNCSession {
         hasEstablishedConnection = true
         lastError = nil
         connectionState = .connected
+        releaseWhatWasHeldWhenLost()
         // A fold or rotation during authentication may have superseded the
         // opening request. No further layout pass is guaranteed.
         requestPreparedDisplayIfNeeded()
+    }
+
+    /// A key that was down when the connection was lost, and has been let go
+    /// of since, may still be down on the other side.
+    private func releaseWhatWasHeldWhenLost() {
+        let held = heldInputWhenLost
+        heldInputWhenLost = HeldInput()
+        guard !held.isEmpty, let transport = transportSession else { return }
+        Task { await held.release(on: transport) }
     }
 
     /// A zero-sized ServerInit makes Apple's display layout authoritative for
@@ -3325,6 +3364,7 @@ public final class VNCSession {
         if willReconnect, !connectionState.isReconnecting {
             connectionState = .reconnecting(attempt: 1, delay: 0)
         }
+        if !heldInput.isEmpty { heldInputWhenLost = heldInput }
         cleanupTransport(clearCredentials: intentionallyDisconnected)
 
         // A manual configuration restart or media-bootstrap recovery already
@@ -4355,12 +4395,12 @@ public final class VNCSession {
             "Video bootstrap failed (\(reason)) after \(attempts) forced "
                 + "reconnects; giving up on automatic recovery")
 
-        // Order matters: cleanup cancels event processing and clears
-        // `transportSession` first, so the retired transport's `.disconnected`
-        // event cannot reach `handleDisconnected` and start the loop again.
-        let transport = transportSession
+        // Cleanup cancels event processing and clears `transportSession`
+        // before the closing gets to run, so the retired transport's
+        // `.disconnected` event cannot reach `handleDisconnected` and start
+        // the loop again.
+        closeTransport()
         cleanupTransport(clearCredentials: false)
-        Task { await transport?.disconnect() }
         // This cap exists to stop a reconnect loop. Reviving it on the next
         // foreground edge would restart the very loop it just broke.
         automaticRecoveryDeclined = true
@@ -4429,7 +4469,7 @@ public final class VNCSession {
                 "Retrying Apple media with tilesPerFrame=\(retryTilesPerFrame)")
         }
         logger.error("Video bootstrap failed (\(reason)); reconnecting")
-        Task { await transport?.disconnect() }
+        closeTransport()
         scheduleReconnect(immediate: true)
     }
 
@@ -4753,6 +4793,7 @@ public final class VNCSession {
                   self.transportSession === transport,
                   self.connectionState.isConnected,
                   let event = self.inputQueue.dequeue() {
+                self.heldInput.note(event)
                 switch event {
                 case .key, .physicalKey, .pointer:
                     // Drain the whole run of basic key/pointer messages that
@@ -4763,6 +4804,7 @@ public final class VNCSession {
                           let next = self.inputQueue.peek(),
                           let batchable = Self.batchableInputEvent(next) {
                         _ = self.inputQueue.dequeue()
+                        self.heldInput.note(next)
                         batch.append(batchable)
                     }
                     try? await transport.sendInputEvents(batch)
@@ -5059,6 +5101,7 @@ public final class VNCSession {
         inputTask?.cancel()
         inputTask = nil
         inputQueue.removeAll()
+        heldInput = HeldInput()
     }
 
     #if canImport(UIKit)
