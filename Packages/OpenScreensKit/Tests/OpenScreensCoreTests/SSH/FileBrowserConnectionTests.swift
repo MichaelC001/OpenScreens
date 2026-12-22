@@ -176,6 +176,34 @@ extension SSHTests {
             }
         }
 
+        /// Small files that arrive right after each other are listed later,
+        /// and that was only thought of when the next file was done. With a
+        /// large one next, they were missing until then, and another file of
+        /// the same name took the place of one without a question.
+        @Test func whatArrivedBeforeALargeFileIsShownWhileThatIsCopied() async throws {
+            let local = try TemporaryDirectory()
+            let picked = try files(["one.txt", "two.txt", "large.mov"], in: local)
+            let creations = Tally()
+            try await SFTPTestServer.run(script: { request in
+                guard case .open(_, _, let flags, _) = request, flags.contains(.create) else { return .serve }
+                return creations.next() == 3 ? .ignore : .serve
+            }) { server in
+                let browser = try await open(server)
+                defer { browser.close() }
+                try #require(await waitUntil { isIdle(browser) })
+                browser.listingInterval = .seconds(3)
+
+                browser.upload(picked)
+
+                try #require(await waitUntil { creations.value == 3 })
+                #expect(browser.items.isEmpty)
+                #expect(browser.conflicts(for: picked) == ["one.txt", "two.txt"])
+                #expect(await waitUntil { browser.items.map(\.name) == ["one.txt", "two.txt"] })
+                #expect(browser.transfers.last?.state == .running)
+                #expect(browser.conflicts(for: picked) == ["one.txt", "two.txt"])
+            }
+        }
+
         @Test func whatArrivedBeforeACopyWasCancelledIsShown() async throws {
             let local = try TemporaryDirectory()
             let picked = try files(["one.txt", "two.txt", "three.txt"], in: local)

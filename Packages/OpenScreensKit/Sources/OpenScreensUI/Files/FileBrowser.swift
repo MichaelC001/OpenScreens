@@ -103,6 +103,12 @@ public final class FileBrowser: Identifiable {
     /// How long the folder shown is left as it was listed while more files
     /// are on their way into it.
     @ObservationIgnored var listingInterval = Duration.seconds(2)
+    /// Lists the folder once that time is over, where something was copied
+    /// into it meanwhile.
+    @ObservationIgnored private var laterListing: Task<Void, Never>?
+    /// The names of what was copied into the folder shown since it was
+    /// listed.
+    @ObservationIgnored private var copiedSinceListed: Set<String> = []
 
     private struct Job {
         let id: Transfer.ID
@@ -131,6 +137,7 @@ public final class FileBrowser: Identifiable {
 
     isolated deinit {
         connectTask?.cancel()
+        laterListing?.cancel()
         runner?.cancel()
         hostKeyAnswer?.resume(returning: false)
     }
@@ -352,6 +359,7 @@ public final class FileBrowser: Identifiable {
         isClosed = true
         answerHostKey(trust: false)
         connectTask?.cancel()
+        laterListing?.cancel()
         runner?.cancel()
         queue.removeAll()
         for index in transfers.indices where transfers[index].isActive {
@@ -426,6 +434,9 @@ public final class FileBrowser: Identifiable {
             unlistedCount = listed.unusableNameCount
             connectionHasWorked = true
             lastListed = .now
+            copiedSinceListed = []
+            laterListing?.cancel()
+            laterListing = nil
             applyListing()
             return true
         } catch {
@@ -558,9 +569,10 @@ public final class FileBrowser: Identifiable {
 
     // MARK: - Transfers
 
-    /// Names among `urls` that already exist in the folder shown.
+    /// Names among `urls` that already exist in the folder shown, those that
+    /// were copied there since it was listed included.
     public func conflicts(for urls: [URL]) -> [String] {
-        let existing = Set(listing.map(\.name))
+        let existing = copiedSinceListed.union(listing.map(\.name))
         return urls.map(\.lastPathComponent).filter(existing.contains)
     }
 
@@ -673,11 +685,16 @@ public final class FileBrowser: Identifiable {
                 // Those still waiting go on once there is a connection.
                 return
             }
-            if case .upload(_, let directory) = job.work, directory == self.path, self.isListingDue {
-                // In a task of its own: this one is cancelled if the copy
-                // was, and what was copied before it may still have to be
-                // shown.
-                _ = await Task { await self.load(self.path) }.value
+            if case .upload(let local, let directory) = job.work, directory == self.path {
+                if self.isListingDue {
+                    // In a task of its own: this one is cancelled if the copy
+                    // was, and what was copied before it may still have to be
+                    // shown.
+                    _ = await Task { await self.load(self.path) }.value
+                } else {
+                    if outcome == .finished { self.copiedSinceListed.insert(local.lastPathComponent) }
+                    self.listLater()
+                }
             }
             self.runNext()
         }
@@ -690,6 +707,19 @@ public final class FileBrowser: Identifiable {
     private var isListingDue: Bool {
         guard case .upload(_, path)? = queue.first?.work, let lastListed else { return true }
         return lastListed.duration(to: .now) >= listingInterval
+    }
+
+    /// Lists the folder shown when the time for it has come. The next copy
+    /// may be of a large file, and is not waited for.
+    private func listLater() {
+        guard laterListing == nil, let lastListed else { return }
+        let due = lastListed + listingInterval
+        laterListing = Task { [weak self] in
+            try? await Task.sleep(until: due, clock: .continuous)
+            guard !Task.isCancelled, let self else { return }
+            laterListing = nil
+            await load(path)
+        }
     }
 
     /// - Returns: How many files and folders were left out because their
