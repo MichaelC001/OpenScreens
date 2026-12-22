@@ -146,17 +146,15 @@ struct AppLockModifier: ViewModifier {
             .task { await model.unlockIfNeeded() }
             #if os(iOS)
             .onChange(of: scenePhase) { _, phase in
-                switch phase {
-                case .background:
-                    // Lock again once the app has really gone away, not for
-                    // every momentary loss of focus.
-                    if model.settings.requiresAuthentication, model.sessions.sessions.isEmpty {
-                        model.lock.lock()
-                    }
-                case .active:
+                if phase == .active {
                     Task { await model.unlockIfNeeded() }
-                default:
-                    break
+                }
+            }
+            .onAppLeave {
+                // Lock again once the app has really gone away, not for
+                // every momentary loss of focus.
+                if model.settings.requiresAuthentication, model.sessions.sessions.isEmpty {
+                    model.lock.lock()
                 }
             }
             #endif

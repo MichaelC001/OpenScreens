@@ -1,6 +1,18 @@
 #if os(iOS)
 import OpenScreensCore
 import SwiftUI
+import UIKit
+
+extension View {
+    /// Runs `action` when the app has left the screen with every window it
+    /// has. An iPad can show it in several, and one of them that is closed,
+    /// or put behind another, says nothing about the rest.
+    func onAppLeave(perform action: @escaping () -> Void) -> some View {
+        onReceive(NotificationCenter.default.publisher(
+            for: UIApplication.didEnterBackgroundNotification)
+        ) { _ in action() }
+    }
+}
 
 /// The root of the iPhone and iPad app.
 public struct OpenScreensMobileRoot: View {
@@ -25,16 +37,14 @@ public struct OpenScreensMobileRoot: View {
             .appLock()
             .environment(model)
             .onChange(of: scenePhase, initial: true) { _, phase in
-                switch phase {
-                case .active:
+                if phase == .active {
                     model.becomeActive()
-                case .background:
-                    // Discovery has no business running out of sight, and
-                    // the library should be on disk before the app sleeps.
-                    model.resignActive()
-                default:
-                    break
                 }
+            }
+            .onAppLeave {
+                // Discovery has no business running out of sight, and the
+                // library should be on disk before the app sleeps.
+                model.resignActive()
             }
     }
 }
