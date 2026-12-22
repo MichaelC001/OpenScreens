@@ -361,6 +361,24 @@ actor TestServer {
     }()
 }
 
+/// Holds up whoever comes to it until it is opened.
+actor TestGate {
+    private var isOpen = false
+    private(set) var hasBeenReached = false
+    private var waiting: [CheckedContinuation<Void, Never>] = []
+
+    func pass() async {
+        hasBeenReached = true
+        if !isOpen { await withCheckedContinuation { waiting.append($0) } }
+    }
+
+    func open() {
+        isOpen = true
+        for visitor in waiting { visitor.resume() }
+        waiting.removeAll()
+    }
+}
+
 /// Follows a client's events, which only one loop can.
 actor TestEvents {
     private(set) var all: [RDPEvent] = []
@@ -401,6 +419,12 @@ func comesTrue(
     }
 }
 
+extension RDPConfiguration {
+    /// Someone the test server takes in: with no password, it is not asked
+    /// for a sign-in before the session.
+    static let test = RDPConfiguration(host: "openscreens-test", username: "someone", password: "")
+}
+
 /// A session that is up: a client, and the server it is connected to.
 struct TestSession {
     let client: RDPClient
@@ -414,9 +438,7 @@ struct TestSession {
     ) async throws -> TestSession {
         let (clientEnd, serverEnd) = TestStream.pair()
         let server = TestServer(serverEnd, chunkSize: chunkSize)
-        let client = RDPClient(
-            configuration: RDPConfiguration(host: "openscreens-test", username: "someone", password: ""),
-            dial: { clientEnd }, trust: { _ in true })
+        let client = RDPClient(configuration: .test, dial: { clientEnd }, trust: { _ in true })
         let events = TestEvents(of: client)
         async let accepted: Void = server.accept(width: width, height: height)
         try await client.connect()

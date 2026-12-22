@@ -146,7 +146,9 @@ public actor RDPClient {
 
     private func negotiate(keyExchange: TLSStream.KeyExchange) async throws {
         inbound.removeAll()
+        try checkNotCancelled()
         stream = try await dial()
+        try checkNotCancelled()
         let transport = stream
         continuation.yield(.phase(.negotiating))
         let hasPassword = !configuration.password.isEmpty
@@ -180,9 +182,9 @@ public actor RDPClient {
         try await tls.handshake()
         let chain = await tls.peerCertificates
         guard let certificate = chain.first else { throw RDPError.tlsFailed("the server sent no certificate") }
-        guard await trust(RDPServerCertificate(chain: chain, host: configuration.host)) else {
-            throw RDPError.certificateRejected
-        }
+        let isTrusted = await trust(RDPServerCertificate(chain: chain, host: configuration.host))
+        try checkNotCancelled()
+        guard isTrusted else { throw RDPError.certificateRejected }
         stream = tls
         inbound.removeAll()
 
@@ -195,6 +197,13 @@ public actor RDPClient {
                 guard code == 0 else { throw RDPError.accessDenied }
             }
         }
+    }
+
+    /// Ends a connection that was cancelled while it waited for something
+    /// other than the server: to be dialled, or for the user to answer. There
+    /// was no stream then that closing would have stopped it by.
+    private func checkNotCancelled() throws {
+        if hasEnded { throw RDPError.connectionClosed }
     }
 
     /// Network Level Authentication: CredSSP with NTLM.

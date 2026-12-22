@@ -25,6 +25,33 @@ struct SessionTests {
         #expect(await session.client.inbound.startIndex < 100_000)
     }
 
+    // MARK: Connecting
+
+    /// A computer that is asleep, or a tunnel whose password is asked for,
+    /// takes a while to be dialled, and that is when people cancel.
+    @Test func aConnectionCancelledWhileItIsDialledSendsNothing() async throws {
+        let (clientEnd, serverEnd) = TestStream.pair()
+        let gate = TestGate()
+        let client = RDPClient(
+            configuration: .test, dial: { await gate.pass(); return clientEnd }, trust: { _ in true })
+        let connecting = Task { try await client.connect() }
+        #expect(await comesTrue { await gate.hasBeenReached })
+        await client.disconnect()
+        await gate.open()
+        #expect(await comesTrue(within: .seconds(2)) { await clientEnd.outgoing.isClosed })
+        #expect(await clientEnd.outgoing.byteCount == 0)
+        await serverEnd.close()     // lets go of a client that went on
+        await #expect(throws: RDPError.connectionClosed) { try await connecting.value }
+    }
+
+    @Test func aConnectionCancelledBeforeItIsMadeIsNotDialled() async {
+        let client = RDPClient(
+            configuration: .test,
+            dial: { throw RDPError.unsupported("this should not be dialled") }, trust: { _ in true })
+        await client.disconnect()
+        await #expect(throws: RDPError.connectionClosed) { try await client.connect() }
+    }
+
     /// Longer than its field in the protocol, so that it could not be sent.
     @Test func aPagePastedForThePasswordIsNotOne() async throws {
         let page = String(repeating: "All work and no play. ", count: 2000)
