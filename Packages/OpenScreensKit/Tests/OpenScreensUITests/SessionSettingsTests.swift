@@ -1,0 +1,64 @@
+import Foundation
+import OpenScreensCore
+import RFBTestServer
+import Testing
+@testable import OpenScreensUI
+
+/// Where a change made in an open session goes, and what it leaves alone.
+@Suite(.serialized)
+struct SessionSettingsTests {
+
+    private func openSession() throws -> (RemoteSession, AppModel, Computer.ID) {
+        let model = try SessionTesting.model()
+        let computer = model.library.add(SessionTesting.computer(port: 5900))
+        return (model.sessions.open(computer), model, computer.id)
+    }
+
+    /// The session wrote back every setting as it had been when it was
+    /// opened, and with that undid what had been changed in the library
+    /// since.
+    @Test func aChangeMadeInASessionLeavesOtherSettingsAsTheLibraryHasThem() throws {
+        let (session, model, id) = try openSession()
+        defer { model.sessions.close(session) }
+        // In the library's editor, with the session open.
+        model.library.update(id) {
+            $0.settings.sharedClipboard = false
+            $0.settings.curtainMessage = "Back at nine"
+        }
+
+        // With a control of the session, and in its settings sheet.
+        session.update { $0.scaling = .fill }
+        var draft = session.computer.settings
+        draft.frameRate = 30
+        session.apply(draft)
+
+        let saved = try #require(model.library.computer(id)).settings
+        #expect(saved.scaling == .fill)
+        #expect(saved.frameRate == 30)
+        #expect(!saved.sharedClipboard)
+        #expect(saved.curtainMessage == "Back at nine")
+        // The session goes on as it was in everything else.
+        #expect(session.settings.scaling == .fill)
+        #expect(session.settings.frameRate == 30)
+        #expect(session.settings.sharedClipboard)
+    }
+
+    /// Connect Using… is for one session. With a session already open it was
+    /// saved as the computer's own setting.
+    @Test func connectingWithOneOffSettingsIsNotSavedForAnOpenSessionEither() throws {
+        let (session, model, id) = try openSession()
+        defer { model.sessions.close(session) }
+        let computer = try #require(model.library.computer(id))
+
+        #expect(model.sessions.open(computer) { $0.observeOnly = true } === session)
+        #expect(session.settings.observeOnly)
+        #expect(try #require(model.library.computer(id)).settings.observeOnly == false)
+
+        // Nor along with the next thing that is changed in the session.
+        session.update { $0.scaling = .fill }
+        let saved = try #require(model.library.computer(id)).settings
+        #expect(saved.scaling == .fill)
+        #expect(!saved.observeOnly)
+        #expect(session.settings.observeOnly)
+    }
+}

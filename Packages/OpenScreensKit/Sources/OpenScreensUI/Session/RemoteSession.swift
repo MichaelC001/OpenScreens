@@ -1330,7 +1330,13 @@ public final class RemoteSession: Identifiable {
 
     /// Applies edited settings. Changes that alter the handshake reconnect
     /// the session; everything else takes effect immediately.
-    public func apply(_ newSettings: ConnectionSettings) {
+    ///
+    /// What was changed is changed in the library as well, and only that:
+    /// the computer may have been edited there with the session open.
+    ///
+    /// - Parameter keepsChange: False for a change that is for this session
+    ///   only.
+    public func apply(_ newSettings: ConnectionSettings, keepsChange: Bool = true) {
         let old = computer.settings
         guard newSettings != old else { return }
         let wasInForce = settings
@@ -1342,8 +1348,8 @@ public final class RemoteSession: Identifiable {
         }
         #endif
         computer.settings = newSettings
-        if isSaved, persistsSettings {
-            library.update(computer.id) { $0.settings = newSettings }
+        if keepsChange, isSaved, persistsSettings {
+            library.update(computer.id) { $0.settings = $0.settings.changed(from: old, to: newSettings) }
         }
         viewport.scaling = newSettings.scaling
         requestedQuality = newSettings.quality
@@ -1419,10 +1425,15 @@ public final class RemoteSession: Identifiable {
     /// Changes the settings in force, as a session's own controls do, and
     /// keeps each change where the setting came from: a folding phone's
     /// answer for the way it is held, or the computer's own setting.
-    public func update(_ edit: (inout ConnectionSettings) -> Void) {
+    ///
+    /// - Parameter keepsChange: False for a change that is for this session
+    ///   only.
+    public func update(keepsChange: Bool = true, _ edit: (inout ConnectionSettings) -> Void) {
         var inForce = settings
         edit(&inForce)
-        apply(computer.settings.keeping(inForce, madeWhileHeld: devicePosture))
+        apply(
+            computer.settings.keeping(inForce, madeWhileHeld: devicePosture),
+            keepsChange: keepsChange)
     }
 
     /// Adds a quick connection to the library.

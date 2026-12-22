@@ -359,6 +359,47 @@ public struct ConnectionSettings: Codable, Hashable, Sendable {
         return kept
     }
 
+    /// These settings with whatever `old` and `new` say differently as `new`
+    /// says it, and everything else left as it is.
+    ///
+    /// While a session is open its computer's settings are changed in two
+    /// places, the session and the library. A change made in the one is
+    /// carried over to the other with this, so that it does not put back
+    /// what was changed there in the meantime.
+    public func changed(from old: ConnectionSettings, to new: ConnectionSettings) -> ConnectionSettings {
+        guard old != new else { return self }
+        guard self != old else { return new }
+        // Compared the way they are saved, which takes in every setting there
+        // is without a list of them to keep up.
+        guard let current = try? fields(), let before = try? old.fields(), let after = try? new.fields(),
+              let data = try? JSONSerialization.data(
+                withJSONObject: Self.carryingOver(from: before, to: after, into: current)),
+              let changed = try? JSONDecoder().decode(ConnectionSettings.self, from: data)
+        else { return new }
+        return changed
+    }
+
+    private func fields() throws -> [String: Any] {
+        try JSONSerialization.jsonObject(with: JSONEncoder().encode(self)) as? [String: Any] ?? [:]
+    }
+
+    private static func carryingOver(
+        from old: [String: Any], to new: [String: Any], into current: [String: Any]
+    ) -> [String: Any] {
+        var result = current
+        for key in Set(old.keys).union(new.keys) {
+            let (before, after) = (old[key], new[key])
+            if let before = before as? NSObject, let after = after as? NSObject, before == after { continue }
+            if let before = before as? [String: Any], let after = after as? [String: Any],
+               let present = current[key] as? [String: Any] {
+                result[key] = carryingOver(from: before, to: after, into: present)
+            } else {
+                result[key] = after
+            }
+        }
+        return result
+    }
+
     /// Sensible starting settings for a kind of computer. Only Macs can use
     /// High Performance, so everything else starts in Standard. The desktop
     /// is asked to fit either way: a VNC server that can resize its desktop

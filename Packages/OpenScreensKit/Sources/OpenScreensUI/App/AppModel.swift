@@ -442,7 +442,7 @@ public final class SessionManager {
     ) -> RemoteSession {
         if let existing = session(for: computer.id) {
             if let configure {
-                existing.update(configure)
+                existing.update(keepsChange: false, configure)
             }
             return existing
         }
