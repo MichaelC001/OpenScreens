@@ -333,6 +333,22 @@ final class VNCFileTransferControllerTests: XCTestCase {
         P.DragOutReply(handle: handle, paths: paths, dragImagePNG: nil)
     }
 
+    /// How much a download comes to is what the other side says. Two that
+    /// each say the largest number there is cannot be added up.
+    func testTotalsThatCannotBeAddedUpAreNotTheEndOfTheApp() async throws {
+        let folder = try temporaryFolder()
+        let events = WriterEvents()
+        let writer = DownloadWriter(folder: folder) { events.append($0) }
+        let endless = P.Summary(totalBytes: .max, fileCount: 1, folderCount: 0)
+        for session in UInt32(1)...3 { writer.addSession(session) }
+        feed(writer, [
+            .summary(session: 1, endless), .summary(session: 2, endless), .summary(session: 3, endless),
+            .end(session: 1, status: 0), .end(session: 2, status: 0),
+        ])
+        _ = try await events.finished()
+        XCTAssertEqual(events.largestTotal, .max)
+    }
+
     private func feed(_ writer: DownloadWriter, _ messages: [P.ServerMessage]) {
         for message in messages { writer.handle(message) {} }
     }
@@ -357,6 +373,10 @@ private final class WriterEvents {
     private var events: [DownloadWriter.Event] = []
 
     func append(_ event: DownloadWriter.Event) { events.append(event) }
+
+    var largestTotal: Int64? {
+        events.compactMap { if case .progress(let total, _) = $0 { total } else { nil } }.max()
+    }
 
     func finished() async throws -> (url: URL?, error: String?) {
         for _ in 0..<200 {

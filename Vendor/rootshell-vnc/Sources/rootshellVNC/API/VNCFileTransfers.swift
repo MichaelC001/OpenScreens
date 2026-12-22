@@ -1214,7 +1214,7 @@ final class DownloadWriter: @unchecked Sendable {
                     bundle: .module)
             }
             // Finished sessions leave `streams`; keep their bytes in the totals.
-            finishedTotal += max(stream.total, stream.written)
+            finishedTotal = finishedTotal.addingUpToMaximum(max(stream.total, stream.written))
             finishedWritten += stream.written
             streams[session] = nil
             reportProgress(force: true)
@@ -1325,9 +1325,9 @@ final class DownloadWriter: @unchecked Sendable {
         let now = ContinuousClock.now
         if !force, let last = lastProgress, now - last < .milliseconds(100) { return }
         lastProgress = now
-        let total = streams.values.reduce(0) { $0 + $1.total }
-        let written = streams.values.reduce(0) { $0 + $1.written }
-        let event = Event.progress(total: total + finishedTotal, written: written + finishedWritten)
+        let total = streams.values.reduce(finishedTotal) { $0.addingUpToMaximum($1.total) }
+        let written = streams.values.reduce(finishedWritten) { $0 + $1.written }
+        let event = Event.progress(total: total, written: written)
         Task { @MainActor in self.onEvent(event) }
     }
 
@@ -1369,5 +1369,14 @@ final class DownloadWriter: @unchecked Sendable {
         let resolvedPath = URL(fileURLWithPath: target, relativeTo: parentDir)
             .standardizedFileURL.path
         return resolvedPath == rootPath || resolvedPath.hasPrefix(rootPath + "/")
+    }
+}
+
+extension Int64 {
+    /// The sum, or the largest number there is. How much a download comes to
+    /// is what the other side says it is, which can be anything.
+    fileprivate func addingUpToMaximum(_ other: Int64) -> Int64 {
+        let (sum, overflow) = addingReportingOverflow(other)
+        return overflow ? .max : sum
     }
 }
