@@ -388,6 +388,28 @@ struct ClipboardChannelTests {
         _ = try clipboard.receive(list)
         #expect(try clipboard.receive(Self.pdu(0x0005, flags: 1, "whole".utf16LEBytesWithNull)).text == "whole")
     }
+
+    /// Someone copies again on the PC before the first text is here.
+    @Test func bothOfTwoQuickCopiesArrive() throws {
+        var clipboard = ClipboardChannel(channel: 1004)
+        let list = Self.pdu(0x0002, [13, 0, 0, 0] + [UInt8](repeating: 0, count: 32))
+        #expect(try clipboard.receive(list).replies.count == 2)
+        #expect(try clipboard.receive(list).replies.count == 2)
+        #expect(try clipboard.receive(Self.pdu(0x0005, flags: 1, "first".utf16LEBytesWithNull)).text == "first")
+        #expect(try clipboard.receive(Self.pdu(0x0005, flags: 1, "second".utf16LEBytesWithNull)).text == "second")
+        // Nobody asked for this one.
+        #expect(try clipboard.receive(Self.pdu(0x0005, flags: 1, "third".utf16LEBytesWithNull)).text == nil)
+    }
+
+    /// The first text was gone by the time it was asked for.
+    @Test func aCopyThatFailsDoesNotTakeTheNextOneWithIt() throws {
+        var clipboard = ClipboardChannel(channel: 1004)
+        func list(_ format: UInt8) -> Data { Self.pdu(0x0002, [format, 0, 0, 0] + [UInt8](repeating: 0, count: 32)) }
+        _ = try clipboard.receive(list(13))
+        _ = try clipboard.receive(list(1))
+        #expect(try clipboard.receive(Self.pdu(0x0005, flags: 2)).text == nil)
+        #expect(try clipboard.receive(Self.pdu(0x0005, flags: 1, Array("plain".utf8) + [0])).text == "plain")
+    }
 }
 
 @Suite("Dynamic channels")

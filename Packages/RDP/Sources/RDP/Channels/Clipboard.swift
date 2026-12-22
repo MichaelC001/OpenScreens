@@ -12,8 +12,9 @@ struct ClipboardChannel {
     private var longFormatNames = false
     private var localText: String?
     private var ready = false
-    /// The format asked for last, which the data that comes back is in.
-    private var requested: UInt32?
+    /// The formats asked for, oldest first. The data comes back in that
+    /// order, and does not say what it is in.
+    private var requested: [UInt32] = []
 
     static let unicodeText: UInt32 = 13
     static let text: UInt32 = 1
@@ -82,7 +83,9 @@ struct ClipboardChannel {
             let formats = try parseFormats(body)
             var replies = [Self.pdu(.formatListResponse, flags: 0x0001)]
             if let format = [Self.unicodeText, Self.text].first(where: formats.contains) {
-                requested = format
+                // A server that never answers is not to fill the memory.
+                if requested.count == 64 { requested.removeFirst() }
+                requested.append(format)
                 replies.append(dataRequest(format))
             }
             return (replies, nil)
@@ -99,9 +102,9 @@ struct ClipboardChannel {
             return ([Self.pdu(.formatDataResponse, flags: 0x0001, data)], nil)
 
         case .formatDataResponse:
-            let format = requested
-            requested = nil
-            guard flags & 0x0001 != 0, !isCutShort, let format else { return ([], nil) }
+            guard !requested.isEmpty else { return ([], nil) }
+            let format = requested.removeFirst()
+            guard flags & 0x0001 != 0, !isCutShort else { return ([], nil) }
             let text = format == Self.unicodeText
                 ? String.decodingUTF16LE(body)
                 // CF_TEXT is in the server's ANSI code page; ASCII reads
