@@ -10,19 +10,11 @@ public struct FileBrowserView: View {
 
     @State private var browser: FileBrowser?
     @State private var selection = Set<SFTPItem.ID>()
-    @State private var picker: Picker?
+    @State private var picking = FilePicking()
     @State private var naming: Naming?
     @State private var nameText = ""
     @State private var doomed: [SFTPItem] = []
     @State private var pendingUpload: [URL] = []
-    @State private var pendingDownload: [SFTPItem] = []
-
-    /// What the system file picker is open for. One picker serves both,
-    /// because a view can only present one.
-    private enum Picker: Identifiable {
-        case upload, downloadDestination
-        var id: Self { self }
-    }
 
     private enum Naming: Identifiable {
         case newFolder
@@ -68,19 +60,14 @@ public struct FileBrowserView: View {
             browser?.close()
         }
         .fileImporter(
-            isPresented: Binding(get: { picker != nil }, set: { if !$0 { picker = nil } }),
-            allowedContentTypes: picker == .downloadDestination ? [.folder] : [.item, .folder],
-            allowsMultipleSelection: picker == .upload
+            isPresented: $picking.isPresented,
+            allowedContentTypes: picking.picksFolder ? [.folder] : [.item, .folder],
+            allowsMultipleSelection: !picking.picksFolder
         ) { result in
-            let purpose = picker
-            picker = nil
-            guard case .success(let urls) = result, !urls.isEmpty else { return }
-            switch purpose {
+            guard case .success(let urls) = result, let first = urls.first else { return }
+            switch picking.purpose {
             case .upload: requestUpload(urls)
-            case .downloadDestination:
-                browser?.download(pendingDownload, to: urls[0])
-                pendingDownload = []
-            case nil: break
+            case .download(let items): browser?.download(items, to: first)
             }
         }
         .alert(
@@ -254,8 +241,7 @@ public struct FileBrowserView: View {
             }
         }
         Button("Download…", systemImage: "arrow.down.circle") {
-            pendingDownload = [item]
-            picker = .downloadDestination
+            picking.begin(.download([item]))
         }
         Button("Rename…", systemImage: "pencil") {
             nameText = item.name
@@ -288,15 +274,14 @@ public struct FileBrowserView: View {
         #endif
         ToolbarItemGroup(placement: .primaryAction) {
             Button("Upload", systemImage: "arrow.up.circle") {
-                picker = .upload
+                picking.begin(.upload)
             }
             .disabled(browser?.phase != .ready)
             .help("Copy files from this device to this folder")
 
             Button("Download", systemImage: "arrow.down.circle") {
                 if let browser {
-                    pendingDownload = selected(in: browser)
-                    picker = .downloadDestination
+                    picking.begin(.download(selected(in: browser)))
                 }
             }
             .disabled(selection.isEmpty || browser?.phase != .ready)
@@ -356,6 +341,30 @@ public struct FileBrowserView: View {
         return names.count == 1
             ? String(localized: "“\(names[0])” is already in this folder.")
             : String(localized: "\(names.count) of these are already in this folder.")
+    }
+}
+
+/// What the system's file picker is open for. One picker serves both ways,
+/// because a view can only present one.
+struct FilePicking {
+    enum Purpose: Equatable {
+        /// Files and folders to copy to the computer.
+        case upload
+        /// A folder to copy these into.
+        case download([SFTPItem])
+    }
+
+    /// Whether the picker is to be on screen. The system turns this off as
+    /// the picker closes, and only then says what was picked, so what it was
+    /// open for has to outlast it.
+    var isPresented = false
+    private(set) var purpose = Purpose.upload
+
+    var picksFolder: Bool { purpose != .upload }
+
+    mutating func begin(_ purpose: Purpose) {
+        self.purpose = purpose
+        isPresented = true
     }
 }
 

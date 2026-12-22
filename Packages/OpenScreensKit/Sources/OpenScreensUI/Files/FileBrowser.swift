@@ -94,7 +94,7 @@ public final class FileBrowser: Identifiable {
     @ObservationIgnored private var isClosed = false
 
     private enum Work {
-        case upload(local: URL, remoteDirectory: String, isDirectory: Bool)
+        case upload(local: URL, remoteDirectory: String)
         case download(item: SFTPItem, localDirectory: URL)
     }
 
@@ -493,10 +493,9 @@ public final class FileBrowser: Identifiable {
     public func upload(_ urls: [URL]) {
         guard sftp != nil else { return }
         for url in urls {
-            let isDirectory = (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory ?? false
             enqueue(
                 Transfer(name: url.lastPathComponent, isUpload: true),
-                .upload(local: url, remoteDirectory: path, isDirectory: isDirectory))
+                .upload(local: url, remoteDirectory: path))
         }
     }
 
@@ -562,7 +561,7 @@ public final class FileBrowser: Identifiable {
                 $0.skippedCount = skipped
             }
             self.runner = nil
-            if case .upload(_, let directory, _) = work, directory == self.path {
+            if case .upload(_, let directory) = work, directory == self.path {
                 await self.load(self.path)
             }
             self.runNext()
@@ -575,11 +574,13 @@ public final class FileBrowser: Identifiable {
         _ work: Work, using sftp: SFTPClient, progress: @escaping SFTPProgressHandler
     ) async throws -> Int {
         switch work {
-        case .upload(let local, let remoteDirectory, let isDirectory):
+        case .upload(let local, let remoteDirectory):
             // A file picked or dropped comes with access that has to be
-            // claimed for as long as it is being read.
+            // claimed for as long as it is being read, and before asking
+            // whether it is a folder.
             let scoped = local.startAccessingSecurityScopedResource()
             defer { if scoped { local.stopAccessingSecurityScopedResource() } }
+            let isDirectory = (try? local.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory ?? false
             let target = join(remoteDirectory, local.lastPathComponent)
             if isDirectory {
                 try await sftp.uploadDirectory(localURL: local, to: target, progress: progress)

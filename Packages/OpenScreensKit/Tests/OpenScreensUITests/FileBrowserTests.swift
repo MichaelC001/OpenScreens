@@ -84,6 +84,27 @@ struct FileBrowserTests {
         #expect(FileBrowser.join("/Users/me/", "Desktop") == "/Users/me/Desktop")
     }
 
+    /// The system takes the picker down before it hands over what was picked.
+    /// What the picker was for went with it, so that Upload and Download
+    /// asked for files and folders and then copied nothing.
+    @Test func whatAPickerIsForOutlastsThePicker() {
+        let item = SFTPItem(
+            name: "Report.pdf", directory: "/", attributes: SFTPAttributes(size: 12, mode: 0o100644))
+        var picking = FilePicking()
+
+        picking.begin(.download([item]))
+        #expect(picking.isPresented)
+        #expect(picking.picksFolder)
+        picking.isPresented = false
+        #expect(picking.purpose == .download([item]))
+
+        picking.begin(.upload)
+        #expect(picking.isPresented)
+        #expect(!picking.picksFolder)
+        picking.isPresented = false
+        #expect(picking.purpose == .upload)
+    }
+
     @Test func aBrowserWithNothingSavedAsksWhoToSignInAs() {
         let browser = FileBrowser(
             computer: Computer(name: "Studio", host: "studio.invalid"),
