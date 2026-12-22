@@ -14,6 +14,24 @@ final class VideoStreamWatchTests: XCTestCase {
         }
     }
 
+    func testAPictureLostBeforeALongPauseIsForgotten() {
+        // The last picture before the desktop went still could not be made.
+        // Half a minute later something moves, and the first picture of that
+        // is seen on its way to the decoder.
+        var watch = VideoStreamWatch(coversTheStart: false)
+        XCTAssertEqual(watch.observe(arrived: 10, submitted: 10, shown: 10, nowNanos: second), .none)
+        for tick in 1...120 {
+            XCTAssertEqual(
+                watch.observe(
+                    arrived: 11, submitted: 10, shown: 10, nowNanos: second + UInt64(tick) * second / 4),
+                .none)
+        }
+        XCTAssertEqual(
+            watch.observe(arrived: 12, submitted: 11, shown: 10, nowNanos: 31 * second + second / 4), .none)
+        XCTAssertEqual(
+            watch.observe(arrived: 27, submitted: 26, shown: 25, nowNanos: 31 * second + second / 2), .none)
+    }
+
     func testAPictureThatIsShownNowAndThenIsLeftAlone() {
         // A network that loses most pictures, but not all of them.
         var watch = VideoStreamWatch(coversTheStart: true)

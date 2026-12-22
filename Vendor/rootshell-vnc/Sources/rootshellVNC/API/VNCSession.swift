@@ -6061,10 +6061,17 @@ final class DecodedBandTracker: @unchecked Sendable {
 /// Detects a decoder/display wedge from progress counters. The detector is
 /// deliberately ignorant of pixels: it fires only when new compressed access
 /// units are submitted but delivered-frame progress remains unchanged.
+///
+/// They have to have kept coming. A desktop nobody touches sends nothing, and
+/// the last picture before it went quiet may have been one that is never
+/// shown. Counted from there, the next picture was late by all of the time
+/// nothing had happened, and seen on its way to the decoder it was taken for
+/// proof that the decoder had stopped.
 struct DecodeOutputStallDetector {
     private var previousSubmittedFrameCount: UInt64 = 0
     private var previousDeliveredFrameCount: UInt64 = 0
     private var stalledSinceNanos: UInt64?
+    private var lastSubmissionNanos: UInt64 = 0
     private var lastRecoveryNanos: UInt64 = 0
 
     let stallThresholdNanos: UInt64
@@ -6093,7 +6100,9 @@ struct DecodeOutputStallDetector {
             return false
         }
         guard submissionsAdvanced else { return false }
-        guard let stalledSinceNanos else {
+        let cameAfterAPause = nowNanos &- lastSubmissionNanos > stallThresholdNanos
+        lastSubmissionNanos = nowNanos
+        guard let stalledSinceNanos, !cameAfterAPause else {
             self.stalledSinceNanos = nowNanos
             return false
         }
