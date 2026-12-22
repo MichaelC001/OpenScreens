@@ -29,6 +29,9 @@ public final class VideoBandLayerRenderer {
     #if os(iOS)
     /// The screen hosting the video can differ from the phone's built-in panel.
     public weak var presentationScreen: UIScreen?
+    #elseif canImport(AppKit)
+    /// The window hosting the video, which may be moved to another screen.
+    public weak var presentationWindow: NSWindow?
     #endif
     public private(set) var presentingHDR = false
     public var receivingHDR: Bool { bandBuffers.values.contains(where: HEVCDecoder.isHDRPicture) }
@@ -36,6 +39,8 @@ public final class VideoBandLayerRenderer {
     private var displayHeadroom: Float? {
         #if os(iOS)
         presentationScreen.map { Float($0.currentEDRHeadroom) }
+        #elseif canImport(AppKit)
+        presentationWindow?.screen.map { Float($0.maximumExtendedDynamicRangeColorComponentValue) }
         #else
         nil
         #endif

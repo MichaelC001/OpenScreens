@@ -53,17 +53,10 @@ final class HDRVideoPresenter {
         layer.actions = ["bounds": NSNull(), "position": NSNull(), "drawableSize": NSNull()]
         #if !os(visionOS)
         layer.wantsExtendedDynamicRangeContent = true
-        #if os(iOS)
-        // The linear drawable already contains display-relative EDR values.
+        // The drawable already holds what the display is to show, with 1.0 at
+        // desktop white. macOS, told what the picture was mastered for, maps
+        // it once more, and white came out at half of the white around it.
         layer.toneMapMode = .never
-        #else
-        if CAEDRMetadata.isAvailable {
-            // Screen Sharing sends no mastering metadata. Use the Mac's
-            // 100-nit desktop white with a nominal 1000-nit highlight peak.
-            layer.edrMetadata = .hdr10(minLuminance: 0.0005, maxLuminance: 1000,
-                                       opticalOutputScale: Self.desktopWhiteNits)
-        }
-        #endif
         #endif
     }
 

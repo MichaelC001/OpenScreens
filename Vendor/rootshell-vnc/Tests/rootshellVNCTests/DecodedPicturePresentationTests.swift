@@ -79,13 +79,12 @@ final class DecodedPicturePresentationTests: XCTestCase {
             XCTAssertFalse(metal.isHidden)
             XCTAssertEqual(metal.pixelFormat, .rgba16Float)
             XCTAssertEqual(metal.colorspace?.name, CGColorSpace.extendedLinearDisplayP3)
-            #if os(iOS)
+            #if !os(visionOS)
             XCTAssertTrue(metal.wantsExtendedDynamicRangeContent)
+            // What is in the drawable is for the display as it is. The
+            // system maps it once more when it is let to, and white with it.
             XCTAssertNil(metal.edrMetadata)
             XCTAssertEqual(metal.toneMapMode, .never)
-            #elseif !os(visionOS)
-            XCTAssertTrue(metal.wantsExtendedDynamicRangeContent)
-            if CAEDRMetadata.isAvailable { XCTAssertNotNil(metal.edrMetadata) }
             #endif
         }
         renderer.setScreenSize(width: 64, height: 96)
