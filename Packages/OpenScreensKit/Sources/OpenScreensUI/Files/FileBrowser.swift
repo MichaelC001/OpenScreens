@@ -588,6 +588,26 @@ public final class FileBrowser: Identifiable {
         }
     }
 
+    /// The transfers to show where there is not room for all of them: the one
+    /// under way, then those that failed, the ones up next, and what was
+    /// copied last. They stay in the order they were asked for.
+    static func mostTelling(of transfers: [Transfer], limit: Int) -> [Transfer] {
+        guard transfers.count > limit else { return transfers }
+        func rank(_ index: Int) -> (kind: Int, place: Int) {
+            switch transfers[index].state {
+            case .running: (0, index)
+            case .failed: (1, -index)
+            case .waiting: (2, index)
+            case .finished, .cancelled: (3, -index)
+            }
+        }
+        return transfers.indices
+            .sorted { rank($0) < rank($1) }
+            .prefix(limit)
+            .sorted()
+            .map { transfers[$0] }
+    }
+
     public func clearFinishedTransfers() {
         transfers.removeAll { !$0.isActive }
     }

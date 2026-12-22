@@ -395,6 +395,17 @@
         }
       }
     },
+    "%lld more" : {
+      "comment" : "How many transfers there are besides the ones listed above.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "还有%lld项"
+          }
+        }
+      }
+    },
     "%lld of these are already in this folder." : {
       "localizations" : {
         "zh-Hans" : {

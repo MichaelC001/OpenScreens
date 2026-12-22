@@ -72,6 +72,26 @@ struct FileBrowserTests {
         #expect(transfer.skippedNote == "12 items with names that cannot be shown were skipped.")
     }
 
+    /// There is room for a few. The last few were shown whatever became of
+    /// the others, so of ten files copied at once neither the one under way
+    /// nor one that had failed was among them.
+    @Test func theTransfersShownAreTheOnesToKnowAbout() {
+        func shown(_ states: [FileBrowser.Transfer.State]) -> [String] {
+            let transfers = states.enumerated().map { index, state in
+                FileBrowser.Transfer(name: "\(index + 1)", isUpload: true, state: state)
+            }
+            return FileBrowser.mostTelling(of: transfers, limit: 4).map(\.name)
+        }
+        let failed = FileBrowser.Transfer.State.failed("Permission denied")
+
+        #expect(shown([failed, .finished, .running] + Array(repeating: .waiting, count: 7)) == ["1", "3", "4", "5"])
+        #expect(shown([failed] + Array(repeating: .finished, count: 9)) == ["1", "8", "9", "10"])
+        #expect(shown(Array(repeating: .finished, count: 10)) == ["7", "8", "9", "10"])
+        #expect(shown(Array(repeating: failed, count: 6) + [.running, .waiting]) == ["4", "5", "6", "7"])
+        #expect(shown([.finished, .cancelled]) == ["1", "2"])
+        #expect(shown([]) == [])
+    }
+
     @Test func aFolderSaysWhenItHoldsMoreThanIsShown() {
         #expect(FileBrowser.unlistedNote(for: 0) == nil)
         #expect(FileBrowser.unlistedNote(for: 1) == "1 item with a name that cannot be shown is not listed.")

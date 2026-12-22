@@ -134,8 +134,23 @@ public struct FileBrowserView: View {
 
     // MARK: - Content
 
-    @ViewBuilder
     private func content(_ browser: FileBrowser) -> some View {
+        VStack(spacing: 0) {
+            Group {
+                main(browser)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            // Without a connection too: some may have failed with it, and
+            // others are waiting for the next.
+            if !browser.transfers.isEmpty {
+                Divider()
+                TransferList(browser: browser)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func main(_ browser: FileBrowser) -> some View {
         switch browser.phase {
         case .connecting:
             VStack(spacing: 12) {
@@ -172,13 +187,7 @@ public struct FileBrowserView: View {
                 .glassButtonStyle()
             }
         case .ready:
-            VStack(spacing: 0) {
-                listing(browser)
-                if !browser.transfers.isEmpty {
-                    Divider()
-                    TransferList(browser: browser)
-                }
-            }
+            listing(browser)
         }
     }
 
@@ -408,6 +417,9 @@ private struct FileRow: View {
 private struct TransferList: View {
     let browser: FileBrowser
 
+    /// How many there is room for under the folder.
+    private static let shownCount = 4
+
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
@@ -422,7 +434,8 @@ private struct TransferList: View {
                     .font(.callout)
                 }
             }
-            ForEach(browser.transfers.suffix(4)) { transfer in
+            let shown = FileBrowser.mostTelling(of: browser.transfers, limit: Self.shownCount)
+            ForEach(shown) { transfer in
                 HStack(spacing: 10) {
                     Image(systemName: transfer.isUpload ? "arrow.up" : "arrow.down")
                         .font(.caption.weight(.bold))
@@ -444,6 +457,12 @@ private struct TransferList: View {
                         .foregroundStyle(.secondary)
                     }
                 }
+            }
+            if browser.transfers.count > shown.count {
+                Text("\(browser.transfers.count - shown.count) more",
+                     comment: "How many transfers there are besides the ones listed above.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
         }
         .padding(.horizontal, 16)
