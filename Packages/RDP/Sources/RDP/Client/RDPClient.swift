@@ -21,7 +21,7 @@ public actor RDPClient {
 
     private var configuration: RDPConfiguration
     private let dial: @Sendable () async throws -> any RDPByteStream
-    private var stream: any RDPByteStream = ClosedStream()
+    private(set) var stream: any RDPByteStream = ClosedStream()
     private(set) var inbound = Data()
     private let trust: @Sendable (RDPServerCertificate) async -> Bool
 
@@ -149,7 +149,6 @@ public actor RDPClient {
         try checkNotCancelled()
         stream = try await dial()
         try checkNotCancelled()
-        let transport = stream
         continuation.yield(.phase(.negotiating))
         let hasPassword = !configuration.password.isEmpty
         let protocols: X224.Protocols = hasPassword ? [.ssl, .hybrid, .hybridEx] : [.ssl]
@@ -178,15 +177,17 @@ public actor RDPClient {
         selectedProtocol = selected.rawValue
 
         continuation.yield(.phase(.securing))
-        let tls = try TLSStream(over: transport, serverName: configuration.host, keyExchange: keyExchange)
+        let tls = try TLSStream(over: stream, serverName: configuration.host, keyExchange: keyExchange)
+        // From here on, closing the connection closes TLS, and TLS what is
+        // below it, however far this gets.
+        stream = tls
+        inbound.removeAll()
         try await tls.handshake()
         let chain = await tls.peerCertificates
         guard let certificate = chain.first else { throw RDPError.tlsFailed("the server sent no certificate") }
         let isTrusted = await trust(RDPServerCertificate(chain: chain, host: configuration.host))
         try checkNotCancelled()
         guard isTrusted else { throw RDPError.certificateRejected }
-        stream = tls
-        inbound.removeAll()
 
         if selected.contains(.hybrid) || selected.contains(.hybridEx) {
             continuation.yield(.phase(.authenticating))

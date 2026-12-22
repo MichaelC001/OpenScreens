@@ -55,7 +55,7 @@ actor TLSStream: RDPByteStream {
     }
 
     private let lower: any RDPByteStream
-    private let channel = NIOAsyncTestingChannel()
+    let channel = NIOAsyncTestingChannel()
     private let events = TLSEventRecorder()
     private let context: NIOSSLContext
     private let serverName: String?
@@ -231,14 +231,17 @@ actor TLSStream: RDPByteStream {
         guard !isClosed else { return }
         isClosed = true
         await lock()
-        // close_notify, if it can still be sent. TLS would then wait for the
-        // server's own, on a timer this channel never runs: the stream below
-        // is closed instead, which is the end of the connection either way.
+        // close_notify, if it can still be sent. TLS that has failed has
+        // nothing more to say.
         let channel = self.channel
         try? await channel.testingEventLoop.executeInContext {
             channel.close(promise: nil)
         }
-        try? await drainOutbound()
+        if events.error == nil { try? await drainOutbound() }
+        // TLS now waits for the server's own, for five seconds by a clock that
+        // only this moves, and is kept in memory until then. The stream below
+        // is closed instead, which is the end of the connection either way.
+        await channel.testingEventLoop.advanceTime(by: .seconds(10))
         unlock()
         if let lastSend {
             // A short while for what is queued, and no longer: a server that

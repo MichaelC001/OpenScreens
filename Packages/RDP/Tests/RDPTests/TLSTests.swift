@@ -1,5 +1,6 @@
 import Foundation
 import NIOCore
+import NIOEmbedded
 import NIOPosix
 import NIOSSL
 import RDPTools
@@ -74,6 +75,49 @@ struct TLSStreamTests {
         try await tls.send(Data([1, 2, 3]))
         #expect(try await tls.read(upTo: 3) == Data([1, 2, 3]))
         await tls.close()
+    }
+
+    /// Something that may be gone.
+    private final class Weakly<Value: AnyObject>: @unchecked Sendable {
+        weak var value: Value?
+    }
+
+    /// TLS waits for the other side's goodbye, on a timer, and what is waited
+    /// for is kept.
+    @Test func aClosedStreamIsLetGoOf() async throws {
+        let server = try await startServer()
+        defer { server.close(promise: nil) }
+        let port = try #require(server.localAddress?.port)
+        let channel = Weakly<NIOAsyncTestingChannel>()
+        do {
+            let socket = try await SocketByteStream.connect(host: "127.0.0.1", port: port)
+            let tls = try TLSStream(over: socket, serverName: nil)
+            try await tls.handshake()
+            channel.value = await tls.channel
+            #expect(channel.value != nil)
+            await tls.close()
+        }
+        #expect(await comesTrue(within: .seconds(2)) { channel.value == nil })
+    }
+
+    @Test func aRefusedCertificateLeavesNothingBehind() async throws {
+        let (clientEnd, serverEnd) = TestStream.pair()
+        let server = TestServer(serverEnd)
+        let accepting = Task { try await server.accept() }
+        let channel = Weakly<NIOAsyncTestingChannel>()
+        let asking = Weakly<RDPClient>()
+        do {
+            let client = RDPClient(configuration: .test, dial: { clientEnd }, trust: { _ in
+                channel.value = await (asking.value?.stream as? TLSStream)?.channel
+                #expect(channel.value != nil)
+                return false
+            })
+            asking.value = client
+            await #expect(throws: RDPError.certificateRejected) { try await client.connect() }
+        }
+        #expect(await comesTrue(within: .seconds(2)) { channel.value == nil })
+        #expect(await clientEnd.outgoing.isClosed)
+        _ = await accepting.result
     }
 
     @Test func whatHasBeenReadIsNotKept() async throws {
