@@ -54,7 +54,9 @@ public final class PreviewStore {
     public private(set) var revision = 0
 
     @ObservationIgnored private let directory: URL?
-    @ObservationIgnored private var cache: [UUID: CGImage] = [:]
+    /// What has been looked for so far, nil where there was nothing: the
+    /// library asks for the picture of every card each time it is drawn.
+    @ObservationIgnored private var cache: [UUID: CGImage?] = [:]
 
     /// Longest edge of a stored preview, in pixels.
     public static let maximumDimension = 960
@@ -72,7 +74,13 @@ public final class PreviewStore {
 
     public func image(for id: UUID) -> CGImage? {
         _ = revision
-        if let cached = cache[id] { return cached }
+        if let known = cache[id] { return known }
+        let image = storedImage(for: id)
+        cache[id] = .some(image)
+        return image
+    }
+
+    private func storedImage(for id: UUID) -> CGImage? {
         if let url = url(for: id, hdr: true), FileManager.default.fileExists(atPath: url.path),
            let source = CGImageSourceCreateWithURL(url as CFURL, nil),
            let decoded = CGImageSourceCreateImageAtIndex(source, 0, [
@@ -80,14 +88,11 @@ public final class PreviewStore {
                kCGImageSourceShouldAllowFloat: true
            ] as CFDictionary),
            let image = HDRDesktopImage.render(CIImage(cgImage: decoded)) {
-            cache[id] = image
             return image
         }
         guard let url = url(for: id, hdr: false),
-              let source = CGImageSourceCreateWithURL(url as CFURL, nil),
-              let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else { return nil }
-        cache[id] = image
-        return image
+              let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
+        return CGImageSourceCreateImageAtIndex(source, 0, nil)
     }
 
     public func save(_ image: CGImage, for id: UUID) {
@@ -144,7 +149,7 @@ public final class PreviewStore {
                 try? FileManager.default.removeItem(at: url)
             }
         }
-        cache[id] = nil
+        cache[id] = .some(nil)
         revision += 1
     }
 

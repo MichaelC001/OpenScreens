@@ -174,6 +174,31 @@ struct PreviewStoreTests {
         #expect(inMemory.image(for: ids[0]) == nil)
     }
 
+    /// Every card without a picture had its file looked for each time the
+    /// library was drawn.
+    @Test func aPictureThatIsNotThereIsLookedForOnce() throws {
+        let directory = try scratchDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = PreviewStore(directory: directory)
+        let id = UUID()
+        let image = try #require(DemoDesktop.testCard())
+        #expect(store.image(for: id) == nil)
+
+        // Put there behind the store's back, which nothing in the app does.
+        PreviewStore(directory: directory).save(image, for: id)
+        #expect(store.image(for: id) == nil)
+
+        // What the store does itself it knows about.
+        store.save(image, for: id)
+        #expect(store.image(for: id) != nil)
+        store.remove(for: id)
+        #expect(store.image(for: id) == nil)
+        PreviewStore(directory: directory).save(image, for: id)
+        store.removeAll()
+        #expect(try files(in: directory).isEmpty)
+        #expect(store.image(for: id) == nil)
+    }
+
     @Test func aLargeScreenIsKeptSmall() throws {
         let store = PreviewStore(directory: nil)
         let id = UUID()
