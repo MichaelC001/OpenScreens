@@ -361,7 +361,9 @@ extension SSHTests {
             let changed = store.check(host: "mac.example", port: 22, key: Self.otherEd25519)
             let reason = try Self.reason(changed)
             #expect(reason.hasPrefix("The list of trusted SSH servers could not be read. "))
-            #expect(reason.contains("permission"))
+            // What the system says of it, in whatever language that is.
+            let denied = try #require(throws: (any Error).self) { try Data(contentsOf: file) }
+            #expect(reason.hasSuffix(denied.localizedDescription))
             // Nor is the key that is on record vouched for, or a stranger.
             #expect(store.check(host: "mac.example", port: 22, key: Self.ed25519) == changed)
             #expect(store.check(host: "other.example", port: 22, key: Self.ecdsa) == changed)

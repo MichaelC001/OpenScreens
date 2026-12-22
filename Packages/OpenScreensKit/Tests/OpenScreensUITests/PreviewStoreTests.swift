@@ -26,7 +26,12 @@ struct PreviewStoreTests {
         #expect(CGImageSourceGetType(source) as String? == UTType.heic.identifier)
         let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [String: Any]
         #expect(properties?[kCGImagePropertyDPIWidth as String] as? Int == 216)
-        for (mode, peak) in [(kCGImageSourceDecodeToHDR, Float(3.1)), (kCGImageSourceDecodeToSDR, Float(1))] {
+        var readings = [(kCGImageSourceDecodeToSDR, Float(1))]
+        #if !targetEnvironment(simulator)
+        // A simulator reads any such file as black when it is asked for HDR.
+        readings.append((kCGImageSourceDecodeToHDR, Float(3.1)))
+        #endif
+        for (mode, peak) in readings {
             let decoded = try #require(CGImageSourceCreateImageAtIndex(source, 0, [
                 kCGImageSourceDecodeRequest: mode, kCGImageSourceShouldAllowFloat: true
             ] as CFDictionary))

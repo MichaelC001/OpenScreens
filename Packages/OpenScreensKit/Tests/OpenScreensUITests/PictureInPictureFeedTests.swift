@@ -27,6 +27,9 @@ struct PictureInPictureFeedTests {
             name: "Test", host: "127.0.0.1", port: Int(port), kind: .other,
             settings: .defaults(for: .other))
         let session = model.sessions.open(model.library.add(computer))
+        // With no app around the tests, iOS says that the device is locked,
+        // and nothing is drawn then.
+        VNCPresentationPolicy.isPresentationProhibited = { false }
         session.viewport.viewSize = CGSize(width: 640, height: 400)
         session.start()
         let shown = await waitUntil {
