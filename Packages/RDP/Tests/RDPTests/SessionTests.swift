@@ -182,13 +182,19 @@ struct SessionTests {
     }
 
     /// A few bytes can stand for a bitmap of any size, and room is made for
-    /// all of it before they are looked at.
+    /// all of it before they are looked at. These end before their first
+    /// pixel, which would end the session.
     @Test(arguments: [(32, [0x10]), (16, [0x60, 0, 0])] as [(Int, [UInt8])])
-    func aBitmapLargerThanTheDesktopEndsTheSession(bitsPerPixel: Int, data: [UInt8]) async throws {
+    func aBitmapLargerThanTheDesktopIsLeftOut(bitsPerPixel: Int, data: [UInt8]) async throws {
         let session = try await TestSession.start(width: 640, height: 480)
         try await session.server.sendBitmap(
             width: 640, height: 1024, bitsPerPixel: bitsPerPixel, compressed: true, data)
-        #expect(await session.events.end(within: .seconds(3)) == .malformed("a bitmap of 640 by 1024 pixels"))
+        try await session.server.sendBitmap(
+            width: 8, height: 8, bitsPerPixel: 24, compressed: false, [UInt8](repeating: 0x55, count: 8 * 8 * 3))
+        #expect(await session.events.include(within: .seconds(3)) { if case .picture = $0 { true } else { false } })
+        let snapshot = try #require(await session.client.snapshot())
+        #expect(Array(snapshot.bgra[0..<4]) == [0x55, 0x55, 0x55, 0xFF])
+        await session.client.disconnect()
     }
 
     @Test func aWholeDesktopMayComeInParts() async throws {

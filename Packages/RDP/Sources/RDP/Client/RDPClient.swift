@@ -512,7 +512,7 @@ public actor RDPClient {
                 if bitmap.compressed, bitmap.bitsPerPixel == 32, let header = bitmap.data.first {
                     statistics.planarHeaders[header, default: 0] += 1
                 }
-                let pixels = try decode(bitmap)
+                guard let pixels = try decode(bitmap) else { continue }
                 framebuffer!.blit(pixels, sourceWidth: bitmap.width, to: RDPRect(
                     x: bitmap.destination.x, y: bitmap.destination.y,
                     width: min(bitmap.destination.width, bitmap.width),
@@ -551,14 +551,15 @@ public actor RDPClient {
         }
     }
 
-    private func decode(_ bitmap: Update.Bitmap) throws -> [UInt8] {
+    /// - Returns: Nothing for a bitmap larger than the desktop.
+    private func decode(_ bitmap: Update.Bitmap) throws -> [UInt8]? {
         // A bitmap may be padded beyond what it draws, but it is not larger
         // than the desktop. A few bytes can say they are 65535 pixels each
         // way, and room is made for all of them before they are decoded.
         func largest(_ side: Int) -> Int { (side + 63) & ~63 }
         guard let desktop = desktopSize,
               bitmap.width <= largest(desktop.width), bitmap.height <= largest(desktop.height)
-        else { throw RDPError.malformed("a bitmap of \(bitmap.width) by \(bitmap.height) pixels") }
+        else { return nil }
         if bitmap.compressed {
             if bitmap.bitsPerPixel == 32 {
                 return try PlanarCodec.decode(bitmap.data, width: bitmap.width, height: bitmap.height, bottomUp: true)
