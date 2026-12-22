@@ -221,6 +221,7 @@ struct AppleMediaRTPReorderBuffer {
         /// timestamp does not advance. These fields let confirmed loss report
         /// the observed damaged-frame size instead of inventing a constant.
         var activeFrameTimestamp: UInt32?
+        var activeFrameCountIsConsistent = false
         var activeFrameReceivedPacketCount = 0
         var activeFrameExpectedPacketCount: Int?
         var activeFrameSequenceNumber: UInt16?
@@ -622,10 +623,14 @@ struct AppleMediaRTPReorderBuffer {
                 && state.activeFrameSequenceNumber != boundary.sequenceNumber)
         if changedFrame {
             state.activeFrameTimestamp = boundary.timestamp
+            state.activeFrameCountIsConsistent = boundary.expectedPacketCount != nil
             state.activeFrameReceivedPacketCount = 0
             state.activeFrameExpectedPacketCount = boundary.expectedPacketCount
             state.activeFrameSequenceNumber = boundary.sequenceNumber
         } else {
+            if boundary.expectedPacketCount != state.activeFrameExpectedPacketCount {
+                state.activeFrameCountIsConsistent = false
+            }
             state.activeFrameExpectedPacketCount = boundary.expectedPacketCount
                 ?? state.activeFrameExpectedPacketCount
             state.activeFrameSequenceNumber = boundary.sequenceNumber
@@ -650,6 +655,15 @@ struct AppleMediaRTPReorderBuffer {
     ) -> (timestamp: UInt32, packetCount: Int, sequenceNumber: UInt16?) {
         let nearestBoundary = state.pending[nearestSequence]
             .flatMap { frameBoundary(in: $0.data) }
+        // A frame can be complete without a marker. Only move the loss to
+        // its immediate successor when that frame can contain the whole gap.
+        if state.activeFrameCountIsConsistent,
+           state.activeFrameReceivedPacketCount == state.activeFrameExpectedPacketCount,
+           let previous = state.activeFrameSequenceNumber,
+           let next = nearestBoundary, next.sequenceNumber == previous &+ 1,
+           let count = next.expectedPacketCount, count > missingPacketCount {
+            return (next.timestamp, count, next.sequenceNumber)
+        }
         let timestamp = state.activeFrameTimestamp
             ?? nearestBoundary?.timestamp
             ?? 0

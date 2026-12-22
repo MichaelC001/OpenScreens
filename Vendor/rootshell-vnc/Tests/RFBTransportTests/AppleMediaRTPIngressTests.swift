@@ -234,6 +234,47 @@ final class AppleMediaRTPIngressTests: XCTestCase {
         ])
     }
 
+    func testGapAfterAMarkerlessFrameUsesItsAdvertisedPacketCount() {
+        func report(first: UInt16?, second: UInt16, nextFrame: UInt16 = 24,
+                    nextCount: UInt16 = 4) -> AppleMediaRTPReorderBuffer.Gap? {
+            var reorder = makeReorderBuffer()
+            let ten = first.map {
+                rtpPacketWithFrameExtension(
+                    sequence: 10, timestamp: 100, marker: false,
+                    totalPacketsPerFrame: $0, frameSequenceNumber: 23, payload: 1)
+            } ?? rtpPacket(sequence: 10, timestamp: 100, marker: false, payload: 1)
+            let eleven = rtpPacketWithFrameExtension(
+                sequence: 11, timestamp: 100, marker: false,
+                totalPacketsPerFrame: second, frameSequenceNumber: 23, payload: 1)
+            _ = reorder.insert(packet: ten, ssrc: 7, sequence: 10, nowNanos: 0)
+            _ = reorder.insert(packet: eleven, ssrc: 7, sequence: 11, nowNanos: 0)
+            XCTAssertEqual(reorder.flushExpired(nowNanos: 8).packets, [ten, eleven])
+            let next = rtpPacketWithFrameExtension(
+                sequence: 13, timestamp: 200, marker: false,
+                totalPacketsPerFrame: nextCount, frameSequenceNumber: nextFrame, payload: 2)
+            _ = reorder.insert(packet: next, ssrc: 7, sequence: 13, nowNanos: 9)
+
+            let result = reorder.flushExpired(nowNanos: 39)
+            XCTAssertEqual(result.packets, [next])
+            XCTAssertEqual(result.gaps.count, 1)
+            return result.gaps.first
+        }
+
+        // Packet 12 starts frame 24 only if frame 23 was complete.
+        XCTAssertEqual(report(first: 2, second: 2), .init(
+            ssrc: 7, missingPacketCount: 1, frameRTPTimestamp: 200,
+            estimatedFramePacketCount: 4, frameSequenceNumber: 24))
+        XCTAssertEqual(report(first: 3, second: 3), .init(
+            ssrc: 7, missingPacketCount: 1, frameRTPTimestamp: 100,
+            estimatedFramePacketCount: 3, frameSequenceNumber: 23))
+
+        // Keep the existing estimate when the counts disagree or a whole frame could be missing.
+        XCTAssertEqual(report(first: nil, second: 2)?.frameSequenceNumber, 23)
+        XCTAssertEqual(report(first: 3, second: 2)?.frameSequenceNumber, 23)
+        XCTAssertNotEqual(report(first: 2, second: 2, nextFrame: 25)?.frameSequenceNumber, 25)
+        XCTAssertNotEqual(report(first: 2, second: 2, nextCount: 1)?.frameSequenceNumber, 24)
+    }
+
     func testRetransmittedPacketClosesGapAndReleasesInOrder() {
         var reorder = makeReorderBuffer()
         _ = reorder.insert(packet: packet(10), ssrc: 7, sequence: 10, nowNanos: 0)
