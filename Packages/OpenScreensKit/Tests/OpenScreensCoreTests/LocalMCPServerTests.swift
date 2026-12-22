@@ -166,6 +166,83 @@ struct LocalMCPServerTests {
         #expect(store.computers.count == 1)
     }
 
+    private func callTool(
+        _ handler: LibraryMCPHandler, _ name: String, _ arguments: [String: Any]
+    ) throws -> (isError: Bool, text: String, json: [String: Any]?) {
+        try toolPayload(try call(handler, method: "tools/call", params: ["name": name, "arguments": arguments]))
+    }
+
+    /// Some clients name every field a tool has, and give null for the ones
+    /// they were not asked about.
+    @Test func whatIsGivenAsNullOrIsNoListIsNotTakenAway() throws {
+        let (store, handler) = try makeFixture()
+        let group = store.addGroup(named: "Servers")
+        let computer = store.add(Computer(
+            name: "Server", host: "server.local", port: 5905, username: "admin", kind: .linux,
+            groupID: group.id, tags: ["SQL", "Prod"], notes: "rack 4"))
+        let edited = try callTool(handler, "edit_computer", [
+            "id": computer.id.uuidString, "notes": "rack 5",
+            "name": NSNull(), "host": NSNull(), "port": NSNull(), "username": NSNull(), "kind": NSNull(),
+            "protocol": NSNull(), "group": NSNull(), "tags": NSNull(), "add_tags": NSNull(),
+            "remove_tags": NSNull(), "is_favorite": NSNull(),
+        ])
+        #expect(!edited.isError)
+        var expected = computer
+        expected.notes = "rack 5"
+        expected.modifiedAt = try #require(store.computer(computer.id)).modifiedAt
+        #expect(store.computer(computer.id) == expected)
+
+        for mistake: [String: Any] in [
+            ["tags": ["design", 2026] as [Any]], ["tags": 7], ["add_tags": ["a": "b"]], ["port": "5900"], ["port": 0],
+            ["kind": "toaster"], ["protocol": "telnet"], ["host": "  "],
+        ] {
+            let refused = try callTool(
+                handler, "edit_computer",
+                mistake.merging(["id": computer.id.uuidString, "notes": "changed"]) { a, _ in a })
+            #expect(refused.isError, "\(mistake)")
+            #expect(store.computer(computer.id) == expected, "\(mistake)")
+        }
+
+        // Taking away is asked for in so many words.
+        let emptied = try callTool(handler, "edit_computer", [
+            "id": computer.id.uuidString, "username": "", "group": "", "tags": [String](),
+        ])
+        #expect(!emptied.isError)
+        #expect(store.computer(computer.id)?.username == nil)
+        #expect(store.computer(computer.id)?.groupID == nil)
+        #expect(store.computer(computer.id)?.tags == [])
+    }
+
+    @Test func aRemoteDesktopComputerIsAddedAsOne() throws {
+        let (store, handler) = try makeFixture()
+        let added = try callTool(handler, "add_computer", ["host": "pc.local", "protocol": "rdp"])
+        #expect(!added.isError)
+        let computer = try #require(store.computers.first)
+        #expect(computer.kind == .windows)
+        #expect(computer.remoteProtocol == .rdp)
+        #expect(computer.port == 3389)
+
+        for mistake: [String: Any] in [
+            ["kind": "toaster"], ["kind": "mac", "protocol": "rdp"], ["protocol": "telnet"], ["port": 70_000],
+            ["tags": [1, 2]],
+        ] {
+            let refused = try callTool(
+                handler, "add_computer", mistake.merging(["host": "x.local", "group": "New"]) { a, _ in a })
+            #expect(refused.isError, "\(mistake)")
+        }
+        #expect(store.computers.count == 1)
+        #expect(store.groups.isEmpty)
+
+        // The usual port goes with the protocol, and any other stays.
+        #expect(try !callTool(handler, "edit_computer", ["id": computer.id.uuidString, "protocol": "vnc"]).isError)
+        #expect(store.computer(computer.id)?.port == 5900)
+        #expect(try !callTool(handler, "edit_computer", ["id": computer.id.uuidString, "port": 5907]).isError)
+        #expect(try !callTool(handler, "edit_computer", ["id": computer.id.uuidString, "protocol": "rdp"]).isError)
+        #expect(store.computer(computer.id)?.port == 5907)
+        #expect(try !callTool(handler, "edit_computer", ["id": computer.id.uuidString, "kind": "mac"]).isError)
+        #expect(store.computer(computer.id)?.remoteProtocol == .vnc)
+    }
+
     /// The answer repeats what the request calls itself. A number that is
     /// too large reads as infinity, which cannot be written back.
     @Test(arguments: ["-1e309", "[1]", "{}"])

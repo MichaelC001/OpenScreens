@@ -232,28 +232,21 @@ public final class LibraryMCPHandler {
         guard let host = trimmedString(args["host"]) else {
             return toolError("'host' is required.")
         }
-        let kind = trimmedString(args["kind"]).flatMap(parseKind) ?? .mac
-        let remoteProtocol: ScreenSharingProtocol
-        if kind.isApple {
-            remoteProtocol = .vnc
-        } else if let rawProto = trimmedString(args["protocol"]) {
-            guard let parsed = parseProtocol(rawProto) else {
-                return toolError("Unknown protocol '\(rawProto)'. Use 'vnc' or 'rdp'.")
-            }
-            remoteProtocol = parsed
-        } else {
-            remoteProtocol = .suggested(for: kind)
+        let given: (kind: ComputerKind?, remoteProtocol: ScreenSharingProtocol?, port: Int?, tags: [String]?)
+        do {
+            given = (
+                try kind(in: args), try remoteProtocol(in: args), try port(in: args),
+                try tags(in: args, "tags"))
+        } catch {
+            return toolError(error.message)
         }
-
-        let port: Int
-        if let rawPort = args["port"] as? Int {
-            guard (1...65535).contains(rawPort) else {
-                return toolError("'port' must be between 1 and 65535.")
-            }
-            port = rawPort
-        } else {
-            port = remoteProtocol.defaultPort
+        // Remote Desktop is Windows' own, where nothing else is said.
+        let kind = given.kind ?? (given.remoteProtocol == .rdp ? .windows : .mac)
+        if kind.isApple, given.remoteProtocol == .rdp {
+            return toolError(Self.macsUseVNC)
         }
+        let remoteProtocol = given.remoteProtocol ?? .suggested(for: kind)
+        let port = given.port ?? remoteProtocol.defaultPort
 
         var groupID: UUID?
         if let groupRef = trimmedString(args["group"]) {
@@ -265,7 +258,7 @@ public final class LibraryMCPHandler {
             }
         }
 
-        let tags = parseTags(args["tags"])
+        let tags = given.tags ?? []
         let groupOnlyTags = args["group_tags"] as? Bool ?? false
         if groupOnlyTags, let groupID {
             for tag in tags {
@@ -300,6 +293,23 @@ public final class LibraryMCPHandler {
             return toolError("Provide a valid saved computer 'id'.")
         }
 
+        // Everything is read before anything is changed, so a request with a
+        // mistake in it changes nothing. A client may name every field and
+        // give null for the ones it means to leave: null is left alone.
+        // Taking something away is asked for with an empty string or list.
+        let saved = computer
+        let given: (kind: ComputerKind?, remoteProtocol: ScreenSharingProtocol?, port: Int?)
+        let tags: (all: [String]?, added: [String], removed: [String])
+        do {
+            given = (try kind(in: args), try remoteProtocol(in: args), try port(in: args))
+            tags = (
+                try self.tags(in: args, "tags"),
+                try self.tags(in: args, "add_tags") ?? [],
+                try self.tags(in: args, "remove_tags") ?? [])
+        } catch {
+            return toolError(error.message)
+        }
+
         if let name = args["name"] as? String {
             computer.name = name.trimmingCharacters(in: .whitespacesAndNewlines)
         }
@@ -308,27 +318,24 @@ public final class LibraryMCPHandler {
             guard !trimmed.isEmpty else { return toolError("'host' cannot be empty.") }
             computer.host = trimmed
         }
-        if let rawKind = trimmedString(args["kind"]) {
-            guard let parsed = parseKind(rawKind) else {
-                return toolError("Unknown kind '\(rawKind)'.")
-            }
-            computer.kind = parsed
-            if parsed.isApple { computer.remoteProtocol = .vnc }
+        if let kind = given.kind {
+            computer.kind = kind
         }
-        if let rawProto = trimmedString(args["protocol"]) {
-            guard let parsed = parseProtocol(rawProto) else {
-                return toolError("Unknown protocol '\(rawProto)'. Use 'vnc' or 'rdp'.")
-            }
-            computer.remoteProtocol = computer.kind.isApple ? .vnc : parsed
+        if computer.kind.isApple {
+            if given.remoteProtocol == .rdp { return toolError(Self.macsUseVNC) }
+            computer.remoteProtocol = .vnc
+        } else if let remoteProtocol = given.remoteProtocol {
+            computer.remoteProtocol = remoteProtocol
         }
-        if let rawPort = args["port"] as? Int {
-            guard (1...65535).contains(rawPort) else {
-                return toolError("'port' must be between 1 and 65535.")
-            }
-            computer.port = rawPort
+        if let port = given.port {
+            computer.port = port
+        } else if saved.port == saved.remoteProtocol.defaultPort {
+            // The port follows unless it was set to something else, as it
+            // does in the app.
+            computer.port = computer.remoteProtocol.defaultPort
         }
-        if args.keys.contains("username") {
-            computer.username = trimmedString(args["username"])
+        if let username = args["username"] as? String {
+            computer.username = trimmedString(username)
         }
         if let isFavorite = args["is_favorite"] as? Bool {
             computer.isFavorite = isFavorite
@@ -336,29 +343,26 @@ public final class LibraryMCPHandler {
         if let notes = args["notes"] as? String {
             computer.notes = notes
         }
-        if args.keys.contains("group") {
-            if let groupRef = trimmedString(args["group"]) {
+        if let group = args["group"] as? String {
+            if let groupRef = trimmedString(group) {
                 let target = resolveGroup(groupRef) ?? library.addGroup(named: groupRef)
                 computer.groupID = target.id
             } else {
                 computer.groupID = nil
             }
         }
-        if args.keys.contains("tags") {
-            computer.tags = parseTags(args["tags"])
+        if let all = tags.all {
+            computer.tags = all
         }
-        let addTags = parseTags(args["add_tags"])
-        for tag in addTags where !computer.tags.contains(where: { $0.caseInsensitiveCompare(tag) == .orderedSame }) {
+        for tag in tags.added
+        where !computer.tags.contains(where: { $0.caseInsensitiveCompare(tag) == .orderedSame }) {
             computer.tags.append(tag)
         }
-        let removeTags = parseTags(args["remove_tags"])
-        if !removeTags.isEmpty {
-            computer.tags.removeAll { existing in
-                removeTags.contains { $0.caseInsensitiveCompare(existing) == .orderedSame }
-            }
+        computer.tags.removeAll { existing in
+            tags.removed.contains { $0.caseInsensitiveCompare(existing) == .orderedSame }
         }
         if args["group_tags"] as? Bool == true, let groupID = computer.groupID {
-            for tag in addTags.isEmpty ? computer.tags : addTags {
+            for tag in tags.added.isEmpty ? computer.tags : tags.added {
                 library.addGroupTag(tag, to: groupID)
             }
         }
@@ -413,12 +417,60 @@ public final class LibraryMCPHandler {
         return trimmed.isEmpty ? nil : trimmed
     }
 
-    private func parseTags(_ value: Any?) -> [String] {
-        var raw: [String] = []
+    /// What is wrong with the arguments of a call, in words for whoever made it.
+    private struct ArgumentError: Error {
+        var message: String
+        init(_ message: String) { self.message = message }
+    }
+
+    private static let macsUseVNC = "A Mac shares its screen over VNC. Use 'vnc', or another kind."
+
+    /// An argument that was given: not left out, and not null.
+    private func given(_ args: [String: Any], _ name: String) -> Any? {
+        args[name].flatMap { $0 is NSNull ? nil : $0 }
+    }
+
+    private func kind(in args: [String: Any]) throws(ArgumentError) -> ComputerKind? {
+        guard let value = given(args, "kind") else { return nil }
+        guard let text = value as? String else { throw ArgumentError("'kind' must be a string.") }
+        guard let raw = trimmedString(text) else { return nil }
+        guard let kind = parseKind(raw) else {
+            throw ArgumentError(
+                "Unknown kind '\(raw)'. Use 'mac', 'windows', 'linux', 'raspberryPi' or 'other'.")
+        }
+        return kind
+    }
+
+    private func remoteProtocol(in args: [String: Any]) throws(ArgumentError) -> ScreenSharingProtocol? {
+        guard let value = given(args, "protocol") else { return nil }
+        guard let text = value as? String else { throw ArgumentError("'protocol' must be a string.") }
+        guard let raw = trimmedString(text) else { return nil }
+        guard let remoteProtocol = parseProtocol(raw) else {
+            throw ArgumentError("Unknown protocol '\(raw)'. Use 'vnc' or 'rdp'.")
+        }
+        return remoteProtocol
+    }
+
+    private func port(in args: [String: Any]) throws(ArgumentError) -> Int? {
+        guard let value = given(args, "port") else { return nil }
+        guard let port = value as? Int, (1...65535).contains(port) else {
+            throw ArgumentError("'port' must be a number between 1 and 65535.")
+        }
+        return port
+    }
+
+    /// The tags under `name`, or `nil` when it was not given. Something that
+    /// is not a list of tags is refused: read as an empty one, it would take
+    /// away every tag there is.
+    private func tags(in args: [String: Any], _ name: String) throws(ArgumentError) -> [String]? {
+        guard let value = given(args, name) else { return nil }
+        let raw: [String]
         if let list = value as? [String] {
             raw = list
         } else if let text = value as? String {
             raw = Computer.tags(from: text)
+        } else {
+            throw ArgumentError("'\(name)' must be a list of strings.")
         }
         var seen: Set<String> = []
         var result: [String] = []
@@ -548,8 +600,8 @@ public final class LibraryMCPHandler {
                     "host": ["type": "string", "description": "Host name or IP address."],
                     "port": ["type": "integer", "description": "TCP port (defaults to 5900 for VNC, 3389 for RDP)."],
                     "username": ["type": "string", "description": "Optional sign-in account name."],
-                    "kind": ["type": "string", "enum": ["mac", "windows", "linux", "raspberryPi", "other"]],
-                    "protocol": ["type": "string", "enum": ["vnc", "rdp"]],
+                    "kind": ["type": "string", "enum": ["mac", "windows", "linux", "raspberryPi", "other"], "description": "Defaults to 'mac', or to 'windows' with protocol 'rdp'."],
+                    "protocol": ["type": "string", "enum": ["vnc", "rdp"], "description": "Defaults to 'rdp' for Windows and 'vnc' for the rest. A Mac uses 'vnc'."],
                     "group": ["type": "string", "description": "Group name or UUID (created if not found)."],
                     "tags": ["type": "array", "items": ["type": "string"], "description": "Tags to assign."],
                     "group_tags": ["type": "boolean", "description": "Also register assigned tags as group-scoped tags on the group."],
