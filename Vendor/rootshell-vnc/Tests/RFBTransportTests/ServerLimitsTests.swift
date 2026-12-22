@@ -276,4 +276,35 @@ final class ServerLimitsTests: XCTestCase {
         XCTAssertEqual(text, "after")
         await session.disconnect()
     }
+
+    // MARK: Encryption
+
+    /// What was sent before the encryption began was sent in the open, by the
+    /// server or by anyone on the way to it. It is not to be read as part of
+    /// what is protected.
+    func testWhatWasSentAheadOfTheEncryptionIsRefused() async throws {
+        let server = try LoopbackRFBFixture(serverBytes: Data([1, 0, 0, 0, 0]))
+        defer { server.close() }
+        let connection = TCPConnection(host: "127.0.0.1", port: server.port)
+        try await connection.connect()
+        let accepted = try await connection.read(exactly: 1)
+        XCTAssertEqual(accepted, Data([1]))
+        // The server says no more than that, so an encryption that is begun
+        // is never agreed on.
+        let hangUp = Task {
+            try await Task.sleep(for: .seconds(3))
+            await connection.close()
+        }
+        defer { hangUp.cancel() }
+        do {
+            try await connection.startTLS(configuration: RFBTLSConfiguration(
+                serverHostname: "127.0.0.1", serverPort: server.port))
+            XCTFail("The encryption was begun")
+        } catch {
+            guard case .protocolViolation = error as? VNCProtocolError else {
+                return XCTFail("\(error)")
+            }
+        }
+        await connection.close()
+    }
 }

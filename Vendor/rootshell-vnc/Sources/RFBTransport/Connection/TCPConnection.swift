@@ -459,6 +459,14 @@ public actor TCPConnection: RFBConnection {
         guard let channel, let inboundHandler else {
             throw VNCProtocolError.connectionClosed
         }
+        // The client speaks first in TLS, so a server has nothing to send
+        // yet. Bytes that are here already were sent in the open, by the
+        // server or by anyone on the way, and would be read as if they had
+        // come through the encryption.
+        guard bufferedByteCount == 0, inboundHandler.queue.isEmpty else {
+            throw VNCProtocolError.protocolViolation(
+                "The server sent data before the encryption it announced")
+        }
 
         var tlsConfiguration = TLSConfiguration.makeClientConfiguration()
         tlsConfiguration.certificateVerification = .fullVerification
@@ -729,6 +737,12 @@ private final class InboundByteQueue: @unchecked Sendable {
             buffered.append(data)
             lock.unlock()
         }
+    }
+
+    var isEmpty: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return buffered.isEmpty
     }
 
     func next(onReadNeeded: @escaping @Sendable () -> Void) async throws -> Data {
