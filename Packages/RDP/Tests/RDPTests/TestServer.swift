@@ -122,6 +122,16 @@ actor TestServer {
         self.chunkSize = chunkSize
     }
 
+    /// What the client sends next. A test that has failed no longer waits for
+    /// its server, which would go on waiting for the client for good.
+    private func receive(upTo maxCount: Int) async throws -> Data {
+        try await withTaskCancellationHandler {
+            try await stream.read(upTo: maxCount)
+        } onCancel: { [stream] in
+            Task { await stream.close() }
+        }
+    }
+
     // MARK: Taking a client in
 
     /// Everything from the client's first packet to the active session.
@@ -151,7 +161,7 @@ actor TestServer {
     func acceptConnectionRequest(selecting security: X224.Protocols = .ssl) async throws {
         var request = Data()
         while try PDUFramer.nextFrame(in: &request) == nil {
-            request.append(try await stream.read(upTo: 4096))
+            request.append(try await receive(upTo: 4096))
         }
         try await stream.send(Data([3, 0, 0, 19, 14, 0xD0, 0, 0, 0, 0, 0, 2, 0, 8, 0, UInt8(security.rawValue), 0, 0, 0]))
     }
@@ -310,7 +320,7 @@ actor TestServer {
     func next() async throws -> Received {
         while true {
             if let frame = try PDUFramer.nextFrame(in: &plaintext) { return try Self.read(frame) }
-            let chunk = try await stream.read(upTo: 1 << 20)
+            let chunk = try await receive(upTo: 1 << 20)
             try await inTurn { [channel] in
                 try await channel.writeInbound(ByteBuffer(bytes: chunk))
                 await channel.testingEventLoop.run()
