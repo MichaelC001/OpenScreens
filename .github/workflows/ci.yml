@@ -33,6 +33,8 @@ jobs:
         run: >
           swift test --package-path Vendor/rootshell-vnc
           --filter "RFBProtocolTests|RFBTransportTests|VideoSourceFrameCounterTests|FileTransferNameTests|RemoteDisplaySizeTests"
+      - name: Remote Desktop tests
+        run: swift test --package-path Packages/RDP --no-parallel
       - name: Build the Mac app
         run: >
           xcodebuild build

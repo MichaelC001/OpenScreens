@@ -41,6 +41,7 @@ both. Adding or moving source files inside the package needs neither.
 swift test --package-path Packages/OpenScreensKit      # unit and end-to-end tests
 swift test --package-path Vendor/rootshell-vnc \
   --filter "RFBProtocolTests|RFBTransportTests"        # the protocol engine
+swift test --package-path Packages/RDP                 # the Remote Desktop client
 xcodebuild test -project OpenScreens.xcodeproj -scheme "OpenScreens iOS" \
   -destination "platform=iOS Simulator,name=iPhone 18 Pro"   # interface tests
 ```
