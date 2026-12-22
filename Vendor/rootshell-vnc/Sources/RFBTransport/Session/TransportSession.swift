@@ -2755,7 +2755,23 @@ public actor TransportSession {
     /// does too: twice the current full-screen raw size, floored generously
     /// for the pre-ServerInit window and mid-negotiation format changes.
     private var maxFramebufferPayloadBytes: Int {
-        max(64 * 1024 * 1024, Int(fbWidth) * Int(fbHeight) * pixelFormat.bytesPerPixel * 2)
+        maxFramebufferPayloadBytes(width: fbWidth, height: fbHeight)
+    }
+
+    private func maxFramebufferPayloadBytes(width: UInt16, height: UInt16) -> Int {
+        max(64 * 1024 * 1024, Int(width) * Int(height) * pixelFormat.bytesPerPixel * 2)
+    }
+
+    /// Refuses a compressed rectangle by what it unpacks to. A few hundred
+    /// bytes can stand for gigabytes of pixels, and the size of the rectangle
+    /// is all there is to tell by before room is made for them.
+    private func checkUnpackedSize(of rect: FramebufferRect, limit: Int) throws {
+        let byteCount = Int(rect.width) * Int(rect.height) * pixelFormat.bytesPerPixel
+        guard byteCount <= limit else {
+            throw oversizedPayloadError(
+                byteCount, limit: limit,
+                context: "\(rect.encoding.displayName) rect \(rect.width)x\(rect.height)")
+        }
     }
 
     /// Refuses a desktop of a size that no desktop has.
@@ -2868,6 +2884,10 @@ public actor TransportSession {
         var rectsWithData: [(FramebufferRect, Data)] = []
         rectsWithData.reserveCapacity(Int(rectCount))
         var pendingResize: FramebufferRect?
+        // An update is kept until all of it is here, so there is a limit to
+        // what its rectangles hold together as well.
+        var payloadLimit = maxFramebufferPayloadBytes
+        var payloadBytes = 0
         var classicAppleDisplayLayout: [AppleDisplayInfo] = []
         var completeAppleDisplayLayout: [AppleDisplayInfo]?
 
@@ -2889,11 +2909,7 @@ public actor TransportSession {
             switch rect.encoding {
             case .raw:
                 let byteCount = Int(rect.width) * Int(rect.height) * pixelFormat.bytesPerPixel
-                guard byteCount <= maxFramebufferPayloadBytes else {
-                    throw oversizedPayloadError(
-                        byteCount, limit: maxFramebufferPayloadBytes,
-                        context: "Raw rect \(rect.width)x\(rect.height)")
-                }
+                try checkUnpackedSize(of: rect, limit: payloadLimit)
                 if byteCount > 0 {
                     pixelData = try await readControlChannel(exactly: byteCount)
                 } else {
@@ -2904,14 +2920,15 @@ public actor TransportSession {
                 // Wire format: UInt32 compressedLength, then compressedLength bytes.
                 // We read the length prefix + compressed data and forward both to the
                 // renderer so it can decompress using its persistent zlib stream.
+                try checkUnpackedSize(of: rect, limit: payloadLimit)
                 let lenData = try await readControlChannel(exactly: 4)
                 let compressedLen = Int(lenData[lenData.startIndex]) << 24
                     | Int(lenData[lenData.startIndex + 1]) << 16
                     | Int(lenData[lenData.startIndex + 2]) << 8
                     | Int(lenData[lenData.startIndex + 3])
-                guard compressedLen <= maxFramebufferPayloadBytes else {
+                guard compressedLen <= payloadLimit else {
                     throw oversizedPayloadError(
-                        compressedLen, limit: maxFramebufferPayloadBytes,
+                        compressedLen, limit: payloadLimit,
                         context: "\(rect.encoding.displayName) rect")
                 }
                 let compressedData = compressedLen > 0
@@ -2924,6 +2941,7 @@ public actor TransportSession {
                 pixelData = fullPayload
 
             case .tight:
+                try checkUnpackedSize(of: rect, limit: payloadLimit)
                 pixelData = try await readTightRectanglePayload(rect: rect)
 
             case .appleMultiVariantScreenshare:
@@ -2934,9 +2952,9 @@ public actor TransportSession {
                     | Int(lengthData[lengthData.startIndex + 1]) << 16
                     | Int(lengthData[lengthData.startIndex + 2]) << 8
                     | Int(lengthData[lengthData.startIndex + 3])
-                guard length <= maxFramebufferPayloadBytes else {
+                guard length <= payloadLimit else {
                     throw oversizedPayloadError(
-                        length, limit: maxFramebufferPayloadBytes,
+                        length, limit: payloadLimit,
                         context: "Apple Adaptive DCT record")
                 }
                 var fullPayload = lengthData
@@ -3186,9 +3204,19 @@ public actor TransportSession {
                 pixelData = Data()
             }
 
+            payloadBytes += pixelData.count
+            guard payloadBytes <= payloadLimit else {
+                throw oversizedPayloadError(
+                    payloadBytes, limit: payloadLimit, context: "Framebuffer update")
+            }
             rectsWithData.append((rect, pixelData))
             if rect.isSuccessfulDesktopResize {
+                try Self.checkDesktopSize(width: rect.width, height: rect.height)
                 pendingResize = rect
+                // The rectangles after it may be of the new size.
+                payloadLimit = max(
+                    payloadLimit,
+                    maxFramebufferPayloadBytes(width: rect.width, height: rect.height))
             }
         }
 

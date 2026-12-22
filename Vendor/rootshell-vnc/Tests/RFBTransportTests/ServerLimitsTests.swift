@@ -13,6 +13,31 @@ final class ServerLimitsTests: XCTestCase {
         return session
     }
 
+    /// The first error reported, or nil when none is in time.
+    private func firstError(of session: TransportSession) async -> VNCProtocolError? {
+        await atMost(.seconds(5)) {
+            for await event in session.events {
+                if case .framebufferUpdate = event { try? await session.finishFramebufferUpdate() }
+                if case .error(let error) = event { return error }
+            }
+            return nil
+        } ?? nil
+    }
+
+    private func assertRefused(
+        _ update: Data, _ what: String, file: StaticString = #filePath, line: UInt = #line
+    ) async throws {
+        let server = ScriptedRFBConnection()
+        let session = try await connect(to: server)
+        await server.enqueueServerBytes(update)
+        let error = await firstError(of: session)
+        guard case .protocolViolation = error else {
+            XCTFail("\(what): \(String(describing: error))", file: file, line: line)
+            return await session.disconnect()
+        }
+        await session.disconnect()
+    }
+
     // MARK: The last thing it says
 
     /// A Mac says that the session was ended there and hangs up. Both can
@@ -92,6 +117,15 @@ final class ServerLimitsTests: XCTestCase {
         await session.disconnect()
     }
 
+    /// Each rectangle is small enough, and there is no end to them.
+    func testAnUpdateThatHoldsMoreThanADesktopIsRefused() async throws {
+        let rectangle = ServerScript.rectangle(
+            .raw, width: 2048, height: 2048, payload: Data(count: 2048 * 2048 * 4))
+        try await assertRefused(
+            ServerScript.update([Data](repeating: rectangle, count: 5), announcing: 0xffff),
+            "80 MB for a desktop of 64 by 48")
+    }
+
     /// The session is closed when the rest of an update has just arrived.
     /// Reading that begins to wait for someone to take it then would wait
     /// for ever, and keep the session and its connection with it.
@@ -160,5 +194,43 @@ final class ServerLimitsTests: XCTestCase {
         }
 
         func setDisconnectHandler(_ handler: (@Sendable (VNCProtocolError) -> Void)?) {}
+    }
+
+    // MARK: Sizes
+
+    /// A few hundred bytes can stand for gigabytes of pixels.
+    func testARectangleThatUnpacksToMoreThanADesktopIsRefused() async throws {
+        let few = Data(count: 16)
+        let packed = ServerScript.uint32(few.count) + few
+        for (encoding, payload) in [
+            (Encoding.zlib, packed), (.zrle, packed),
+            (.tight, Data([0x90, UInt8(few.count)]) + few), (.tight, Data([0x80, 1, 2, 3])),
+        ] {
+            try await assertRefused(
+                ServerScript.update([
+                    ServerScript.rectangle(encoding, width: 0xffff, height: 0xffff, payload: payload),
+                ]),
+                encoding.displayName)
+        }
+    }
+
+    /// The desktop has just grown, and the first picture of all of it is in
+    /// the same update.
+    func testARectangleOfTheSizeAnnouncedWithItIsTaken() async throws {
+        let server = ScriptedRFBConnection()
+        let session = try await connect(to: server)
+        await server.enqueueServerBytes(ServerScript.update([
+            ServerScript.rectangle(.desktopSize, width: 7680, height: 4320),
+            ServerScript.rectangle(.tight, width: 7680, height: 4320, payload: Data([0x80, 1, 2, 3])),
+        ]))
+        let rectangles = await atMost(.seconds(5)) {
+            for await event in session.events {
+                if case .framebufferUpdate(let rects) = event { return rects.map(\.0.encoding) }
+                if case .error(let error) = event { XCTFail("\(error)"); break }
+            }
+            return []
+        }
+        XCTAssertEqual(rectangles, [.desktopSize, .tight])
+        await session.disconnect()
     }
 }
