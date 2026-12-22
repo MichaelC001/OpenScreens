@@ -735,14 +735,19 @@ public actor RDPClient {
     }
 
     private func transmit(_ events: [RDPInputEvent]) async throws {
-        guard !events.isEmpty else { return }
-        log?("input: \(events)")
-        if server.takesFastPathInput {
-            let pdu = InputPDU.fastPath(events)
-            statistics.bytesSent += pdu.count
-            try await stream.send(pdu)
-        } else {
-            try await sendIO(SharePDU.data(.input, shareID: shareID, source: userChannel, InputPDU.slowPathBody(events)))
+        var rest = events[...]
+        while !rest.isEmpty {
+            let events = Array(rest.prefix(InputPDU.mostEvents))
+            rest = rest.dropFirst(InputPDU.mostEvents)
+            log?("input: \(events)")
+            if server.takesFastPathInput {
+                let pdu = InputPDU.fastPath(events)
+                statistics.bytesSent += pdu.count
+                try await stream.send(pdu)
+            } else {
+                try await sendIO(SharePDU.data(
+                    .input, shareID: shareID, source: userChannel, InputPDU.slowPathBody(events)))
+            }
         }
     }
 

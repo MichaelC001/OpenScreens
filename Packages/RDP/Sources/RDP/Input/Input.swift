@@ -49,6 +49,10 @@ public enum PointerFlags {
 
 enum InputPDU {
 
+    /// As many events as one PDU can hold: a fast-path one counts them in a
+    /// byte.
+    static let mostEvents = 255
+
     /// A fast-path input PDU holding the events.
     static func fastPath(_ events: [RDPInputEvent]) -> Data {
         var body = WireWriter(capacity: events.count * 7)

@@ -294,6 +294,20 @@ struct SessionTests {
         await session.client.disconnect()
     }
 
+    /// An event of the wheel turns it by 255 at most, two notches and a bit,
+    /// and a PDU counts its events in a byte.
+    @Test func aLongScrollIsSentInParts() async throws {
+        let session = try await TestSession.start()
+        async let scrolling: Void = session.client.wheel(vertical: 300 * 255, horizontal: 0, x: 1, y: 2)
+        var counts: [Int] = []
+        while counts.reduce(0, +) < 300 {
+            if case .input(let count, _) = try await session.server.next() { counts.append(count) }
+        }
+        #expect(counts == [255, 45])
+        try await scrolling
+        await session.client.disconnect()
+    }
+
     /// The PC takes no input while it makes its desktop again.
     @Test func aTextTypedDuringAResizeWaits() async throws {
         let session = try await TestSession.start()
