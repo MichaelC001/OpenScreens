@@ -192,6 +192,14 @@ struct EncodingTests {
         #expect(Array(try ASN1.parse(Data(encoded)).octets()) == contents)
     }
 
+    /// Read off a stream, more was waited for as long as more came.
+    @Test func aTagNumberThatDoesNotEndIsRefused() throws {
+        var arrived = Data([0x3F] + [UInt8](repeating: 0x81, count: 5))
+        #expect(throws: RDPError.self) { try PDUFramer.nextDER(in: &arrived) }
+        arrived = Data([0x3F, 0x81, 0x81, 0x81])
+        #expect(try PDUFramer.nextDER(in: &arrived) == nil)
+    }
+
     @Test func perLengthsAndStrings() {
         #expect(PER.length(5) == [5])
         #expect(PER.length(0x12A) == [0x81, 0x2A])

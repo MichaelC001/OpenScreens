@@ -47,6 +47,8 @@ public actor RDPClient {
     private var palette: [UInt32]?
     private var fastPath = Update.FastPathReader()
     private var pointerCache: [Int: RDPPointer] = [:]
+    /// How many pointer shapes are kept. The server is told 25.
+    private static let mostPointers = 64
     private var framesToAcknowledge: [UInt32] = []
     private var pictureAnnounced = false
     /// Whether the server marks where its frames begin and end. Without
@@ -56,7 +58,7 @@ public actor RDPClient {
     private var lastErrorInfo: UInt32 = 0
     private var receiveTask: Task<Void, Never>?
     private var hasEnded = false
-    private var channelChunks: [UInt16: Data] = [:]
+    private(set) var channelMessages = ChannelMessages()
     private var clipboard: ClipboardChannel?
     private var dynamicChannels: DynamicChannels?
     /// Where the client says what it is doing, step by step, for whoever is
@@ -365,6 +367,7 @@ public actor RDPClient {
         keyboard.takesUnicode = server.takesUnicode
         let capabilities = Capabilities.client(
             width: width, height: height, keyboardLayout: configuration.keyboardLayout)
+        fastPath.makeRoom(forUpdatesOf: Capabilities.largestUpdate(width: width, height: height))
         try await sendIO(SharePDU.confirmActive(shareID: shareID, source: userChannel, capabilities: capabilities))
         try await sendIO(SharePDU.synchronize(shareID: shareID, source: userChannel))
         try await sendIO(SharePDU.controlAction(SharePDU.cooperate, shareID: shareID, source: userChannel))
@@ -443,6 +446,9 @@ public actor RDPClient {
         case .pointerDefault:
             continuation.yield(.pointer(.systemDefault))
         case .pointer(let pointer, let index):
+            // The app keeps shapes by this number too, so one that is out of
+            // bounds is not passed on either.
+            guard index < Self.mostPointers else { break }
             pointerCache[index] = pointer
             continuation.yield(.pointer(.shape(pointer, cacheIndex: index)))
         case .cachedPointer(let index):
@@ -510,20 +516,18 @@ public actor RDPClient {
         var r = WireReader(data)
         let totalLength = Int(try r.u32le("a channel PDU header"))
         let flags = try r.u32le("a channel PDU header")
-        let chunk = r.rest()
-        if flags & 0x01 != 0 {
-            channelChunks[channel] = Data(capacity: totalLength)
-        }
-        channelChunks[channel, default: Data()].append(chunk)
-        guard flags & 0x02 != 0, let message = channelChunks.removeValue(forKey: channel) else { return }
+        // Only these two were asked for, and only they are listened to.
+        guard channel == clipboard?.channel || channel == dynamicChannels?.channel,
+              let message = channelMessages.add(r.rest(), total: totalLength, flags: flags, on: channel)
+        else { return }
 
         if channel == clipboard?.channel, var clipboard {
-            let (replies, text) = try clipboard.receive(message)
+            let (replies, text) = try clipboard.receive(message.data, isCutShort: message.isCutShort)
             self.clipboard = clipboard
             for reply in replies { try await sendChannel(channel, reply, showProtocol: true) }
             if let text { continuation.yield(.clipboardText(text)) }
         } else if channel == dynamicChannels?.channel, var dynamic = dynamicChannels {
-            let replies = try dynamic.receive(message)
+            let replies = try dynamic.receive(message.data)
             dynamicChannels = dynamic
             for reply in replies { try await sendChannel(channel, reply, showProtocol: false) }
             try await flushDisplayLayout()

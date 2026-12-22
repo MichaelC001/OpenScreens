@@ -214,6 +214,8 @@ enum ASN1 {
                 repeat {
                     index += 1
                     headerLength += 1
+                    // A tag number has four digits at most, as in `next`.
+                    guard headerLength <= 5 else { return -1 }
                     guard index < prefix.endIndex else { return nil }
                 } while prefix[index] & 0x80 != 0
             }

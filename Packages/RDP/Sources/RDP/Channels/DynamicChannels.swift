@@ -11,7 +11,10 @@ struct DynamicChannels {
     private var displayControl: UInt32?
     private var displayCapsReceived = false
     private var maximumArea = 8192 * 8192
-    private var fragments: [UInt32: (total: Int, data: Data)] = [:]
+    /// A display control message that comes in several parts.
+    private var fragment: (total: Int, data: Data)?
+    /// How long one may be. What a server sends there takes 20 bytes.
+    private static let longestMessage = 64 << 10
 
     private struct Layout: Equatable {
         var width: Int
@@ -48,7 +51,10 @@ struct DynamicChannels {
             let id = try Self.readID(&r, size: idSize)
             let name = String(decoding: r.rest().prefix { $0 != 0 }, as: UTF8.self)
             let accepted = name == Self.displayControlName
-            if accepted { displayControl = id }
+            if accepted {
+                displayControl = id
+                fragment = nil
+            }
             var w = WireWriter(capacity: 12)
             w.u8(0x10 | UInt8(Self.idSizeCode(id)))
             Self.writeID(&w, id)
@@ -63,25 +69,27 @@ struct DynamicChannels {
             case 1: total = Int(try r.u16le())
             default: total = Int(try r.u32le())
             }
-            fragments[id] = (total, r.rest())
-            return try complete(id)
+            guard id == displayControl else { return [] }
+            guard total <= Self.longestMessage else {
+                throw RDPError.malformed("a display control message of \(total) bytes")
+            }
+            fragment = (total, r.rest())
+            return try complete()
 
         case 0x03:  // data
             let id = try Self.readID(&r, size: idSize)
-            let data = r.rest()
-            if fragments[id] != nil {
-                fragments[id]!.data.append(data)
-                return try complete(id)
-            }
-            return try deliver(id, data)
+            guard id == displayControl else { return [] }
+            guard fragment != nil else { return try receiveDisplayControl(r.rest()) }
+            fragment!.data.append(r.rest())
+            return try complete()
 
         case 0x04:  // close
             let id = try Self.readID(&r, size: idSize)
             if id == displayControl {
                 displayControl = nil
                 displayCapsReceived = false
+                fragment = nil
             }
-            fragments[id] = nil
             var w = WireWriter(capacity: 5)
             w.u8(0x40 | UInt8(Self.idSizeCode(id)))
             Self.writeID(&w, id)
@@ -92,14 +100,13 @@ struct DynamicChannels {
         }
     }
 
-    private mutating func complete(_ id: UInt32) throws -> [[UInt8]] {
-        guard let fragment = fragments[id], fragment.data.count >= fragment.total else { return [] }
-        fragments[id] = nil
-        return try deliver(id, fragment.data.prefix(fragment.total))
+    private mutating func complete() throws -> [[UInt8]] {
+        guard let whole = fragment, whole.data.count >= whole.total else { return [] }
+        fragment = nil
+        return try receiveDisplayControl(whole.data.prefix(whole.total))
     }
 
-    private mutating func deliver(_ id: UInt32, _ data: Data) throws -> [[UInt8]] {
-        guard id == displayControl else { return [] }
+    private mutating func receiveDisplayControl(_ data: Data) throws -> [[UInt8]] {
         var r = WireReader(data)
         let type = try r.u32le("a display control message")
         _ = try r.u32le()

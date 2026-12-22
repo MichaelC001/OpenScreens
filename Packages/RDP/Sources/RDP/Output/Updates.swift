@@ -44,6 +44,20 @@ enum Update {
     /// The updates of one fast-path PDU, reassembling fragments across PDUs.
     struct FastPathReader {
         private var fragments: [UInt8: Data] = [:]
+        /// How many bytes of updates still in parts are kept.
+        private(set) var mostBytes = 1 << 20
+
+        /// Keeps as much as the largest update the server was told it can
+        /// send in parts, and a megabyte for whatever comes between those:
+        /// the largest pointer takes 600 KB.
+        mutating func makeRoom(forUpdatesOf bytes: Int) { mostBytes = bytes + (1 << 20) }
+
+        private mutating func keep(_ part: Data, of code: UInt8) throws {
+            fragments[code, default: Data()].append(part)
+            guard fragments.values.reduce(0, { $0 + $1.count }) <= mostBytes else {
+                throw RDPError.malformed("an update of more than \(mostBytes) bytes")
+            }
+        }
 
         mutating func read(_ body: Data) throws -> [Update] {
             var updates: [Update] = []
@@ -64,10 +78,11 @@ enum Update {
                 case 0:  // single
                     updates.append(try Update.parseFastPath(code: code, Data(data)))
                 case 2:  // first
-                    fragments[code] = Data(data)
+                    fragments[code] = nil
+                    try keep(data, of: code)
                 case 3:  // next
                     guard fragments[code] != nil else { throw RDPError.malformed("a fragment with no first one") }
-                    fragments[code]!.append(data)
+                    try keep(data, of: code)
                 default:  // last
                     guard var whole = fragments.removeValue(forKey: code) else {
                         throw RDPError.malformed("a last fragment with no first one")

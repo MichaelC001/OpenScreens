@@ -42,8 +42,10 @@ struct ClipboardChannel {
     }
 
     /// A message from the server: what to send back, and the server's text
-    /// when this message brought it.
-    mutating func receive(_ message: Data) throws -> (replies: [[UInt8]], text: String?) {
+    /// when this message brought it. Of a text too long to keep, only the
+    /// beginning is there, and none of it is taken: whoever pasted it would
+    /// not know that the rest was missing.
+    mutating func receive(_ message: Data, isCutShort: Bool = false) throws -> (replies: [[UInt8]], text: String?) {
         var r = WireReader(message)
         let type = try r.u16le("a clipboard message")
         let flags = try r.u16le()
@@ -99,7 +101,7 @@ struct ClipboardChannel {
         case .formatDataResponse:
             let format = requested
             requested = nil
-            guard flags & 0x0001 != 0, let format else { return ([], nil) }
+            guard flags & 0x0001 != 0, !isCutShort, let format else { return ([], nil) }
             let text = format == Self.unicodeText
                 ? String.decodingUTF16LE(body)
                 // CF_TEXT is in the server's ANSI code page; ASCII reads

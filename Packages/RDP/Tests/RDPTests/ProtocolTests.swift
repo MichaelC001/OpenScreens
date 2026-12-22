@@ -232,6 +232,23 @@ struct UpdateTests {
         #expect((x, y) == (16, 32))
     }
 
+    /// All the parts there are count, whatever they are parts of.
+    @Test func partsAreKeptUpToWhatTheServerWasTold() throws {
+        var reader = Update.FastPathReader()
+        reader.makeRoom(forUpdatesOf: 100_000)
+        let part = Data(count: 60_000)
+        func send(_ kind: UInt8, code: UInt8) throws {
+            var w = WireWriter()
+            w.u8(kind << 4 | code); w.u16le(UInt16(part.count)); w.bytes(part)
+            _ = try reader.read(w.data)
+        }
+        try send(2, code: 0x4)
+        try send(2, code: 0x9)
+        // With these two, 19 fit in 100,000 bytes and a megabyte.
+        for _ in 0..<17 { try send(3, code: 0x4) }
+        #expect(throws: RDPError.malformed("an update of more than 1148576 bytes")) { try send(3, code: 0x4) }
+    }
+
     @Test func aBitmapUpdateCarriesItsRectangles() throws {
         var w = WireWriter()
         w.u16le(1); w.u16le(1)                                  // bitmap, one rectangle
@@ -293,6 +310,34 @@ struct FramebufferTests {
     }
 }
 
+@Suite("Static channels")
+struct ChannelMessageTests {
+
+    @Test func aMessageIsPutTogetherFromItsChunks() {
+        var messages = ChannelMessages()
+        #expect(messages.add(Data([1, 2]), total: 5, flags: 0x01, on: 1004) == nil)
+        #expect(messages.add(Data([9]), total: 1, flags: 0x03, on: 1005)?.data == Data([9]))
+        #expect(messages.add(Data([3, 4]), total: 5, flags: 0, on: 1004) == nil)
+        let whole = messages.add(Data([5]), total: 5, flags: 0x02, on: 1004)
+        #expect(whole?.data == Data([1, 2, 3, 4, 5]))
+        #expect(whole?.isCutShort == false)
+        #expect(messages.unfinished.isEmpty)
+    }
+
+    /// Whether the server says beforehand how long it will be, or not.
+    @Test(arguments: [1000, 1])
+    func ofAMessageTooLongOnlyTheBeginningIsKept(total: Int) {
+        var messages = ChannelMessages()
+        messages.longest = 100
+        #expect(messages.add(Data(count: 60), total: total, flags: 0x01, on: 1004) == nil)
+        for _ in 0..<20 { #expect(messages.add(Data(count: 60), total: total, flags: 0, on: 1004) == nil) }
+        #expect(messages.unfinished[1004]!.data.count <= 120)
+        #expect(messages.add(Data(count: 60), total: total, flags: 0x02, on: 1004)?.isCutShort == true)
+        // The next one is whole again.
+        #expect(messages.add(Data(count: 60), total: 60, flags: 0x03, on: 1004)?.isCutShort == false)
+    }
+}
+
 @Suite("Clipboard channel")
 struct ClipboardChannelTests {
 
@@ -332,6 +377,17 @@ struct ClipboardChannelTests {
         let (_, text) = try clipboard.receive(Self.pdu(0x0005, flags: 1, "ş\r\nğ".utf16LEBytesWithNull))
         #expect(text == "ş\nğ")
     }
+
+    @Test func aTextThatCameCutShortIsNotTaken() throws {
+        var clipboard = ClipboardChannel(channel: 1004)
+        let list = Self.pdu(0x0002, [13, 0, 0, 0] + [UInt8](repeating: 0, count: 32))
+        _ = try clipboard.receive(list)
+        let beginning = Self.pdu(0x0005, flags: 1, "The first half".utf16LEBytesWithNull)
+        #expect(try clipboard.receive(beginning, isCutShort: true).text == nil)
+        // The one copied after it is.
+        _ = try clipboard.receive(list)
+        #expect(try clipboard.receive(Self.pdu(0x0005, flags: 1, "whole".utf16LEBytesWithNull)).text == "whole")
+    }
 }
 
 @Suite("Dynamic channels")
@@ -368,6 +424,25 @@ struct DynamicChannelTests {
         #expect(try r.u32le() == 200)
         #expect(try r.u32le() == 180)
         #expect(channels.takeLayoutMessages().isEmpty, "the same layout is not sent twice")
+    }
+
+    @Test func aDisplayControlMessageMayComeInParts() throws {
+        var channels = DynamicChannels(channel: 1005)
+        _ = try channels.receive(Data([0x10, 0x03] + Array(DynamicChannels.displayControlName.utf8) + [0]))
+        var caps = WireWriter()
+        caps.u32le(5); caps.u32le(20); caps.u32le(16); caps.u32le(8192); caps.u32le(8192)
+        _ = try channels.receive(Data([0x20, 0x03, 20]) + caps.data.prefix(9))
+        #expect(!channels.displayControlIsOpen)
+        _ = try channels.receive(Data([0x30, 0x03]) + caps.data.dropFirst(9))
+        #expect(channels.displayControlIsOpen)
+
+        // One of 4 GB is not waited for, and on a channel that is not open
+        // nothing is.
+        let endless: [UInt8] = [0xFF, 0xFF, 0xFF, 0xFF, 1, 2, 3]
+        #expect(throws: RDPError.malformed("a display control message of 4294967295 bytes")) {
+            try channels.receive(Data([0x28, 0x03] + endless))
+        }
+        #expect(try channels.receive(Data([0x28, 0x09] + endless)).isEmpty)
     }
 
     @Test func aServerMaySayItTakesAnySize() throws {

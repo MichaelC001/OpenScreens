@@ -68,6 +68,12 @@ enum Capabilities {
         }
     }
 
+    /// The largest update the server is told it may send in parts: a whole
+    /// desktop as it is, and what goes around it.
+    static func largestUpdate(width: Int, height: Int) -> Int {
+        max(0x10000, width * height * 4 + 16384)
+    }
+
     /// The client's capability sets, and how many there are.
     static func client(
         width: Int, height: Int, keyboardLayout: UInt32
@@ -200,7 +206,7 @@ enum Capabilities {
             w.u16le(1)
         }
         add(0x001A) { w in  // multifragment update: room for a whole screen
-            w.u32le(UInt32(max(0x10000, width * height * 4 + 16384)))
+            w.u32le(UInt32(largestUpdate(width: width, height: height)))
         }
         add(0x001B) { w in  // large pointer: 96 and 384 pixels square
             w.u16le(0x0003)

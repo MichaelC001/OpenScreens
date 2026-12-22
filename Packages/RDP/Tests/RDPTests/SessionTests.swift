@@ -63,6 +63,40 @@ struct SessionTests {
         #expect(await session.events.end(within: .seconds(3)) == .malformed("a bitmap of 640 by 1024 pixels"))
     }
 
+    @Test func aWholeDesktopMayComeInParts() async throws {
+        let session = try await TestSession.start(width: 640, height: 480)
+        var command = WireWriter()
+        command.u16le(1)                                        // set surface bits
+        command.u16le(0); command.u16le(0); command.u16le(640); command.u16le(480)
+        command.u8(32); command.zeros(3)
+        command.u16le(640); command.u16le(480); command.u32le(640 * 480 * 4)
+        command.bytes([UInt8](repeating: 0x77, count: 640 * 480 * 4))
+        try await session.server.sendInParts(code: 0x4, Array(command.data))
+        #expect(await session.events.include { if case .picture = $0 { true } else { false } })
+        #expect(await session.client.snapshot()?.bgra.allSatisfy { $0 == 0x77 } == true)
+        await session.client.disconnect()
+    }
+
+    // MARK: What is kept
+
+    @Test func aPointerBeyondTheCacheIsNotKept() async throws {
+        let session = try await TestSession.start()
+        try await session.server.sendPointer(cacheIndex: 65_535)
+        try await session.server.sendPointer(cacheIndex: 24)
+        #expect(await session.events.include { if case .pointer(.shape(_, 24)) = $0 { true } else { false } })
+        #expect(await session.events.all.filter { if case .pointer = $0 { true } else { false } }.count == 1)
+        await session.client.disconnect()
+    }
+
+    @Test func aChannelNobodyAskedForIsNotListenedTo() async throws {
+        let session = try await TestSession.start()
+        try await session.server.sendChunk(on: 1006, total: 1 << 30, flags: 0x01, [1, 2, 3])
+        try await session.server.sendShareData(.playSound, [UInt8](repeating: 0, count: 8))
+        #expect(await session.events.include { if case .bell = $0 { true } else { false } })
+        #expect(await session.client.channelMessages.unfinished.isEmpty)
+        await session.client.disconnect()
+    }
+
     @Test func aBitmapMayBePaddedBeyondTheDesktop() async throws {
         let session = try await TestSession.start(width: 650, height: 470)
         try await session.server.sendBitmap(

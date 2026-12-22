@@ -223,6 +223,28 @@ actor TestServer {
         try await send([0x00, 0x80 | UInt8(length >> 8), UInt8(length & 0xFF)] + body.data)
     }
 
+    /// One update in as many parts as it takes.
+    func sendInParts(code: UInt8, _ body: [UInt8]) async throws {
+        var rest = body[...]
+        var isFirst = true
+        while !rest.isEmpty {
+            let part = rest.prefix(16_000)
+            rest = rest.dropFirst(16_000)
+            let kind: UInt8 = isFirst ? 2 : (rest.isEmpty ? 1 : 3)
+            try await sendUpdates([(code | kind << 4, Array(part))])
+            isFirst = false
+        }
+    }
+
+    /// A pointer of one pixel.
+    func sendPointer(cacheIndex: UInt16) async throws {
+        var body = WireWriter()
+        body.u16le(32); body.u16le(cacheIndex); body.zeros(4)
+        body.u16le(1); body.u16le(1); body.u16le(2); body.u16le(4)
+        body.bytes([1, 2, 3, 0xFF, 0, 0])
+        try await sendUpdates([(0xB, Array(body.data))])
+    }
+
     /// One bitmap at the top left of the desktop.
     func sendBitmap(
         width: Int, height: Int, bitsPerPixel: Int, compressed: Bool, _ data: [UInt8]
