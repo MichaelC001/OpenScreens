@@ -254,6 +254,14 @@ and each mode:
 
 A display is HiDPI when its pixel size is exactly twice its point size.
 
+With the HDR bit set in the mode of a single display, the Mac makes an HDR
+display and says so in the next message 1 of its media negotiation: bit 1
+of the flags that come with the first video port. To a viewer whose offer
+asks for them it then sends ten bits a colour in PQ, with the white of its
+desktop at 100 nits. This comes from
+[#46](https://github.com/burakgon/OpenScreens/pull/46), whose author tried it
+with one Mac. Two HDR displays were not tried.
+
 The two mode indexes are easy to take for a position, and with one display
 it makes no difference, since both are zero either way. With two it does:
 the server checks each index against the mode count, and when one is out
