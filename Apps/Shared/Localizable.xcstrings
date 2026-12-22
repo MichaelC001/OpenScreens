@@ -3205,12 +3205,12 @@
         }
       }
     },
-    "It was kept as “%@”, and a new one was started. An automatic backup can be restored in Settings, under Privacy & Backup." : {
+    "It was kept as “%@”, and a new one was started. An automatic backup can be restored in Settings, under Privacy." : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "原文件已保留为“%@”，并新建了一个资料库。你可以在“设置”的“隐私与备份”中恢复自动备份。"
+            "value" : "原文件已保留为“%@”，并新建了一个资料库。你可以在“设置”的“隐私”中恢复自动备份。"
           }
         }
       }

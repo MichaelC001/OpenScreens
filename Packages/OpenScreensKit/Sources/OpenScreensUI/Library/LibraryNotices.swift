@@ -65,7 +65,7 @@ private struct LibraryNotices: ViewModifier {
     /// on iPhone and iPad there is no getting at it.
     private func whereabouts(of file: URL) -> Text {
         #if os(macOS)
-        Text("It was kept as “\(file.lastPathComponent)”, and a new one was started. An automatic backup can be restored in Settings, under Privacy & Backup.")
+        Text("It was kept as “\(file.lastPathComponent)”, and a new one was started. An automatic backup can be restored in Settings, under Privacy.")
         #else
         Text("It was kept, and a new one was started. An automatic backup can be restored in Settings, under Privacy & Backup.")
         #endif
