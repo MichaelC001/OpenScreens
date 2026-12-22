@@ -51,7 +51,9 @@ enum Capabilities {
                     server.inputFlags = try set.u16le()
                 case 0x0014:  // virtual channel
                     _ = try set.u32le()
-                    if set.remaining >= 4 { server.virtualChannelChunkSize = try set.u32le() }
+                    // The protocol has it between these two, and one chunk
+                    // has to fit the fields that say how long it is.
+                    if set.remaining >= 4 { server.virtualChannelChunkSize = min(max(1600, try set.u32le()), 16_256) }
                 case 0x001A:  // multifragment update
                     server.multifragmentMaxRequestSize = try set.u32le()
                 case 0x001B:  // large pointer

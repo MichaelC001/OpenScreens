@@ -205,6 +205,44 @@ struct SessionTests {
         await session.client.disconnect()
     }
 
+    // MARK: The clipboard
+
+    /// A session whose PC may ask for this text.
+    private func session(offering text: String, chunkSize: UInt32 = 1600) async throws -> TestSession {
+        let session = try await TestSession.start(chunkSize: chunkSize)
+        try await session.client.setClipboard(text: text)
+        try await session.server.sendMessage(on: TestServer.clipboardChannel, ClipboardChannel.pdu(.monitorReady))
+        _ = try await clipboardChunks(from: session.server, messages: 2)    // what it can do, and what there is
+        return session
+    }
+
+    private static let textRequest = ClipboardChannel.pdu(.formatDataRequest, [13, 0, 0, 0])
+
+    /// What comes on the clipboard's channel, until so many messages have
+    /// ended.
+    private func clipboardChunks(
+        from server: TestServer, messages: Int
+    ) async throws -> [(isFirst: Bool, isLast: Bool, bytes: [UInt8])] {
+        var chunks: [(isFirst: Bool, isLast: Bool, bytes: [UInt8])] = []
+        while chunks.count(where: \.isLast) < messages {
+            guard case .chunk(TestServer.clipboardChannel, _, let flags, let bytes) = try await server.next() else { continue }
+            chunks.append((flags & 0x01 != 0, flags & 0x02 != 0, bytes))
+        }
+        return chunks
+    }
+
+    /// The protocol has it between 1,600 and 16,256 bytes.
+    @Test(arguments: [(0, 1600), (1600, 1600), (4096, 4096), (0xFFFF_FFFF, 16_256)] as [(UInt32, Int)])
+    func aTextIsSentInPartsOfTheRightSize(announced: UInt32, expected: Int) async throws {
+        let text = String(repeating: "a long text, ş ğ ", count: 2_500)
+        let session = try await session(offering: text, chunkSize: announced)
+        try await session.server.sendMessage(on: TestServer.clipboardChannel, Self.textRequest)
+        let chunks = try await clipboardChunks(from: session.server, messages: 1)
+        #expect(chunks.map(\.bytes.count).max() == expected)
+        #expect(chunks.flatMap(\.bytes) == ClipboardChannel.pdu(.formatDataResponse, flags: 1, text.utf16LEBytesWithNull))
+        await session.client.disconnect()
+    }
+
     // MARK: What is kept
 
     @Test func aPointerBeyondTheCacheIsNotKept() async throws {
