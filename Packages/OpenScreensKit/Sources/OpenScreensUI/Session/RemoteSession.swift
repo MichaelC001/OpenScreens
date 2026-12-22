@@ -426,9 +426,11 @@ public final class RemoteSession: Identifiable {
         return (arrangement.remote.first?.width ?? remoteSize.width) >= 2400 ? 2 : 1
     }
 
-    /// Top-left of the shown screen inside the server's whole desktop.
+    /// Where the shown screen begins in the positions the server is sent:
+    /// its place on the server's whole desktop, or zero when the server
+    /// counts from the corner of that screen.
     public var remoteOrigin: CGPoint {
-        engine.presentedFramebufferRegion?.origin ?? .zero
+        engine.presentedInputOrigin
     }
 
     public var modifierConvention: ModifierConvention {
