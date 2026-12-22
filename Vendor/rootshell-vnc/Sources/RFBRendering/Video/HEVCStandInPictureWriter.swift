@@ -11,8 +11,8 @@ import Foundation
 /// it a hardware decoder makes nothing at all.
 ///
 /// It writes only what it knows how to: a stream with separate colour
-/// planes, long-term references, tiles, weighted prediction or extensions
-/// other than the range extension gets no writer.
+/// planes, long-term references, tiles or extensions other than the range
+/// extension gets no writer.
 struct HEVCStandInPictureWriter {
     private let sequence: HEVCSequenceParameters
     private let picture: HEVCPictureParameters
@@ -26,7 +26,6 @@ struct HEVCStandInPictureWriter {
               !sequence.separateColourPlanes,
               !sequence.longTermReferencesPresent,
               !picture.tiles,
-              !picture.weightedPrediction,
               !picture.otherExtensions else { return nil }
         self.sequence = sequence
         self.picture = picture
@@ -93,7 +92,16 @@ struct HEVCStandInPictureWriter {
         if picture.cabacInitPresent {
             header.flag(false)  // cabac_init_flag
         }
-        // Weighted prediction is refused above.
+        if picture.weightedPrediction {
+            // pred_weight_table( ), which a P slice has to have when the
+            // stream weighs its predictions. It says that this one is not
+            // weighed, and the copy stays exact.
+            let hasChroma = sequence.chromaArrayType != 0
+            header.ue(0)  // luma_log2_weight_denom
+            if hasChroma { header.se(0) }  // delta_chroma_log2_weight_denom
+            header.flag(false)  // luma_weight_l0_flag
+            if hasChroma { header.flag(false) }  // chroma_weight_l0_flag
+        }
         header.ue(4)  // five_minus_max_num_merge_cand: one candidate, no merge_idx
         header.se(0)  // slice_qp_delta
         if picture.sliceChromaQPOffsetsPresent {

@@ -161,6 +161,58 @@ final class HEVCStandInPictureTests: XCTestCase {
         XCTAssertNil(HEVCStandInPictureWriter(sequence: sequence, picture: picture))
     }
 
+    /// The hardware encoder of a Mac can weigh its predictions, and the one of
+    /// an M5 Max with macOS 27.3 says that it does in every stream. A stand-in
+    /// for such a stream has to say that it does not itself. There was none,
+    /// so the first picture lost was the last one shown.
+    func testAStreamThatWeighsItsPredictionsGetsAStandInThatDoesNot() throws {
+        var parameters = HEVCBitWriter()
+        parameters.ue(0)              // pps_pic_parameter_set_id
+        parameters.ue(0)              // pps_seq_parameter_set_id
+        parameters.bits(0, count: 7)  // dependent slices to cabac_init
+        parameters.ue(0); parameters.ue(0)  // default active references
+        parameters.se(0)              // init_qp_minus26
+        parameters.bits(0, count: 3)  // intra prediction, transform skip, QP delta
+        parameters.se(0); parameters.se(0)
+        parameters.flag(false)        // slice chroma QP offsets
+        parameters.flag(true)         // weighted_pred_flag
+        parameters.flag(false)        // weighted_bipred_flag
+        parameters.bits(0, count: 3)  // transquant bypass, tiles, entropy coding sync
+        parameters.bits(0, count: 2)  // across slices, deblocking control
+        parameters.bits(0, count: 2)  // scaling lists, lists modification
+        parameters.ue(0)              // log2_parallel_merge_level_minus2
+        parameters.bits(0, count: 2)  // slice header extension, extensions
+        parameters.alignWithOne()
+        let picture = try HEVCPictureParameters(nalUnit: Data([0x44, 0x01] + parameters.bytes))
+        XCTAssertTrue(picture.weightedPrediction)
+        let sequence = try HEVCSequenceParameters(nalUnit: Self.macSequenceParameters)
+        let writer = try XCTUnwrap(HEVCStandInPictureWriter(sequence: sequence, picture: picture))
+
+        let standIn = try XCTUnwrap(writer.makePicture(order: 3, keeping: [2]))
+
+        // The slice header (7.3.6.1), field by field.
+        var header = HEVCBitReader(nalUnit: standIn)
+        XCTAssertTrue(try header.flag(), "first_slice_segment_in_pic_flag")
+        XCTAssertEqual(try header.ue(), 0, "slice_pic_parameter_set_id")
+        XCTAssertEqual(try header.ue(), 1, "slice_type: P")
+        XCTAssertEqual(try header.bits(sequence.log2MaximumOrderLSB), 3, "slice_pic_order_cnt_lsb")
+        XCTAssertEqual(try header.bits(2), 0, "a reference picture set written out")
+        XCTAssertEqual(try header.ue(), 1, "num_negative_pics")
+        XCTAssertEqual(try header.ue(), 0, "num_positive_pics")
+        XCTAssertEqual(try header.ue(), 0, "delta_poc_s0_minus1")
+        XCTAssertTrue(try header.flag(), "used_by_curr_pic_s0_flag")
+        XCTAssertFalse(try header.flag(), "slice_temporal_mvp_enabled_flag")
+        XCTAssertEqual(try header.bits(2), 0, "no sample adaptive offset")
+        XCTAssertFalse(try header.flag(), "num_ref_idx_active_override_flag")
+        XCTAssertEqual(try header.ue(), 0, "luma_log2_weight_denom")
+        XCTAssertEqual(try header.se(), 0, "delta_chroma_log2_weight_denom")
+        XCTAssertFalse(try header.flag(), "luma_weight_l0_flag")
+        XCTAssertFalse(try header.flag(), "chroma_weight_l0_flag")
+        XCTAssertEqual(try header.ue(), 4, "five_minus_max_num_merge_cand")
+        XCTAssertEqual(try header.se(), 0, "slice_qp_delta")
+        XCTAssertTrue(try header.flag(), "alignment_bit_equal_to_one")
+    }
+
     // MARK: - A stand-in, decoded
 
     /// The whole of it, through VideoToolbox: a stream of five pictures with
