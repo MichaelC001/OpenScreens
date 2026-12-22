@@ -100,6 +100,8 @@ enum ClipboardHTMLFragment {
         "area", "base", "br", "col", "embed", "hr", "img", "input", "link",
         "meta", "param", "source", "track", "wbr",
     ]
+    /// No page nests its elements this deep.
+    private static let maximumOpenElements = 256
     private static let rawTextElements: Set<String> = [
         "script", "style", "textarea", "title", "xmp", "noscript",
     ]
@@ -152,7 +154,8 @@ enum ClipboardHTMLFragment {
             case _ where voidElements.contains(name) || tag.hasSuffix("/>"):
                 continue
             default:
-                ancestors.append((name, tag))
+                // Each closing tag looks for its element among those open.
+                if ancestors.count < maximumOpenElements { ancestors.append((name, tag)) }
             }
         }
 

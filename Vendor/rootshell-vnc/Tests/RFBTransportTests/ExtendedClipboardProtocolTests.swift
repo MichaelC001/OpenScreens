@@ -99,6 +99,17 @@ final class ExtendedClipboardProtocolTests: XCTestCase {
             ]))
     }
 
+    /// Every closing tag looks for its element among those that are open. A
+    /// few hundred bytes, unpacked, can open tens of thousands, and looking
+    /// through them held the session for seconds.
+    func testElementsNestedWithoutEndAreNotAllKept() {
+        let opened = String(repeating: "<b>", count: 20_000)
+        let closed = String(repeating: "</i>", count: 20_000)
+        let html = ClipboardHTMLFragment.contextualized(prefix: opened + closed, fragment: "text")
+        XCTAssertEqual(html.components(separatedBy: "<b>").count - 1, 256)
+        XCTAssertTrue(html.contains("text"))
+    }
+
     func testHTMLFragmentHeaderOffsetsPointIntoTheDocument() throws {
         let source = Data("<html><head></head><body><b>bold</b></body></html>".utf8)
         let wrapped = ClipboardHTMLFragment.wrap(source)
