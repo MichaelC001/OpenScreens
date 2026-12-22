@@ -168,6 +168,7 @@ struct SessionWindow: View {
             .windowToolbarFullScreenVisibility(
                 model.settings.alwaysShowsToolbarInFullScreen ? .visible : .onHover)
             .focusedSceneValue(\.activeSession, session)
+            .keepsDisplayAwake(session.isConnected && model.settings.keepsDisplayAwake)
             .frame(minWidth: 480, minHeight: 320)
             // Close the session only when the window itself closes, never when
             // switching to another tab in the same window.
