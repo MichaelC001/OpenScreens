@@ -26,6 +26,10 @@ struct RemoteCanvasKeyboardTests {
             server.stop()
         }
 
+        func flagsChanged(_ keyCode: UInt16, _ flags: NSEvent.ModifierFlags) throws {
+            canvas.flagsChanged(with: try event(.flagsChanged, "", keyCode, flags))
+        }
+
         func event(
             _ type: NSEvent.EventType, _ characters: String, _ keyCode: UInt16,
             _ flags: NSEvent.ModifierFlags = []
@@ -37,6 +41,8 @@ struct RemoteCanvasKeyboardTests {
                 isARepeat: false, keyCode: keyCode))
         }
     }
+
+    private static let command: UInt16 = 55
 
     private func show() async throws -> Shown {
         let server = try SessionTesting.server()
@@ -78,6 +84,22 @@ struct RemoteCanvasKeyboardTests {
 
         #expect(await shown.server.waitForEvents { $0.contains(.key(keysym: 0x65, isDown: false)) })
         #expect(SessionTesting.keys(from: shown.server) == ["+71", "-71", "+65", "-65"])
+    }
+
+    /// AppKit does not say when a key is let go of while Command is down. A
+    /// key pressed before it is let go of as Command goes down, or it stays
+    /// down on the other computer and repeats there.
+    @Test func aKeyHeldAsCommandGoesDownIsLetGoOf() async throws {
+        let shown = try await show()
+        defer { shown.close() }
+
+        shown.canvas.keyDown(with: try shown.event(.keyDown, "a", 0))
+        try shown.flagsChanged(Self.command, .command)
+        // The key comes up here, and there is no event for it.
+        try shown.flagsChanged(Self.command, [])
+
+        #expect(await shown.server.waitForEvents { $0.contains(.key(keysym: Keysym.controlLeft, isDown: false)) })
+        #expect(SessionTesting.keys(from: shown.server) == ["+61", "-61", "+ffe3", "-ffe3"])
     }
 }
 #endif

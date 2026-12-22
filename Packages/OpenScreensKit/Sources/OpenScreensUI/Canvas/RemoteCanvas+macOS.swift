@@ -668,6 +668,11 @@ public final class RemoteCanvasView: NSView {
         // key of its kind is still down, which tells a press from a release.
         if event.modifierFlags.contains(flag), !pressedModifiers.contains(key) {
             pressedModifiers.insert(key)
+            if key.modifier == .command {
+                // From here on AppKit does not say when a key comes up, so
+                // whatever is down is let go of now rather than left down.
+                session.releaseHardwareKeys(includingModifiers: false)
+            }
             session.hardwareModifier(key, down: true)
         } else if pressedModifiers.remove(key) != nil {
             session.hardwareModifier(key, down: false)
