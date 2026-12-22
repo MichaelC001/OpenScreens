@@ -340,9 +340,11 @@ public final class AppModel {
     /// Removes computers along with their saved passwords and previews.
     public func delete(_ ids: Set<Computer.ID>) {
         for id in ids {
+            // A session saves a picture of the screen as it closes, so the
+            // picture is removed after that.
+            sessions.closeSessions(for: id)
             credentials.deleteAll(for: id)
             previews.remove(for: id)
-            sessions.closeSessions(for: id)
         }
         library.delete(ids)
     }

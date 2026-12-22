@@ -61,4 +61,24 @@ struct SessionSettingsTests {
         #expect(!saved.observeOnly)
         #expect(session.settings.observeOnly)
     }
+
+    /// A picture of the screen is saved as a session closes. Deleting a
+    /// computer removed its picture and then closed its session, which left
+    /// one behind that nothing would remove again.
+    @Test func deletingAComputerWithAnOpenSessionLeavesNoPictureOfItsScreen() async throws {
+        let server = try SessionTesting.server()
+        let model = try SessionTesting.model()
+        let computer = model.library.add(SessionTesting.computer(port: try await server.start()))
+        let session = model.sessions.open(computer)
+        defer { server.stop() }
+        session.start()
+        try #require(await SessionTesting.waitUntil { session.phase == .connected })
+        try #require(await SessionTesting.waitUntil { session.screenshot() != nil })
+
+        model.delete([computer.id])
+
+        #expect(model.sessions.sessions.isEmpty)
+        #expect(model.library.computers.isEmpty)
+        #expect(model.previews.image(for: computer.id) == nil)
+    }
 }
