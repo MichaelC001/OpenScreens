@@ -526,22 +526,22 @@
         }
       }
     },
-    "A link asked to connect to %@:%lld, which is in your library. The settings and password saved for it are used." : {
+    "A link asked to connect to %@, which is in your library. The settings and password saved for it are used." : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "有链接请求连接到%1$@:%2$lld，它在你的资料库中。将使用为它保存的设置和密码。"
+            "value" : "有链接请求连接到%@，它在你的资料库中。将使用为它保存的设置和密码。"
           }
         }
       }
     },
-    "A link asked to connect to %@:%lld. Connect only to a computer you trust." : {
+    "A link asked to connect to %@. Connect only to a computer you trust." : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "有链接请求连接到%1$@:%2$lld。请只连接你信任的电脑。"
+            "value" : "有链接请求连接到%@。请只连接你信任的电脑。"
           }
         }
       }
@@ -3548,12 +3548,12 @@
         }
       }
     },
-    "Listening on http://127.0.0.1:%u/mcp" : {
+    "Listening on http://127.0.0.1:%@/mcp" : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "正在监听 http://127.0.0.1:%u/mcp"
+            "value" : "正在监听 http://127.0.0.1:%@/mcp"
           }
         }
       }

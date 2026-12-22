@@ -221,7 +221,7 @@ struct GeneralSettingsPane: View {
         case .starting:
             String(localized: "Starting…")
         case .listening(let port):
-            String(localized: "Listening on http://127.0.0.1:\(port)/mcp")
+            String(localized: "Listening on http://127.0.0.1:\(String(port))/mcp")
         case .failed(let message):
             message
         }

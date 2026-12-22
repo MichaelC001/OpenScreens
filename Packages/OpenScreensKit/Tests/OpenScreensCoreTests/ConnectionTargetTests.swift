@@ -29,6 +29,11 @@ struct ConnectionTargetTests {
         #expect(!target.observeOnly, sourceLocation: sourceLocation)
     }
 
+    @Test func aHostAndItsPortAreWrittenTogether() {
+        #expect(ConnectionTarget(host: "studio.local").address == "studio.local:5900")
+        #expect(ConnectionTarget(host: "fe80::1", port: 5901).address == "[fe80::1]:5901")
+    }
+
     // MARK: Typed addresses
 
     @Test(arguments: [

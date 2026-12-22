@@ -40,6 +40,11 @@ public struct ConnectionTarget: Hashable, Sendable {
         self.origin = origin
     }
 
+    /// The host and the port, the way the two are written together.
+    public var address: String {
+        host.contains(":") ? "[\(host)]:\(port)" : "\(host):\(port)"
+    }
+
     /// Schemes OpenScreens registers for.
     public static let urlSchemes: Set<String> = ["vnc", "openscreens", "openscreens-ssh"]
 

@@ -94,9 +94,9 @@ public struct LibraryView: View {
             }
         } message: { target in
             if model.library.existingComputer(host: target.host, port: target.port) != nil {
-                Text("A link asked to connect to \(target.host):\(target.port), which is in your library. The settings and password saved for it are used.")
+                Text("A link asked to connect to \(target.address), which is in your library. The settings and password saved for it are used.")
             } else {
-                Text("A link asked to connect to \(target.host):\(target.port). Connect only to a computer you trust.")
+                Text("A link asked to connect to \(target.address). Connect only to a computer you trust.")
             }
         }
         .onOpenURL { url in

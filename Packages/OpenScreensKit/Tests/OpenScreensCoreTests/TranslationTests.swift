@@ -61,6 +61,15 @@ private let catalogs = [
         }
     }
 
+    /// A number put into a text is written the way amounts are, which makes
+    /// 5,900 of the port 5900. A port goes into a text as a string.
+    @Test(arguments: catalogs)
+    func aPortIsNotWrittenAsAnAmount(_ path: String) throws {
+        for key in try Catalog(path).strings.keys {
+            #expect(!key.contains(/:%(?:\d+\$)?(?:lld|llu|ld|lu|d|u)/), "“\(key)”")
+        }
+    }
+
     /// A string the code no longer has is marked stale when the catalog is
     /// brought up to date, and is then taken out rather than kept.
     @Test(arguments: catalogs)
