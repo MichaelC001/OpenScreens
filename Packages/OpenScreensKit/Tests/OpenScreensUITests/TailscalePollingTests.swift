@@ -36,7 +36,7 @@ struct TailscalePollingTests {
         defer { model.resignActive() }
         model.settings.showsNearbyComputers = false
         model.becomeActive()
-        #expect(await waitUntil { await source.count == 1 })
+        #expect(await waitUntil { await source.count > 0 })
         #expect(model.tailscale.refreshesByItself)
 
         // Closed, or behind a session.
@@ -45,11 +45,13 @@ struct TailscalePollingTests {
         // The app came to the front, but not the library.
         model.becomeActive()
         #expect(!model.tailscale.refreshesByItself)
+        #expect(await waitUntil { !model.tailscale.isRefreshing })
+        let count = await source.count
 
         // Brought up to date as soon as it is looked at again.
         model.isLibraryVisible = true
         #expect(model.tailscale.refreshesByItself)
-        #expect(await waitUntil { await source.count == 2 })
+        #expect(await waitUntil { await source.count > count })
     }
 
     @Test func aWindowSaysWhetherItCanBeSeen() {

@@ -296,30 +296,24 @@ public final class AppModel {
 
     /// Applies preference changes that switch a service on or off.
     private func followSettings() {
-        settingsTask = Task { [weak self, settings] in
-            var isFirst = true
+        // What the model was built with, and is in effect already.
+        settingsTask = Task { [weak self, settings, built = WatchedSettings(settings)] in
+            var current = built
             await observeValues {
-                WatchedSettings(
-                    nearby: settings.showsNearbyComputers,
-                    tailscale: settings.tailscaleEnabled,
-                    tailnet: settings.tailnet,
-                    sync: settings.syncsWithICloud,
-                    mcpEnabled: settings.mcpServerEnabled,
-                    mcpPort: settings.mcpServerPort)
+                WatchedSettings(settings)
             } handle: { value in
                 guard let self else { return false }
-                // The first value is the state the model was built with.
-                if isFirst {
-                    isFirst = false
-                    return true
-                }
+                guard value != current else { return true }
+                current = value
                 self.sync.isEnabled = value.sync
                 self.applyDiscoverySettings()
                 #if os(macOS)
                 self.applyMCPServerSettings()
                 #endif
                 if value.tailscale {
-                    await self.tailscale.refresh()
+                    // Not waited for: Tailscale may take many seconds to
+                    // answer, and the next change is not to wait for that.
+                    Task { [tailscale = self.tailscale] in await tailscale.refresh() }
                 }
                 return true
             }
@@ -333,6 +327,15 @@ public final class AppModel {
         var sync: Bool
         var mcpEnabled: Bool
         var mcpPort: Int
+
+        init(_ settings: AppSettings) {
+            nearby = settings.showsNearbyComputers
+            tailscale = settings.tailscaleEnabled
+            tailnet = settings.tailnet
+            sync = settings.syncsWithICloud
+            mcpEnabled = settings.mcpServerEnabled
+            mcpPort = settings.mcpServerPort
+        }
     }
 
     /// A model with sample data that touches neither disk nor keychain.
