@@ -19,7 +19,8 @@ extension SFTPClient {
     /// How many files of a folder are copied at once. A small one is a row
     /// of trips to the server and back with next to nothing on the wire: to
     /// open it, to ask about it, to read it and to hear that it ends there.
-    /// Side by side the files make those trips together.
+    /// Side by side the files make those trips together. With a server that
+    /// does not allow as many open files it is one at a time.
     static let filesCopiedAtOnce = 8
 
     /// The most files and folders one folder download takes on. The whole
@@ -265,6 +266,11 @@ extension SFTPClient {
     /// cancelled, the others under way stop as a file does that is copied on
     /// its own, and that is waited for before the error is thrown.
     ///
+    /// A server that allows fewer open files than are copied at once has no
+    /// better word for it than "failure". A file it would not open is copied
+    /// once the others are done, and so is every file after it, one at a
+    /// time. Where something else was meant, it is said again then.
+    ///
     /// - Parameters:
     ///   - total: The size of all the files, for `progress`.
     ///   - copy: Copies one file, making its requests within the window, and
@@ -277,22 +283,41 @@ extension SFTPClient {
     ) async throws {
         let window = RequestWindow(size: Self.transferPipelineDepth)
         let sum = FolderProgress(total: total, report: progress)
-        try await withThrowingTaskGroup(of: Void.self) { group in
-            for (number, file) in files.enumerated() {
-                if number >= Self.filesCopiedAtOnce {
+        @Sendable func copyFile(_ number: Int) async throws {
+            let moved = try await copy(files[number], window) { moved, _ in
+                sum.update(number, moved: moved)
+            }
+            sum.finish(number, moved: moved)
+        }
+
+        var begun = 0
+        var notOpened: [Int] = []
+        try await withThrowingTaskGroup(of: Int?.self) { group in
+            while begun < files.count {
+                if begun >= Self.filesCopiedAtOnce, let number = try await group.next() ?? nil {
                     // One has to be done for the next to begin.
-                    try await group.next()
+                    notOpened.append(number)
+                    break
                 }
+                let number = begun
                 group.addTask {
-                    let moved = try await copy(file, window) { moved, _ in
-                        sum.update(number, moved: moved)
+                    do {
+                        try await copyFile(number)
+                        return nil
+                    } catch let error as SFTPError where error.statusCode == .failure && !sum.hasBegun(number) {
+                        return number
                     }
-                    sum.finish(number, moved: moved)
                 }
+                begun += 1
             }
             // Not `waitForAll()`, which lets the others run to their end
             // when one has failed.
-            while try await group.next() != nil {}
+            while let number = try await group.next() {
+                if let number { notOpened.append(number) }
+            }
+        }
+        for number in notOpened.sorted() + Array(begun..<files.count) {
+            try await copyFile(number)
         }
     }
 
@@ -655,9 +680,9 @@ private final class FolderProgress: Sendable {
 
     /// Reports the sum, now that `moved` bytes of one file have moved.
     func update(_ file: Int, moved: Int64) {
-        guard let report else { return }
         state.withLock { state in
             state.underWay[file] = moved
+            guard let report else { return }
             let sum = state.underWay.values.reduce(state.finished) { $0.addingClamped($1) }
             // From within the lock, so that a smaller sum is never reported
             // after a larger one.
@@ -670,6 +695,12 @@ private final class FolderProgress: Sendable {
             state.underWay[file] = nil
             state.finished = state.finished.addingClamped(moved)
         }
+    }
+
+    /// Whether anything was said of this file, which is only once it is open
+    /// at both ends.
+    func hasBegun(_ file: Int) -> Bool {
+        state.withLock { $0.underWay[file] != nil }
     }
 }
 

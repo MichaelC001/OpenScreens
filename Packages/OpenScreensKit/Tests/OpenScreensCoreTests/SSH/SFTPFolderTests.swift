@@ -164,6 +164,112 @@ extension SSHTests {
             }
         }
 
+        /// Has as many files open at a time as it is told to, and says of one
+        /// more what a server says that has no number for "too many".
+        private final class FewHandles: Sendable {
+            private let limit: Int
+            private let open = Mutex((now: 0, most: 0))
+
+            init(_ limit: Int) {
+                self.limit = limit
+            }
+
+            var most: Int { open.withLock { $0.most } }
+
+            func react(to request: SFTPPacket) -> SFTPTestServer.Reaction {
+                switch request {
+                case .open(let id, _, _, _), .opendir(let id, _):
+                    open.withLock { open in
+                        guard open.now < limit else {
+                            return .reply([.status(id: id, code: .failure, message: "Failure", language: "")])
+                        }
+                        open.now += 1
+                        open.most = max(open.most, open.now)
+                        return .serve
+                    }
+                case .close:
+                    open.withLock { open in
+                        open.now -= 1
+                        return .serve
+                    }
+                default:
+                    .serve
+                }
+            }
+        }
+
+        /// One file open at a time is all that was asked of a server before,
+        /// and some do not allow many more. The copy ended there.
+        @Test(arguments: [1, 3, 7], [true, false])
+        func aServerThatAllowsFewOpenFilesIsGivenTheFilesInTurn(limit: Int, isDownload: Bool) async throws {
+            let handles = FewHandles(limit)
+            try await SFTPTestServer.run(script: { handles.react(to: $0) }) { server in
+                let local = try TemporaryDirectory()
+                let tree = local.file("tree")
+                try FileManager.default.createDirectory(at: tree, withIntermediateDirectories: true)
+                let folder = server.volume.addDirectory("folder")
+                for (name, contents) in Self.contents {
+                    if isDownload {
+                        server.volume.addFile(name, in: folder, contents: contents)
+                    } else {
+                        try contents.write(to: tree.appending(path: name))
+                    }
+                }
+                let client = try await server.connect()
+                let sftp = try await client.openSFTP()
+
+                let progress = Recorder<[Int64?]>()
+                if isDownload {
+                    try await sftp.downloadDirectory(remotePath: folder, to: tree) { completed, total in
+                        progress.record([completed, total])
+                    }
+                } else {
+                    try await sftp.uploadDirectory(localURL: tree, to: folder) { completed, total in
+                        progress.record([completed, total])
+                    }
+                }
+
+                #expect(try Hostile.names(in: tree) == Self.contents.keys.sorted())
+                for (name, contents) in Self.contents {
+                    #expect(try Data(contentsOf: tree.appending(path: name)) == contents)
+                    #expect(server.volume.contents(of: folder + "/" + name) == contents)
+                }
+                #expect(server.volume.paths.count == Self.contents.count + 1, "\(server.volume.paths)")
+                #expect(addsUp(progress.values))
+                #expect(handles.most == limit)
+                await client.close()
+            }
+        }
+
+        /// A file the server will not open at all is asked for once more, by
+        /// itself, and ends the copy.
+        @Test func aFileThatIsNeverOpenedEndsTheCopyOfItsFolder() async throws {
+            let asked = Tally()
+            try await SFTPTestServer.run(script: { request in
+                guard case .open(let id, "/file 13.txt", _, _) = request else { return .serve }
+                asked.next()
+                return .reply([.status(id: id, code: .failure, message: "Bad sector", language: "")])
+            }) { server in
+                let local = try TemporaryDirectory()
+                for (name, contents) in Self.contents {
+                    server.volume.addFile(name, contents: contents)
+                }
+                let client = try await server.connect()
+                let sftp = try await client.openSFTP()
+
+                let error = await #expect(throws: SFTPError.self) {
+                    try await Hostile.finishing(within: .seconds(8)) {
+                        try await sftp.downloadDirectory(remotePath: "/", to: local.file("copy"))
+                    }
+                }
+
+                #expect(error?.statusCode == .failure)
+                #expect(asked.value == 2)
+                #expect(await server.waitForRequests { _ in server.volume.openHandleCount == 0 })
+                await client.close()
+            }
+        }
+
         /// The error is the server's own about the one file, and does not
         /// wait for the files beside it, which are given up on.
         @Test func aFileThatCannotBeReadEndsTheCopyOfItsFolder() async throws {
