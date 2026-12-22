@@ -4,10 +4,69 @@ import XCTest
 @testable import RFBProtocol
 @testable import RFBTransport
 
-/// Connections that come to nothing.
+/// Connections that come to nothing: with a server that never speaks, with
+/// one that says what cannot be, and given up before they were made.
 final class ConnectionEndingTests: XCTestCase {
-    private func makeSession(_ connection: any RFBConnection) -> TransportSession {
-        TransportSession(host: "test", port: 5900, password: "", connection: connection)
+    private func makeSession(_ connection: any RFBConnection, greetingTimeout: Duration = .seconds(20)) -> TransportSession {
+        TransportSession(
+            host: "test", port: 5900, password: "", connection: connection, greetingTimeout: greetingTimeout)
+    }
+
+    private static func handshake(width: UInt16 = 64, height: UInt16 = 48) -> Data {
+        var data = ProtocolVersion.v3_8.wireBytes()
+        data.append(contentsOf: [1, SecurityType.none.rawValue])
+        data.append(contentsOf: [0, 0, 0, 0])
+        for value in [width, height] {
+            data.append(contentsOf: [UInt8(value >> 8), UInt8(value & 0xff)])
+        }
+        data.append(PixelFormat.bgra8888.wireBytes())
+        data.append(contentsOf: [0, 0, 0, 0])
+        return data
+    }
+
+    // MARK: A server that says nothing
+
+    /// A forwarded port with nothing behind it takes the connection, and that
+    /// is all it ever does.
+    func testAServerThatSaysNothingIsNotWaitedForForEver() async throws {
+        let server = ScriptedRFBConnection()
+        let session = makeSession(server, greetingTimeout: .milliseconds(50))
+        let gaveUp = expectation(description: "gave up")
+        let connecting = Task {
+            defer { gaveUp.fulfill() }
+            try await session.connect()
+        }
+        await fulfillment(of: [gaveUp], timeout: 5)
+        connecting.cancel()
+        await server.close()
+        let result = await connecting.result
+        XCTAssertThrowsError(try result.get()) { XCTAssertEqual($0 as? VNCProtocolError, .timeout) }
+    }
+
+    /// Whoever is at the computer may be being asked, which takes as long as
+    /// they do.
+    func testAServerThatHasSpokenIsGivenTheTimeItTakes() async throws {
+        let server = ScriptedRFBConnection()
+        let handshake = Self.handshake()
+        await server.enqueueServerBytes(handshake.prefix(ProtocolVersion.wireSize))
+        let session = makeSession(server, greetingTimeout: .milliseconds(50))
+        let connecting = Task { try await session.connect() }
+        try await Task.sleep(for: .milliseconds(250))
+        await server.enqueueServerBytes(handshake.dropFirst(ProtocolVersion.wireSize))
+        try await connecting.value
+        await session.disconnect()
+    }
+
+    /// What goes wrong before the time is up is reported as what it is.
+    func testAServerThatHangsUpAtOnceIsNotCalledSlow() async throws {
+        let server = ScriptedRFBConnection()
+        await server.finishServerStream()
+        do {
+            try await makeSession(server).connect()
+            XCTFail("There was nobody there")
+        } catch {
+            XCTAssertEqual(error as? VNCProtocolError, .connectionClosed)
+        }
     }
 
     // MARK: Given up before it was made

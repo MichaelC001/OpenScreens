@@ -474,6 +474,9 @@ public actor TransportSession {
     private let serverKeyValidationHandler: VNCServerKeyValidationHandler?
     private let sessionChoiceHandler: VNCAppleSessionChoiceHandler?
     private let requiresServerIdentity: Bool
+    /// How long a server may take to say that it is one. See
+    /// ``readGreeting()``.
+    private let greetingTimeout: Duration
     /// Environment-backed diagnostics and experiment switches are launch-time
     /// configuration. Materializing ProcessInfo.environment copies and bridges
     /// the complete process environment, so never do it on the RTP hot path.
@@ -1000,6 +1003,7 @@ public actor TransportSession {
         serverKeyValidationHandler: VNCServerKeyValidationHandler? = nil,
         sessionChoiceHandler: VNCAppleSessionChoiceHandler? = nil,
         requiresServerIdentity: Bool = false,
+        greetingTimeout: Duration = .seconds(20),
         foreign: (any ForeignSessionDriver)? = nil
     ) {
         self.foreign = foreign
@@ -1066,6 +1070,7 @@ public actor TransportSession {
         self.serverKeyValidationHandler = serverKeyValidationHandler
         self.sessionChoiceHandler = sessionChoiceHandler
         self.requiresServerIdentity = requiresServerIdentity
+        self.greetingTimeout = greetingTimeout
         self.requestedDisplayCount = min(2, max(1, displayCount))
         self.preferredDisplayID = preferredDisplayID
         self.virtualDisplayName = virtualDisplayName
@@ -2092,7 +2097,7 @@ public actor TransportSession {
 
     private func performHandshake() async throws {
         // Step 1: Read server protocol version (12 bytes)
-        let versionData = try await readControlChannel(exactly: ProtocolVersion.wireSize)
+        let versionData = try await readGreeting()
         let serverVersion = try ProtocolVersion(data: versionData)
         log.info("Server version: \(serverVersion)")
 
@@ -2152,6 +2157,34 @@ public actor TransportSession {
         // which is triggered by the state machine's authenticationSucceeded action.
         // We must NOT send it again here.
         try await readServerInit()
+    }
+
+    /// The first thing a server says, for which it is given a limited time.
+    ///
+    /// RFB has the server speak first. What takes a connection and says
+    /// nothing is a forwarded port with nothing behind it, a tunnel to a
+    /// computer that is asleep, or some other service, and nothing else ends
+    /// the wait: the socket is open and well.
+    ///
+    /// The answers after this one have no limit, because a person may have to
+    /// give them. Some servers ask whoever is at the computer before going on,
+    /// and the app may be asking its user about a certificate.
+    private func readGreeting() async throws -> Data {
+        let limit = Task { [tcp, greetingTimeout] in
+            try await Task.sleep(for: greetingTimeout)
+            // The read below ends when the connection does.
+            await tcp.close()
+        }
+        do {
+            let greeting = try await readControlChannel(exactly: ProtocolVersion.wireSize)
+            limit.cancel()
+            return greeting
+        } catch {
+            limit.cancel()
+            guard case .success = await limit.result else { throw error }
+            log.error("The server said nothing in \(greetingTimeout)")
+            throw VNCProtocolError.timeout
+        }
     }
 
     private func readSecurityTypes37() async throws {
