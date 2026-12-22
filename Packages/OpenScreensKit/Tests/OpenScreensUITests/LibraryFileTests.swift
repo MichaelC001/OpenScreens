@@ -40,6 +40,31 @@ struct LibraryFileTests {
         #expect(LibraryStore(fileURL: file, backupsDirectory: nil).computers.count == 1)
     }
 
+    /// The daily backup was only written as the app started, and a Mac's app
+    /// may be left running for weeks.
+    @Test func everyDayTheAppIsUsedHasItsBackup() throws {
+        let directory = try scratchDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let library = LibraryStore(
+            fileURL: directory.appending(path: "Library.json"), backupsDirectory: directory)
+        library.add(SessionTesting.computer(port: 5900))
+        let model = try model(library: library)
+        defer { model.resignActive() }
+        let first = try #require(library.automaticBackups().first)
+        #expect(library.automaticBackups().count == 1)
+
+        // A day goes by.
+        try FileManager.default.moveItem(
+            at: first.url, to: directory.appending(path: "Library 2026-01-01.json"))
+        model.becomeActive()
+        #expect(library.automaticBackups().count == 2)
+        #expect(FileManager.default.fileExists(atPath: first.url.path))
+
+        // Once a day is enough.
+        model.becomeActive()
+        #expect(library.automaticBackups().count == 2)
+    }
+
     /// The app was started before its files could be opened, and is brought
     /// to the front when they can be.
     @Test func whatCouldNotBeOpenedIsThereWhenTheAppComesBack() throws {

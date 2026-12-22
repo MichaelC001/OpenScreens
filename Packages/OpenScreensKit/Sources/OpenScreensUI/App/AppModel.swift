@@ -247,6 +247,8 @@ public final class AppModel {
         // The disk may have room again, or the phone may have been unlocked
         // for the first time since it was restarted.
         if library.problem != nil { library.saveNow() }
+        // An app that is never quit has its days as well.
+        library.writeAutomaticBackupIfNeeded()
         sync.syncNow()
     }
 
