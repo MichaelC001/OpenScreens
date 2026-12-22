@@ -257,6 +257,69 @@ struct LocalMCPServerTests {
         #expect(rawResponse.hasPrefix("HTTP/1.1 403 Forbidden"))
     }
 
+    private func listening(_ server: LocalMCPServer) async throws -> UInt16 {
+        server.start(port: 0)
+        let deadline = ContinuousClock.now + .seconds(5)
+        while server.listeningPort == nil, ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        return try #require(server.listeningPort)
+    }
+
+    /// How a connection that says `text` and then waits comes to an end.
+    private func ending(ofConnectionTo port: UInt16, saying text: String?) async throws -> Duration {
+        let connection = NWConnection(
+            host: .ipv4(.loopback), port: try #require(NWEndpoint.Port(rawValue: port)), using: .tcp)
+        defer { connection.cancel() }
+        let started = ContinuousClock.now
+        await withCheckedContinuation { (ended: CheckedContinuation<Void, Never>) in
+            connection.start(queue: DispatchQueue(label: "LocalMCPServerTests.ending"))
+            if let text {
+                connection.send(content: Data(text.utf8), completion: .idempotent)
+            }
+            connection.receive(minimumIncompleteLength: 1, maximumLength: 8192) { _, _, _, _ in ended.resume() }
+        }
+        return ContinuousClock.now - started
+    }
+
+    /// A program that connects and says nothing, or not all of it, would
+    /// otherwise be waited for until the app quits.
+    @Test(arguments: [nil, "POST /mcp HTTP/1.1\r\nHost: localhost\r\nContent-Length: 40\r\n\r\n{"])
+    func aRequestThatDoesNotComeIsNotWaitedFor(saying text: String?) async throws {
+        let (_, handler) = try makeFixture()
+        let server = LocalMCPServer(handler: handler, patience: 0.15)
+        let port = try await listening(server)
+        defer { server.stop() }
+        let waited = try await ending(ofConnectionTo: port, saying: text)
+        #expect(waited > .milliseconds(100))
+        #expect(waited < .seconds(5))
+    }
+
+    @Test func onlySoManyConnectionsAreHeldAtOnce() async throws {
+        let (_, handler) = try makeFixture()
+        let server = LocalMCPServer(handler: handler, patience: 30, maximumConnections: 4)
+        let port = try await listening(server)
+        defer { server.stop() }
+        let silent = (0..<4).map { _ in
+            NWConnection(host: .ipv4(.loopback), port: NWEndpoint.Port(rawValue: port)!, using: .tcp)
+        }
+        defer { silent.forEach { $0.cancel() } }
+        for connection in silent {
+            connection.start(queue: .global())
+            // Something has to be said for the connection to be known to be there.
+            connection.send(content: Data("P".utf8), completion: .idempotent)
+        }
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(try await ending(ofConnectionTo: port, saying: "P") < .seconds(5))
+
+        // Room is made again when they go.
+        silent.forEach { $0.cancel() }
+        try await Task.sleep(for: .milliseconds(200))
+        let answer = try await sendRawHTTP(
+            port: port, request: "GET /mcp HTTP/1.1\r\nHost: localhost\r\n\r\n")
+        #expect(answer.hasPrefix("HTTP/1.1 405"))
+    }
+
     private func sendRawHTTP(port: UInt16, request: String) async throws -> String {
         let nwPort = try #require(NWEndpoint.Port(rawValue: port))
         let connection = NWConnection(host: .ipv4(.loopback), port: nwPort, using: .tcp)

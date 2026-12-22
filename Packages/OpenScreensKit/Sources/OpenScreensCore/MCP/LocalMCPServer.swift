@@ -32,9 +32,20 @@ public final class LocalMCPServer {
     @ObservationIgnored private let queue = DispatchQueue(label: "com.burakgon.openscreens.mcp")
     @ObservationIgnored private var listener: NWListener?
     @ObservationIgnored private var generation: UInt64 = 0
+    @ObservationIgnored private nonisolated let connections: OpenConnections
 
-    public init(handler: LibraryMCPHandler) {
+    /// - Parameters:
+    ///   - patience: How long a request may take to come. It comes from this
+    ///     Mac, where nothing takes long.
+    ///   - maximumConnections: How many are waited for at once. A client
+    ///     makes one at a time.
+    public init(
+        handler: LibraryMCPHandler,
+        patience: TimeInterval = 10,
+        maximumConnections: Int = 32
+    ) {
         self.handler = handler
+        connections = OpenConnections(patience: patience, maximum: maximumConnections)
     }
 
     /// Starts listening on `127.0.0.1` at `port` (pass `0` for any free port).
@@ -59,8 +70,8 @@ public final class LocalMCPServer {
             return
         }
 
-        newListener.stateUpdateHandler = { [weak self] state in
-            let boundPort = newListener.port?.rawValue
+        newListener.stateUpdateHandler = { [weak self, weak newListener] state in
+            let boundPort = newListener?.port?.rawValue
             Task { @MainActor [weak self] in
                 guard let self, self.generation == activeGeneration else { return }
                 switch state {
@@ -115,9 +126,18 @@ public final class LocalMCPServer {
     // MARK: - HTTP connection handling
 
     private nonisolated func accept(_ connection: NWConnection, generation: UInt64) {
-        let session = HTTPConnection(connection: connection, queue: queue) { [weak self] request in
+        guard connections.count < connections.maximum else {
+            connection.cancel()
+            return
+        }
+        connections.count += 1
+        let session = HTTPConnection(
+            connection: connection, queue: queue, patience: connections.patience
+        ) { [weak self] request in
             await self?.respond(to: request, generation: generation)
                 ?? HTTPResponse(status: 503, reason: "Service Unavailable")
+        } ended: { [connections] in
+            connections.count -= 1
         }
         session.start()
     }
@@ -216,6 +236,18 @@ private struct HTTPResponse: Sendable {
     }
 }
 
+/// The connections that are open. Used on the server's queue only.
+private final class OpenConnections: @unchecked Sendable {
+    let patience: TimeInterval
+    let maximum: Int
+    var count = 0
+
+    init(patience: TimeInterval, maximum: Int) {
+        self.patience = patience
+        self.maximum = maximum
+    }
+}
+
 private final class HTTPConnection: @unchecked Sendable {
     private static let maxHeaderBytes = 16 * 1024
     private static let maxTotalBytes = 256 * 1024
@@ -223,7 +255,10 @@ private final class HTTPConnection: @unchecked Sendable {
 
     private let connection: NWConnection
     private let queue: DispatchQueue
+    private let patience: TimeInterval
     private let respond: @Sendable (HTTPRequest) async -> HTTPResponse
+    /// Called once, on the queue, when the connection has been closed.
+    private var ended: (@Sendable () -> Void)?
     private var buffer = Data()
     private var finished = false
     /// Keeps this connection alive until the response is sent or it closes.
@@ -232,11 +267,15 @@ private final class HTTPConnection: @unchecked Sendable {
     init(
         connection: NWConnection,
         queue: DispatchQueue,
-        respond: @escaping @Sendable (HTTPRequest) async -> HTTPResponse
+        patience: TimeInterval,
+        respond: @escaping @Sendable (HTTPRequest) async -> HTTPResponse,
+        ended: @escaping @Sendable () -> Void
     ) {
         self.connection = connection
         self.queue = queue
+        self.patience = patience
         self.respond = respond
+        self.ended = ended
     }
 
     func start() {
@@ -247,6 +286,10 @@ private final class HTTPConnection: @unchecked Sendable {
         }
         connection.start(queue: queue)
         receiveMore()
+        queue.asyncAfter(deadline: .now() + patience) { [weak self] in
+            guard let self, !self.finished else { return }
+            self.close()
+        }
     }
 
     private func receiveMore() {
@@ -339,6 +382,8 @@ private final class HTTPConnection: @unchecked Sendable {
         finished = true
         connection.stateUpdateHandler = nil
         connection.cancel()
+        ended?()
+        ended = nil
         retainSelf = nil
     }
 }
