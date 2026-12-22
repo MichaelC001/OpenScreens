@@ -924,6 +924,11 @@ final class DecodedPicturePresentationTests: XCTestCase {
         VTSessionSetProperty(
             session, key: kVTCompressionPropertyKey_AllowFrameReordering,
             value: kCFBooleanFalse)
+        // Eight bits, as a Mac sends without HDR. Left to itself the encoder
+        // of a simulator makes ten of them.
+        VTSessionSetProperty(
+            session, key: kVTCompressionPropertyKey_ProfileLevel,
+            value: kVTProfileLevel_HEVC_Main_AutoLevel)
 
         let source = try packedPicture(width: width, height: height, colour: Self.orange)
         if saysDisplayP3 {

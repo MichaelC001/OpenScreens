@@ -260,11 +260,14 @@ final class HEVCStandInPictureTests: XCTestCase {
         let before = try XCTUnwrap(decoded[standIn - 1].picture)
         XCTAssertTrue(samePixels(copy, before), "the stand-in is the picture before it again")
 
-        // Without it, the decoder has nothing to make the fifth from.
+        #if !targetEnvironment(simulator)
+        // Without it, the decoder has nothing to make the fifth from. The
+        // simulator's, which is a program, makes something up.
         var withoutStandIn = given
         withoutStandIn.remove(at: standIn)
         let broken = try decode(withoutStandIn, parameterSets: stream.parameterSets)
         XCTAssertFalse(broken.allSatisfy { $0.status == noErr && $0.picture != nil })
+        #endif
     }
 
     /// A stream negotiated again comes with a new decoder, and a new decoder
@@ -586,18 +589,32 @@ final class HEVCStandInPictureTests: XCTestCase {
         for plane in 0..<planes {
             let isPlanar = CVPixelBufferIsPlanar(first)
             let height = isPlanar ? CVPixelBufferGetHeightOfPlane(first, plane) : CVPixelBufferGetHeight(first)
-            let width = isPlanar ? CVPixelBufferGetWidthOfPlane(first, plane) : CVPixelBufferGetWidth(first)
             let firstRow = isPlanar ? CVPixelBufferGetBytesPerRowOfPlane(first, plane) : CVPixelBufferGetBytesPerRow(first)
             let secondRow = isPlanar ? CVPixelBufferGetBytesPerRowOfPlane(second, plane) : CVPixelBufferGetBytesPerRow(second)
             guard let a = isPlanar ? CVPixelBufferGetBaseAddressOfPlane(first, plane) : CVPixelBufferGetBaseAddress(first),
                   let b = isPlanar ? CVPixelBufferGetBaseAddressOfPlane(second, plane) : CVPixelBufferGetBaseAddress(second)
             else { return false }
-            let bytesPerPixel = max(1, min(firstRow, secondRow) / max(1, width))
-            for y in 0..<height where memcmp(a + y * firstRow, b + y * secondRow, width * bytesPerPixel) != 0 {
+            guard let used = Self.bytesInARow(of: first, plane: plane), used <= min(firstRow, secondRow)
+            else { return false }
+            for y in 0..<height where memcmp(a + y * firstRow, b + y * secondRow, used) != 0 {
                 return false
             }
         }
         return true
+    }
+
+    /// How much of a row is picture. A decoder that is a program leaves room
+    /// after it, half the row and more, and what is in there can be anything.
+    private static func bytesInARow(of picture: CVPixelBuffer, plane: Int) -> Int? {
+        guard let format = CVPixelFormatDescriptionCreateWithPixelFormatType(
+            kCFAllocatorDefault, CVPixelBufferGetPixelFormatType(picture)) as? [String: Any]
+        else { return nil }
+        let planes = format[kCVPixelFormatPlanes as String] as? [[String: Any]]
+        guard let bits = (planes?[plane] ?? format)[kCVPixelFormatBitsPerBlock as String] as? Int
+        else { return nil }
+        let width = planes == nil
+            ? CVPixelBufferGetWidth(picture) : CVPixelBufferGetWidthOfPlane(picture, plane)
+        return width * bits / 8
     }
 }
 
