@@ -1693,6 +1693,9 @@ public final class VNCSession {
 
         self.configuration = configuration
         intentionallyDisconnected = false
+        if configuration.videoQualityMode == .adaptive {
+            highPerformanceFallbackReason = nil
+        }
         // Handshake-level options changed (often precisely to escape a failing
         // video profile), so the media-recovery budget starts over.
         consecutiveMediaBootstrapReconnects = 0

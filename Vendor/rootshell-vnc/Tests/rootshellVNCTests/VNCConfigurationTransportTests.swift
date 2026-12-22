@@ -1150,6 +1150,53 @@ final class VNCConfigurationTransportTests: XCTestCase {
     }
 
     @MainActor
+    func testHighPerformanceCanFallBackAgainAfterAnAcceptedReconnect() async throws {
+        let recorder = SuccessfulProviderRecorder()
+        let configuration = VNCConfiguration(
+            videoQualityMode: .adaptive,
+            reconnectionPolicy: VNCReconnectionPolicy(isEnabled: false),
+            transportProvider: { recorder.makeConnection(host: $0, port: $1) },
+            datagramProvider: { _, _, _ in throw VNCProtocolError.ioError("UDP unavailable") })
+        let session = VNCSession(configuration: configuration)
+        defer { session.disconnect() }
+        try await session.connect(credentials: VNCCredentials(
+            host: "video.test", port: 5900, password: ""))
+
+        // AVC message 1 offers a UDP port. Opening it fails on both attempts.
+        var message = Data(repeating: 0, count: 36)
+        message[1] = 1 // version
+        message[3] = 1 // message type
+        message[14] = 0x17 // video port 5900
+        message[15] = 0x0c
+        var offer = Data([0, 0, 0, 1])
+        offer.append(Self.rectangleHeader(
+            x: 0, y: 0, width: 0, height: 0, encoding: Encoding.appleH264.rawValue))
+        offer.append(contentsOf: Self.bigEndianBytes(UInt16(message.count)))
+        offer.append(message)
+
+        func expectFallback(onConnection number: Int) async throws {
+            let connected = await waitUntil {
+                recorder.recorded.count == number && session.connectionState.isConnected
+            }
+            XCTAssertTrue(connected)
+            XCTAssertEqual(session.configuration.videoQualityMode, .adaptive)
+            XCTAssertNil(session.highPerformanceFallbackReason)
+            let connection = try XCTUnwrap(recorder.createdConnections.last)
+            await connection.enqueueServerBytes(offer)
+            let recovered = await waitUntil {
+                recorder.recorded.count == number + 1 && session.connectionState.isConnected
+            }
+            XCTAssertTrue(recovered)
+            XCTAssertEqual(session.configuration.videoQualityMode, .standard)
+            XCTAssertNotNil(session.highPerformanceFallbackReason)
+        }
+
+        try await expectFallback(onConnection: 1)
+        XCTAssertTrue(session.reconnect(with: configuration))
+        try await expectFallback(onConnection: 3)
+    }
+
+    @MainActor
     func testReconnectWaitsForReplacementInitialFramebufferCoverage() async throws {
         let width: UInt16 = 16
         let height: UInt16 = 8
