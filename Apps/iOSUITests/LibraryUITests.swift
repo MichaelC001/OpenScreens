@@ -1,3 +1,4 @@
+import notify
 import RFBTestServer
 import UIKit
 import XCTest
@@ -87,6 +88,35 @@ final class LibraryUITests: XCTestCase {
         XCTAssertTrue(isDrawn, "the new session's screen stayed black")
     }
 
+    /// A sheet that was open when the app was left lay in front of the lock
+    /// when it was back, and could be used: the settings, say, where the lock
+    /// is turned off.
+    func testTheLockCoversAnOpenSheet() throws {
+        let face = SimulatedFace()
+        defer { face.forget() }
+        app.launchArguments = ["-requiresAuthentication", "YES"]
+        app.launch()
+        let lock = app.staticTexts["OpenScreens Is Locked"].firstMatch
+        XCTAssertTrue(lock.waitForExistence(timeout: 20), "the app did not lock")
+        XCTAssertTrue(face.unlock(until: { !lock.exists }), "the lock did not open")
+
+        app.buttons["Quick Connect"].firstMatch.tap()
+        let address = app.textFields.firstMatch
+        XCTAssertTrue(address.waitForExistence(timeout: 10), "Quick Connect never opened")
+        address.typeText("studio.local")
+        XCUIDevice.shared.press(.home)
+        XCTAssertTrue(app.wait(for: .runningBackground, timeout: 10))
+        app.activate()
+
+        XCTAssertTrue(lock.waitForExistence(timeout: 10), "the app did not lock again")
+        XCTAssertFalse(address.isHittable, "the sheet is in front of the lock")
+
+        // Behind the lock it is as it was left.
+        XCTAssertTrue(face.unlock(until: { !lock.exists }), "the lock did not open")
+        XCTAssertTrue(address.isHittable)
+        XCTAssertEqual(address.value as? String, "studio.local")
+    }
+
     /// Waits for something other than black in the middle of the screen.
     private func showsAPicture() async -> Bool {
         for _ in 0..<20 {
@@ -100,6 +130,40 @@ final class LibraryUITests: XCTestCase {
             }
             if middle[..<3].contains(where: { $0 > 40 }) { return true }
             try? await Task.sleep(for: .milliseconds(250))
+        }
+        return false
+    }
+}
+
+/// The face, or the finger, that a simulator takes for its owner's.
+@MainActor
+private struct SimulatedFace {
+    private static let enrollment = "com.apple.BiometricKit.enrollmentChanged"
+
+    init() {
+        enroll(true)
+    }
+
+    func forget() {
+        enroll(false)
+    }
+
+    private func enroll(_ isEnrolled: Bool) {
+        var token: Int32 = 0
+        notify_register_check(Self.enrollment, &token)
+        notify_set_state(token, isEnrolled ? 1 : 0)
+        notify_post(Self.enrollment)
+        notify_cancel(token)
+    }
+
+    /// Shows the owner until the app has seen them. The system takes a moment
+    /// to start looking, and what it is shown before counts for nothing.
+    func unlock(until isUnlocked: () -> Bool) -> Bool {
+        for _ in 0..<20 {
+            notify_post("com.apple.BiometricKit_Sim.pearl.match")
+            notify_post("com.apple.BiometricKit_Sim.fingerTouch.match")
+            RunLoop.current.run(until: .now + 0.5)
+            if isUnlocked() { return true }
         }
         return false
     }

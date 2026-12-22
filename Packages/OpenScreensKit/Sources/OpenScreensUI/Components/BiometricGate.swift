@@ -115,6 +115,11 @@ extension AppModel {
     public var isLocked: Bool {
         settings.requiresAuthentication && !lock.isUnlocked
     }
+
+    fileprivate func unlockIfNeeded() async {
+        guard isLocked else { return }
+        await lock.unlock()
+    }
 }
 
 /// Covers its content until the device owner has authenticated.
@@ -124,14 +129,21 @@ struct AppLockModifier: ViewModifier {
 
     func body(content: Content) -> some View {
         content
+            #if os(macOS)
             .overlay {
                 if model.isLocked {
-                    lockScreen
+                    LockScreen()
                         .transition(.opacity)
                 }
             }
             .animation(.smooth(duration: 0.25), value: model.isLocked)
-            .task { await unlockIfNeeded() }
+            #else
+            .frontmost(isPresented: model.isLocked) {
+                LockScreen()
+                    .environment(model)
+            }
+            #endif
+            .task { await model.unlockIfNeeded() }
             #if os(iOS)
             .onChange(of: scenePhase) { _, phase in
                 switch phase {
@@ -142,15 +154,20 @@ struct AppLockModifier: ViewModifier {
                         model.lock.lock()
                     }
                 case .active:
-                    Task { await unlockIfNeeded() }
+                    Task { await model.unlockIfNeeded() }
                 default:
                     break
                 }
             }
             #endif
     }
+}
 
-    private var lockScreen: some View {
+/// What is seen of the app while it is locked.
+private struct LockScreen: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
         ZStack {
             Rectangle()
                 .fill(.regularMaterial)
@@ -162,7 +179,7 @@ struct AppLockModifier: ViewModifier {
                 Text("OpenScreens Is Locked")
                     .font(.title2.weight(.semibold))
                 Button(BiometricGate.unlockTitle) {
-                    Task { await unlockIfNeeded() }
+                    Task { await model.unlockIfNeeded() }
                 }
                 .glassProminentButtonStyle()
                 .controlSize(.large)
@@ -170,11 +187,6 @@ struct AppLockModifier: ViewModifier {
             }
             .padding(32)
         }
-    }
-
-    private func unlockIfNeeded() async {
-        guard model.isLocked else { return }
-        await model.lock.unlock()
     }
 }
 
