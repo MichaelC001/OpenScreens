@@ -2,7 +2,7 @@ import Foundation
 import OpenScreensCore
 import RFBTestServer
 import Testing
-import rootshellVNC
+@testable import rootshellVNC
 @testable import OpenScreensUI
 
 /// What Try Again does after each way a session can fail.
@@ -125,6 +125,40 @@ struct SessionRetryTests {
         #expect(session.settings.quality == .fullQuality)
         #expect(session.settings.colorDepth == .thousands)
         #expect(session.requestedQuality == .fullQuality)
+    }
+
+    /// High Performance could show nothing here, so the session went on in
+    /// Standard. Another setting that was changed took it back into High
+    /// Performance when it was tried again.
+    @Test func tryingAgainStaysInStandardWhereHighPerformanceDidNotWork() async throws {
+        let server = try SessionTesting.server()
+        let port = try await server.start()
+        let model = try SessionTesting.model()
+        var computer = SessionTesting.computer(port: port)
+        computer.settings.quality = .highPerformance
+        let session = model.sessions.open(model.library.add(computer))
+        defer { model.sessions.close(session) }
+        session.start()
+        try #require(await SessionTesting.waitUntil { session.phase == .connected })
+        // What the engine does once no video has come, without its own tries.
+        session.engine.configuration.reconnectionPolicy = VNCReconnectionPolicy(maximumAttempts: 0)
+        session.engine.forceMediaBootstrapReconnect(reason: "a test")
+        #expect(session.engine.configuration.videoQualityMode == .standard)
+        try #require(await SessionTesting.waitUntil { session.phase == .connected })
+
+        session.update { $0.scrollSpeed = 1.5 }
+        session.engine.configuration.reconnectionPolicy = VNCReconnectionPolicy(
+            maximumAttempts: 1, initialDelay: 0)
+        server.stop()
+        try #require(await SessionTesting.waitUntil { session.hasFailed })
+        let again = try await SessionTesting.serve(at: port)
+        defer { again.stop() }
+        session.retry()
+
+        #expect(await SessionTesting.waitUntil { session.phase == .connected })
+        #expect(session.engine.configuration.videoQualityMode == .standard)
+        #expect(session.fallbackReason != nil)
+        #expect(session.settings.quality == .highPerformance)
     }
 
     /// The password was changed on the computer. What the engine kept is

@@ -1259,7 +1259,13 @@ public final class RemoteSession: Identifiable {
     /// Gives the engine the settings as they are now, for a connection it
     /// makes by itself with what it kept from the last one.
     private func configureForReconnecting() {
-        engine.configuration = configurationForReconnecting()
+        var configuration = configurationForReconnecting()
+        if computer.settings.quality == configuredSettings.quality {
+            // Where High Performance could not show anything, the engine has
+            // gone on in Standard. That is no less so for another setting.
+            configuration.videoQualityMode = engine.configuration.videoQualityMode
+        }
+        engine.configuration = configuration
         configuredSettings = computer.settings
     }
 
