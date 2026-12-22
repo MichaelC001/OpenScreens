@@ -125,9 +125,9 @@ actor TestServer {
     // MARK: Taking a client in
 
     /// Everything from the client's first packet to the active session.
-    func accept(width: Int = 640, height: Int = 480) async throws {
+    func accept(width: Int = 640, height: Int = 480, likeWindows: Bool = false) async throws {
         try await acceptConnectionRequest()
-        try await startTLS()
+        try await startTLS(likeWindows: likeWindows)
         try await acceptAccount()
         // Licensing: STATUS_VALID_CLIENT.
         try await sendIO([0x80, 0, 0, 0, 0xFF, 3, 16, 0, 7, 0, 0, 0, 2, 0, 0, 0, 4, 0, 0, 0])
@@ -156,9 +156,11 @@ actor TestServer {
         try await stream.send(Data([3, 0, 0, 19, 14, 0xD0, 0, 0, 0, 0, 0, 2, 0, 8, 0, UInt8(security.rawValue), 0, 0, 0]))
     }
 
-    func startTLS() async throws {
-        let certificate = try NIOSSLCertificate(bytes: Array(TestCertificate.certificatePEM.utf8), format: .pem)
-        let key = try NIOSSLPrivateKey(bytes: Array(TestCertificate.privateKeyPEM.utf8), format: .pem)
+    func startTLS(likeWindows: Bool = false) async throws {
+        let certificatePEM = likeWindows ? TestCertificate.LikeWindows.certificatePEM : TestCertificate.certificatePEM
+        let keyPEM = likeWindows ? TestCertificate.LikeWindows.privateKeyPEM : TestCertificate.privateKeyPEM
+        let certificate = try NIOSSLCertificate(bytes: Array(certificatePEM.utf8), format: .pem)
+        let key = try NIOSSLPrivateKey(bytes: Array(keyPEM.utf8), format: .pem)
         let context = try NIOSSLContext(configuration: .makeServerConfiguration(
             certificateChain: [.certificate(certificate)], privateKey: .privateKey(key)))
         let channel = self.channel

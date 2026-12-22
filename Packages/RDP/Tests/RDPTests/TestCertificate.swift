@@ -55,4 +55,62 @@ BAludS0HuEFnRy8aEQRTsFf5Ql9JGLM0DUyuw3CfuLBpVyD7FLJw76ftfnTGZUye
 EZ3w8c6wGk+t7J/RduS9ckU6
 -----END PRIVATE KEY-----
 """
+
+    /// One like Windows makes for Remote Desktop, whose key may be used for
+    /// encrypting another one and not for signing. Made the same way:
+    /// `CN=openscreens-test-windows`, with the key usage `keyEncipherment,
+    /// dataEncipherment`.
+    enum LikeWindows {
+        static let certificatePEM = """
+-----BEGIN CERTIFICATE-----
+MIIC+jCCAeKgAwIBAgIJAKohZ6QzY6PdMA0GCSqGSIb3DQEBCwUAMCMxITAfBgNV
+BAMMGG9wZW5zY3JlZW5zLXRlc3Qtd2luZG93czAgFw0yNjEyMjIxMjMyMzZaGA8y
+MTI2MTEyODEyMzIzNlowIzEhMB8GA1UEAwwYb3BlbnNjcmVlbnMtdGVzdC13aW5k
+b3dzMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAlgpHMQ8Loj5xt+qI
+6wO5E/en1c+cJ2rjPe2bcoXzdY2+ym+N8ZtkEKaOF4Qe2SCpN3CJqfCzMe8M9rx6
+nDsH5TKc2KlW3gnuNt0wpOR0NLyasS8O9DpIvzai81vgdd5I//RYC71CcfHDXKGw
+vTcyq6RWkh1fmYeKK1d3VujcjIe3rlH8e9NFKifD5V30YzNAryenifhxOstEMXI0
+2LDilPRK7CFDgrjCN5pychL5tL0vdSu5OLNGa8iIIc23tdJqSYEGxq4/r1oeoTey
+0Pd6uv6KAp+LvSPpoVvdtPAv5Wz5o10PBYTlM30pZ32jIGlx5h8jOj+1ZOfgix3k
+jpo8/wIDAQABoy8wLTALBgNVHQ8EBAMCBDAwEwYDVR0lBAwwCgYIKwYBBQUHAwEw
+CQYDVR0TBAIwADANBgkqhkiG9w0BAQsFAAOCAQEAd1B0vsGAoFs35viRYV0tX1mX
+9u0Y6Eklb480zF7WFVziz/ih92OybsUBkJsZuUFw78GfubcRbNWVdWtbWxrMIg0Z
+zmooEUEckg3Xsz5wCpb4e9g3s25eYR0cYv+tzCb+wYz8W3my8mv5sQ1aIDeDgUER
+Iai81gr0Qo5mAYiYWOfHSTqECLNaSH12pmVBJuTjEbKEgiBEPINC88PiWJ2iYmfG
+zHAUDanXPkiJidWKNxJTpKrpXj+SGMyhI1qV3jCC1mreLBcstsXMzH9jXUiZY+VE
+60EzXLVsGZPQz/fp6ApczxROC0xCpDmwV23Hl3hz2HtL1xvTkyQaCYUKD2C7Lw==
+-----END CERTIFICATE-----
+"""
+
+        static let privateKeyPEM = """
+-----BEGIN PRIVATE KEY-----
+MIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQCWCkcxDwuiPnG3
+6ojrA7kT96fVz5wnauM97ZtyhfN1jb7Kb43xm2QQpo4XhB7ZIKk3cImp8LMx7wz2
+vHqcOwflMpzYqVbeCe423TCk5HQ0vJqxLw70Oki/NqLzW+B13kj/9FgLvUJx8cNc
+obC9NzKrpFaSHV+Zh4orV3dW6NyMh7euUfx700UqJ8PlXfRjM0CvJ6eJ+HE6y0Qx
+cjTYsOKU9ErsIUOCuMI3mnJyEvm0vS91K7k4s0ZryIghzbe10mpJgQbGrj+vWh6h
+N7LQ93q6/ooCn4u9I+mhW9208C/lbPmjXQ8FhOUzfSlnfaMgaXHmHyM6P7Vk5+CL
+HeSOmjz/AgMBAAECggEATnuX27CcDEUPpP2Ymx46bJhqAWx0qSW/MkCcxF4PCJmZ
+iDisDgqTYCZPQzvICxmLikVirTML+P2rUVEr7ZbvPVOpOafymXimU6qF7GrX4lIZ
+tL8B2ny2WtcQi62ujtk0ZDaC67kXDZVB9K1bTs6VwbTX19xnil6cxqkc8qgh3Zu/
+TNNY09NxmkBl2jAMOoGMsHTGf4ac8jMaSNoVgckjK58oqk3vc6YmSW1etf9PiKft
+62VqgNgNOuo+G7apThHriPDWHg3ur6lbZazle5KgED7ub11n3JCIBpm8doENq5xO
+R77+MLbX+3S9rG1eN7Nqtzle79oyUn/YICeotiPQ0QKBgQDF1ACQKJdAHJ+vmNga
+ti3YGdGRlF1uWaWWX2dRpL4wCP+EBa1t0+0s0rSNDvFmlcbndn+bp20F9pIqn+cC
+oVGVVvAPLk1IYkQGRQoJemhnPlwe86thVH4qeooe1TwG0bZjToFk6ZzL+SKsxBVr
+6789SBi3tZwAqI81gWlfF65TtwKBgQDCKOsNFp3+IAduvFwaT+SnXTxJBW+qTJHQ
+pm+YGe7pYj8jWrCrGP8NKB0S5II/WyfY9IsrNYHbvcemKTOf2+GrGYAD26W7AKWM
+knOM6Z6PMpehOClkyLGpJLNE+/63c3qm/70/wZ1P1kIxiNJhCCFZdy9ZZltjNpOJ
+6y+xyWuw+QKBgQCUYw8BEtFQz6efyR/f+WKtw8AEWKs0SJ4CCxGulcnqsfUnDDMo
+PFyc0HeJjvnXnuURXTsegBkw7eB5hHN875AIWqu6V1q0vrCTm1mJ/n0tZAMpXFDi
+ssPoDP5pXjymSMtr9cjs7qYkAX3W5UXEK5LI3rlboyee/tBcq/Nj1pl2RQKBgFua
+gotCSHhFFDyikbG4T+DGlFK/RdfLGGCgpbXVRmrF95Pujburp2nFqzHmrazGjR5H
+AgH41LOf7jnu5nRdgTMAbO1lC+QWggS4c9vfvPdCn1do796k8W0j65B4c8yJpyxz
+LA6Qgm/QXpqQOvGcrF9RY/2B1UwRy7oeQ/pVVYHBAoGAJBNmT/kdyDVEftirJIoH
+kHgKBbp6RaMIctDx/kZNO7mQQFLviT3W2eKzifvloKGPhWewn47JOB6xfCg16mse
+l4fYVKGpYuQ6OLZENj0TBbApBiLvyjm4/xfGmRgFV7xr1oJ9dAnN0Xdxd5OT1hB9
+bcHsg1JeytwZdcz+8HpWWNY=
+-----END PRIVATE KEY-----
+"""
+    }
 }

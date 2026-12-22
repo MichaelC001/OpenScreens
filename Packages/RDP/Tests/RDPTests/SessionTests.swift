@@ -52,6 +52,50 @@ struct SessionTests {
         await #expect(throws: RDPError.connectionClosed) { try await client.connect() }
     }
 
+    /// The certificate Windows makes for Remote Desktop is not for the key
+    /// exchange that is offered first. The one it is for takes another
+    /// connection, and is offered first from then on.
+    @Test func aPCWithItsOwnCertificateIsConnectedToASecondTime() async throws {
+        let refused = TestStream.pair(), first = TestStream.pair(), later = TestStream.pair()
+        let configuration = RDPConfiguration(host: "windows-\(UUID())", username: "someone", password: "")
+        let dialled = DialledInTurn([refused.client, first.client, later.client])
+
+        let client = RDPClient(
+            configuration: configuration, dial: { try await dialled.next() }, trust: { _ in true })
+        let refusing = Task {
+            let server = TestServer(refused.server)
+            try await server.acceptConnectionRequest()
+            try await server.startTLS(likeWindows: true)
+            _ = try await server.next()
+        }
+        async let accepted: Void = TestServer(first.server).accept(likeWindows: true)
+        try await client.connect()
+        try await accepted
+        #expect(await dialled.count == 2)
+        #expect(await refused.client.outgoing.isClosed)
+        await #expect(throws: (any Error).self) { try await refusing.value }
+        await client.disconnect()
+
+        let next = RDPClient(
+            configuration: configuration, dial: { try await dialled.next() }, trust: { _ in true })
+        async let acceptedAgain: Void = TestServer(later.server).accept(likeWindows: true)
+        try await next.connect()
+        try await acceptedAgain
+        #expect(await dialled.count == 3)
+        await next.disconnect()
+    }
+
+    private actor DialledInTurn {
+        private var streams: [TestStream]
+        private(set) var count = 0
+        init(_ streams: [TestStream]) { self.streams = streams }
+        func next() throws -> TestStream {
+            guard !streams.isEmpty else { throw RDPError.connectionClosed }
+            count += 1
+            return streams.removeFirst()
+        }
+    }
+
     /// Whoever reads them would wait for good otherwise, and keep the client
     /// with it.
     @Test func eventsEndWhenConnectingFails() async throws {
