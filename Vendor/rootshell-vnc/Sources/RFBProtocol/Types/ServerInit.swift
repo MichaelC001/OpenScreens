@@ -42,9 +42,11 @@ public struct ServerInit: Sendable, Equatable {
 
     /// The most pixels a desktop is taken to have. The picture is kept
     /// whole, so the size a server names is memory it has this device use, and
-    /// the largest that can be named is 17 GB of it. This is the area of four
-    /// 8K displays, and half a gigabyte.
-    public static let maximumPixelCount = 1 << 27
+    /// the largest that can be named is 17 GB of it. This is the area of eight
+    /// 8K displays, and a gigabyte: a Mac names the size of all its displays
+    /// together, whichever of them is asked for, and with the room between
+    /// them where one row is shorter than another.
+    public static let maximumPixelCount = 1 << 28
 
     /// Minimum wire size (without name bytes): 2 + 2 + 16 + 4 = 24 bytes.
     public static let minWireSize = 24

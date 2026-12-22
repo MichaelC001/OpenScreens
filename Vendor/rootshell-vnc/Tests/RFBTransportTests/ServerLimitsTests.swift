@@ -214,6 +214,26 @@ final class ServerLimitsTests: XCTestCase {
         }
     }
 
+    /// What a Mac names first is the size of all its displays together, with
+    /// the room between them: six of 6K, and seven of 8K, four in one row.
+    func testADesktopOfManyLargeDisplaysIsTaken() async throws {
+        for (width, height) in [(4 * 6_016, 2 * 3_384), (4 * 7_680, 2 * 4_320)] {
+            let session = try await connect(to: ScriptedRFBConnection(), width: width, height: height)
+            await session.disconnect()
+        }
+    }
+
+    func testADesktopOfASizeThatNoneHasIsRefused() async throws {
+        let server = ScriptedRFBConnection()
+        do {
+            let session = try await connect(to: server, width: 0xffff, height: 0xffff)
+            await session.disconnect()
+            XCTFail("17 GB of picture")
+        } catch {
+            guard case .protocolViolation = error as? VNCProtocolError else { return XCTFail("\(error)") }
+        }
+    }
+
     /// The desktop has just grown, and the first picture of all of it is in
     /// the same update.
     func testARectangleOfTheSizeAnnouncedWithItIsTaken() async throws {
