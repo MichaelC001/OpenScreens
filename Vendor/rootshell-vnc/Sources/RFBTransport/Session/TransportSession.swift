@@ -2427,6 +2427,7 @@ public actor TransportSession {
         let height = try reader.readUInt16()
         let pf = try reader.readPixelFormat()
         let nameLen = try reader.readUInt32()
+        try Self.checkDesktopSize(width: width, height: height)
 
         guard Int(nameLen) <= Self.maxTextFieldBytes else {
             throw oversizedPayloadError(
@@ -2748,6 +2749,14 @@ public actor TransportSession {
     /// for the pre-ServerInit window and mid-negotiation format changes.
     private var maxFramebufferPayloadBytes: Int {
         max(64 * 1024 * 1024, Int(fbWidth) * Int(fbHeight) * pixelFormat.bytesPerPixel * 2)
+    }
+
+    /// Refuses a desktop of a size that no desktop has.
+    private static func checkDesktopSize(width: UInt16, height: UInt16) throws {
+        guard Int(width) * Int(height) <= ServerInit.maximumPixelCount else {
+            throw VNCProtocolError.protocolViolation(
+                "The server announced a desktop of \(width)x\(height), which is too large")
+        }
     }
 
     /// Cursors, cursor caches, and cut text are small auxiliary payloads.
@@ -4339,6 +4348,7 @@ public actor TransportSession {
     private func acceptFramebufferResize(width: UInt16, height: UInt16) async throws {
         guard width > 0, height > 0 else { return }
         guard width != fbWidth || height != fbHeight else { return }
+        try Self.checkDesktopSize(width: width, height: height)
 
         let oldWidth = fbWidth
         let oldHeight = fbHeight

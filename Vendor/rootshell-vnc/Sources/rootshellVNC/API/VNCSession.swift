@@ -3225,7 +3225,8 @@ public final class VNCSession {
     ) async -> Bool {
         let newWidth = Int(width)
         let newHeight = Int(height)
-        guard newWidth > 0, newHeight > 0 else { return false }
+        guard newWidth > 0, newHeight > 0,
+              newWidth * newHeight <= ServerInit.maximumPixelCount else { return false }
         let geometryChanged = newWidth != framebufferWidth
             || newHeight != framebufferHeight
 

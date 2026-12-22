@@ -69,6 +69,49 @@ final class ConnectionEndingTests: XCTestCase {
         }
     }
 
+    // MARK: A desktop there cannot be
+
+    func testADesktopTooLargeToBeOneIsRefusedAtTheStart() async throws {
+        let server = ScriptedRFBConnection()
+        await server.enqueueServerBytes(Self.handshake(width: .max, height: .max))
+        do {
+            try await makeSession(server).connect()
+            XCTFail("That would be 17 GB")
+        } catch {
+            guard case VNCProtocolError.protocolViolation = error else { return XCTFail("\(error)") }
+        }
+    }
+
+    func testADesktopThatGrowsTooLargeEndsTheSession() async throws {
+        let server = ScriptedRFBConnection()
+        await server.enqueueServerBytes(Self.handshake())
+        let session = makeSession(server)
+        try await session.connect()
+        // One rectangle: 65535 by 65535, encoding -223, DesktopSize.
+        await server.enqueueServerBytes(Data(
+            [0, 0, 0, 1, 0, 0, 0, 0, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x21]))
+        var errors: [VNCProtocolError] = []
+        for await event in session.events {
+            switch event {
+            case .error(let error): errors.append(error)
+            case .framebufferUpdate(let rects):
+                XCTFail("It was passed on: \(rects.map(\.0))")
+                await session.disconnect()
+            default: break
+            }
+        }
+        guard case .protocolViolation = errors.first else { return XCTFail("\(errors)") }
+    }
+
+    /// Four 8K displays side by side.
+    func testTheLargestDesktopThatIsLikelyIsTaken() async throws {
+        let server = ScriptedRFBConnection()
+        await server.enqueueServerBytes(Self.handshake(width: 30720, height: 4320))
+        let session = makeSession(server)
+        try await session.connect()
+        await session.disconnect()
+    }
+
     // MARK: Given up before it was made
 
     /// A connection of which the test says when it has been made.

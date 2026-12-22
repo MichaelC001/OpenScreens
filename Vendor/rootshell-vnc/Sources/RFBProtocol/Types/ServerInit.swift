@@ -40,6 +40,12 @@ public struct ServerInit: Sendable, Equatable {
         self.name = try reader.readString()
     }
 
+    /// The most pixels a desktop is taken to have. The picture is kept
+    /// whole, so the size a server names is memory it has this device use, and
+    /// the largest that can be named is 17 GB of it. This is the area of four
+    /// 8K displays, and half a gigabyte.
+    public static let maximumPixelCount = 1 << 27
+
     /// Minimum wire size (without name bytes): 2 + 2 + 16 + 4 = 24 bytes.
     public static let minWireSize = 24
 }
