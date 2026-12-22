@@ -118,6 +118,10 @@ public actor RDPClient {
         } catch {
             receiveTask?.cancel()
             await stream.close()
+            // Nothing more will happen, and whoever reads the events may stop
+            // waiting for it.
+            hasEnded = true
+            continuation.finish()
             throw error
         }
     }

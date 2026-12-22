@@ -52,6 +52,16 @@ struct SessionTests {
         await #expect(throws: RDPError.connectionClosed) { try await client.connect() }
     }
 
+    /// Whoever reads them would wait for good otherwise, and keep the client
+    /// with it.
+    @Test func eventsEndWhenConnectingFails() async throws {
+        let client = RDPClient(
+            configuration: .test, dial: { throw RDPError.connectionClosed }, trust: { _ in true })
+        let events = TestEvents(of: client)
+        await #expect(throws: RDPError.connectionClosed) { try await client.connect() }
+        #expect(await comesTrue(within: .seconds(2)) { await events.haveEnded })
+    }
+
     enum Step: CaseIterable { case security, tls, account, channels, session }
 
     /// The computer took the connection, or something on the way to it did,
