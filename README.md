@@ -29,7 +29,8 @@ No account, no subscription, and nothing of this project's between you and your 
 
 - **High Performance, from a phone.** HEVC video at up to 60 frames a
   second, with the Mac's sound, on a desktop made for the screen in your
-  hand. Apple makes no Screen Sharing app for iPhone or iPad.
+  hand. Apple makes no Screen Sharing app for iPhone or iPad. New in 1.8:
+  [HDR](#what-it-does).
 - **Smoother than Apple's own app.** Mac to Mac in Standard mode, 95 to 99%
   of the frames a Mac draws reach your screen, against 84 to 94% with
   Apple's Screen Sharing: [measured on the glass](#how-fast-it-is).
@@ -40,6 +41,11 @@ No account, no subscription, and nothing of this project's between you and your 
   speaks it: signed in with Network Level Authentication, and every pixel
   as Windows drew it. New in 1.6.2: its look and scale, PC by PC.
   [More](#windows-with-nothing-to-install-on-it).
+- **Linux and Raspberry Pi, over VNC.** New in 1.8: TigerVNC, TurboVNC and
+  wayvnc send what changes as it changes, without being asked each time.
+  With a tenth of a second there and back, text on a TigerVNC desktop comes
+  50 times a second, where it came 9.
+  [Set one up](#windows-linux-and-raspberry-pi).
 - **A folding iPhone is a laptop.** Stand an iPhone Duo up half open: the
   desktop above the fold, a MacBook's keyboard and trackpad below it.
   [See it](#an-iphone-duo-stood-up-is-a-laptop).
