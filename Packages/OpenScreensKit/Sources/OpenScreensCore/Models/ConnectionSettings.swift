@@ -17,10 +17,13 @@ public struct ConnectionSettings: Codable, Hashable, Sendable {
     public var moreSpace: Bool
 
     // Missing in existing libraries. A saved preference survives switching modes.
+    // As with `nativeTouch` below, the key stays absent until somebody has
+    // chosen, and turning HDR off again is a choice: versions before 1.8.0 do
+    // not know of it, and leave it out of whatever they save.
     private var hdr: Bool?
     public var prefersHDR: Bool {
         get { hdr ?? false }
-        set { hdr = newValue ? true : nil }
+        set { if newValue != prefersHDR { hdr = newValue } }
     }
 
     public var requestsHDR: Bool {
@@ -84,17 +87,18 @@ public struct ConnectionSettings: Codable, Hashable, Sendable {
     /// Takes over what these settings do not say and `other` do.
     /// - Returns: Whether there was anything to take over.
     mutating func fillGaps(from other: ConnectionSettings) -> Bool {
-        guard nativeTouch == nil, let known = other.nativeTouch else { return false }
-        nativeTouch = known
-        return true
+        let before = (nativeTouch, hdr)
+        nativeTouch = nativeTouch ?? other.nativeTouch
+        hdr = hdr ?? other.hdr
+        return (nativeTouch, hdr) != before
     }
 
     /// Says outright what `previous` said and these settings leave to the
     /// default. Settings put back to their defaults are a choice, and would
     /// otherwise read as one that was never made.
     mutating func answerWhat(_ previous: ConnectionSettings) {
-        guard nativeTouch == nil, previous.nativeTouch != nil else { return }
-        nativeTouch = usesNativeTouch
+        if nativeTouch == nil, previous.nativeTouch != nil { nativeTouch = usesNativeTouch }
+        if hdr == nil, previous.hdr != nil { hdr = prefersHDR }
     }
     public var naturalScrolling: Bool
     public var scrollSpeed: Double

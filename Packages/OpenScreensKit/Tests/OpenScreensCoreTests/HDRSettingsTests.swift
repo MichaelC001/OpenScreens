@@ -31,8 +31,22 @@ import Testing
         let restored = try JSONDecoder().decode(ConnectionSettings.self, from: saved)
         #expect(restored.requestsHDR)
         settings.prefersHDR = false
-        let encoded = try JSONEncoder().encode(settings)
-        let object = try JSONSerialization.jsonObject(with: encoded) as? [String: Any]
-        #expect(object?["hdr"] == nil)
+        #expect(try savedHDR(in: settings) == false)
+    }
+
+    /// What nobody has chosen is not said, so that it is not taken for an
+    /// answer on a device where somebody has.
+    @Test func whatNobodyHasChosenIsLeftOut() throws {
+        var settings = ConnectionSettings()
+        #expect(try savedHDR(in: settings) == nil)
+        settings.prefersHDR = false
+        #expect(try savedHDR(in: settings) == nil)
+        settings.prefersHDR = true
+        #expect(try savedHDR(in: settings) == true)
+    }
+
+    private func savedHDR(in settings: ConnectionSettings) throws -> Bool? {
+        let object = try JSONSerialization.jsonObject(with: JSONEncoder().encode(settings))
+        return try #require(object as? [String: Any])["hdr"] as? Bool
     }
 }

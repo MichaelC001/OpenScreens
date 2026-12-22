@@ -1288,7 +1288,7 @@ struct CloudSyncEngineTests {
                 let computers = library.computers.sorted { $0.name < $1.name }
                 let groups = library.groups.sorted { $0.name < $1.name }
                 counter += 1
-                switch Int.random(in: 0..<19, using: &random) {
+                switch Int.random(in: 0..<20, using: &random) {
                 case 13:
                     if let moved = library.computers.indices.randomElement(using: &random) {
                         library.move(
@@ -1313,6 +1313,10 @@ struct CloudSyncEngineTests {
                     if let target = computers.randomElement(using: &random) {
                         library.update(target.id) { $0.settings.usesNativeTouch.toggle() }
                     }
+                case 19:
+                    if let target = computers.randomElement(using: &random) {
+                        library.update(target.id) { $0.settings.prefersHDR.toggle() }
+                    }
                 case 18:
                     // A device on an older version hands on what it was
                     // given, or changes it, without what it does not know.
@@ -1322,8 +1326,9 @@ struct CloudSyncEngineTests {
                         return (key: key, name: try #require(fields?["name"] as? String))
                     }
                     if let item = named.sorted(by: { $0.name < $1.name }).randomElement(using: &random) {
+                        let write = random.chance(0.5) ? asWrittenBeforeGroupTags : asWrittenBeforeHDR
                         try cloud.rewrite(item.key) {
-                            try asWrittenBeforeGroupTags($0, modifiedAt: random.chance(0.5) ? .now : nil)
+                            try write($0, random.chance(0.5) ? .now : nil)
                         }
                     }
                 case 10, 11:
@@ -1899,7 +1904,10 @@ struct CloudSyncEngineTests {
         let servers = mac.library.addGroup(named: "Servers")
         mac.library.addGroupTag("SQL", to: servers.id)
         let studio = mac.library.add(computer("Studio"))
-        mac.library.update(studio.id) { $0.settings.usesNativeTouch = false }
+        mac.library.update(studio.id) {
+            $0.settings.usesNativeTouch = false
+            $0.settings.prefersHDR = true
+        }
         cloud.settle()
 
         let phone = cloud.addDevice(syncEnabled: false)
@@ -1920,6 +1928,7 @@ struct CloudSyncEngineTests {
         for device in cloud.devices {
             #expect(device.library.groupTags(for: servers.id) == ["SQL"])
             #expect(device.library.computer(studio.id)?.settings.usesNativeTouch == false)
+            #expect(device.library.computer(studio.id)?.settings.prefersHDR == true)
         }
     }
 

@@ -337,16 +337,19 @@ struct LibraryDocumentMergeTests {
     func whatAnOlderVersionLeavesOutIsKept(itsCopyIsFrom age: TimeInterval) throws {
         var computer = LibraryFixtures.computer("Studio", modifiedAt: ago(100))
         computer.settings.usesNativeTouch = false
+        computer.settings.prefersHDR = true
         var group = LibraryFixtures.group("Servers", modifiedAt: ago(100))
         group.tags = ["SQL"]
         let full = LibraryDocument(computers: [computer], groups: [group])
         let without = try asWrittenBeforeGroupTags(full, modifiedAt: ago(age))
         #expect(without.computers.first?.settings.usesNativeTouch == true)
+        #expect(without.computers.first?.settings.prefersHDR == false)
         #expect(without.groups.first?.tags == [])
 
         for merged in bothWays(full, without) {
             #expect(merged.groups.first?.tags == ["SQL"])
             #expect(merged.computers.first?.settings.usesNativeTouch == false)
+            #expect(merged.computers.first?.settings.prefersHDR == true)
             // Later than either, so that a version which settles this
             // another way takes it over instead of putting its own back.
             #expect(try #require(merged.groups.first).modifiedAt > ago(age))
@@ -354,6 +357,36 @@ struct LibraryDocumentMergeTests {
             // Nothing is left to change.
             #expect(merge(merged, full) == merged)
             #expect(merge(merged, without) == merged)
+        }
+    }
+
+    /// Turning HDR off again is a change like any other, and not the same as
+    /// the copy of a 1.7.1, which says nothing about HDR.
+    @Test func hdrThatWasTurnedOffStaysOff() throws {
+        var computer = LibraryFixtures.computer("Studio", modifiedAt: ago(100))
+        computer.settings.prefersHDR = true
+        let on = LibraryDocument(computers: [computer])
+        computer.settings.prefersHDR = false
+        computer.modifiedAt = ago(50)
+        let off = LibraryDocument(computers: [computer])
+        computer.name = "Studio Two"
+        let renamed = try LibraryDocument(computers: [LibraryDocument.decoder().decode(
+            Computer.self,
+            from: asWrittenBeforeHDR(LibraryDocument.encoder().encode(computer), modifiedAt: ago(10)))])
+
+        for merged in bothWays(on, off) {
+            #expect(merged.computers.first?.settings.prefersHDR == false)
+            for again in bothWays(merged, renamed) {
+                #expect(again.computers.first?.name == "Studio Two")
+                #expect(again.computers.first?.settings.prefersHDR == false)
+                // An old copy that turns up late has nothing to fill in.
+                #expect(merge(again, on).computers.first?.settings.prefersHDR == false)
+            }
+        }
+        // Where it is still on, a rename with 1.7.1 leaves it on.
+        for merged in bothWays(on, renamed) {
+            #expect(merged.computers.first?.name == "Studio Two")
+            #expect(merged.computers.first?.settings.prefersHDR == true)
         }
     }
 
