@@ -662,7 +662,7 @@ struct CloudSyncEngineTests {
         #expect(library.computer(studio.id)?.modifiedAt == .distantPast)
         #expect(store.operations.isEmpty)
         library.saveNow()
-        #expect(library.lastError == nil)
+        #expect(library.problem == nil)
         #expect(LibraryStore(fileURL: file, backupsDirectory: nil).computers.map(\.id) == [studio.id])
 
         // An edit stamps it properly, and that is what iCloud then holds.

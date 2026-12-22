@@ -24,8 +24,23 @@ public final class LibraryStore {
     @ObservationIgnored
     public var onRemoval: (@MainActor (Set<Computer.ID>) -> Void)?
 
-    /// The most recent problem reading or writing the library file.
-    public private(set) var lastError: String?
+    /// What keeps the library from being saved.
+    public enum Problem: Equatable, Sendable {
+        /// The file could not be written, for this reason.
+        case cannotBeSaved(String)
+    }
+
+    /// What keeps the library from being saved, for as long as it does.
+    public private(set) var problem: Problem?
+
+    /// The library's file as it was when the app started, if it was damaged
+    /// and has been put aside: the library began again without what is in
+    /// it. Until ``dismissDamagedFile()``, as the user has to hear of it, and
+    /// saving what comes after does not make it good.
+    public private(set) var damagedFile: URL?
+
+    /// Why the last automatic backup could not be written; `nil` when it was.
+    public private(set) var backupError: String?
 
     @ObservationIgnored private var tombstones: [String: Date] = [:]
     @ObservationIgnored private let fileURL: URL?
@@ -554,9 +569,10 @@ public final class LibraryStore {
         do {
             try document.encoded().write(to: url, options: .atomic)
         } catch {
-            lastError = "Could not write the automatic backup: \(error.localizedDescription)"
+            backupError = error.localizedDescription
             return
         }
+        backupError = nil
         trimAutomaticBackups(in: backupsDirectory)
     }
 
@@ -614,8 +630,13 @@ public final class LibraryStore {
             let aside = fileURL.deletingPathExtension()
                 .appendingPathExtension("unreadable-\(Int(Date.now.timeIntervalSince1970)).json")
             try? FileManager.default.moveItem(at: fileURL, to: aside)
-            lastError = "The library file could not be read and was set aside as \(aside.lastPathComponent)."
+            damagedFile = aside
         }
+    }
+
+    /// The user has been told that the library's file was damaged.
+    public func dismissDamagedFile() {
+        damagedFile = nil
     }
 
     private func didChange() {
@@ -640,9 +661,12 @@ public final class LibraryStore {
         guard let fileURL else { return }
         do {
             try document.encoded().write(to: fileURL, options: .atomic)
-            lastError = nil
+            // Set only when it was not so before: whoever shows this is told
+            // of every value it is given, and most saves change nothing here.
+            if problem != nil { problem = nil }
         } catch {
-            lastError = "Could not save the library: \(error.localizedDescription)"
+            let problem = Problem.cannotBeSaved(error.localizedDescription)
+            if self.problem != problem { self.problem = problem }
         }
     }
 }

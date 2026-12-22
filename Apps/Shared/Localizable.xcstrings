@@ -1026,6 +1026,16 @@
         }
       }
     },
+    "Changes to your library are not being saved" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "对资料库的更改未能保存"
+          }
+        }
+      }
+    },
     "Character" : {
       "localizations" : {
         "zh-Hans" : {
@@ -3180,6 +3190,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "它包含%@个密钥，但应只包含一个。"
+          }
+        }
+      }
+    },
+    "It was kept as “%@”, and a new one was started. An automatic backup can be restored in Settings, under Privacy & Backup." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "原文件已保留为“%@”，并新建了一个资料库。你可以在“设置”的“隐私与备份”中恢复自动备份。"
+          }
+        }
+      }
+    },
+    "It was kept, and a new one was started. An automatic backup can be restored in Settings, under Privacy & Backup." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "原资料库已保留，并新建了一个资料库。你可以在“设置”的“隐私与备份”中恢复自动备份。"
           }
         }
       }
@@ -7024,6 +7054,16 @@
         }
       }
     },
+    "The last automatic backup could not be written. %@" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法写入最近一次自动备份。%@"
+          }
+        }
+      }
+    },
     "The OAuth client ID or secret was rejected." : {
       "localizations" : {
         "zh-Hans" : {
@@ -9216,6 +9256,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "无法从钥匙串读取你的密钥。%@"
+          }
+        }
+      }
+    },
+    "Your library could not be read" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法读取你的资料库"
           }
         }
       }

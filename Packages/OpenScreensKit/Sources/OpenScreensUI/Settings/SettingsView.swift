@@ -516,6 +516,14 @@ struct PrivacySettingsPane: View {
                         }
                     }
                 }
+                if let error = model.library.backupError {
+                    Label {
+                        Text("The last automatic backup could not be written. \(error)")
+                    } icon: {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .foregroundStyle(.orange)
+                    }
+                }
             } header: {
                 Text("Backup")
             } footer: {

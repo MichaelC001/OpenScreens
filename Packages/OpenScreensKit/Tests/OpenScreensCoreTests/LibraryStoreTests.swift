@@ -606,10 +606,10 @@ struct LibraryStoreTests {
         store.delete(doomed.id)
 
         store.saveNow()
-        #expect(store.lastError == nil)
+        #expect(store.problem == nil)
 
         let reopened = LibraryStore(fileURL: file, backupsDirectory: nil)
-        #expect(reopened.lastError == nil)
+        #expect(reopened.damagedFile == nil)
         #expect(reopened.computers.map(\.name) == ["Studio", "Server"])
         #expect(reopened.groups.map(\.name) == ["Home"])
         #expect(reopened.favorites.map(\.name) == ["Studio"])
@@ -659,7 +659,7 @@ struct LibraryStoreTests {
 
         let saved = try LibraryDocument.decode(Data(contentsOf: file))
         #expect(saved.computers.map(\.name) == ["Studio"])
-        #expect(store.lastError == nil)
+        #expect(store.problem == nil)
     }
 
     @Test func aMissingFileIsAnEmptyLibrary() throws {
@@ -668,7 +668,7 @@ struct LibraryStoreTests {
 
         #expect(store.computers.isEmpty)
         #expect(store.groups.isEmpty)
-        #expect(store.lastError == nil)
+        #expect(store.problem == nil)
         #expect(scratch.contents.isEmpty)
     }
 
@@ -688,13 +688,19 @@ struct LibraryStoreTests {
         })
         #expect(aside.pathExtension == "json")
         #expect(try Data(contentsOf: aside) == unreadable)
-        #expect(try #require(store.lastError).contains(aside.lastPathComponent))
+        #expect(store.damagedFile?.lastPathComponent == aside.lastPathComponent)
 
         // Carrying on starts a new file and leaves the old one for recovery.
         store.add(Computer(name: "Studio", host: "studio.local"))
         store.saveNow()
         #expect(try LibraryDocument.decode(Data(contentsOf: file)).computers.count == 1)
         #expect(try Data(contentsOf: aside) == unreadable)
+
+        // That the new one could be saved is not news of the old one.
+        #expect(store.damagedFile?.lastPathComponent == aside.lastPathComponent)
+        store.dismissDamagedFile()
+        #expect(store.damagedFile == nil)
+        #expect(LibraryStore(fileURL: file, backupsDirectory: nil).damagedFile == nil)
     }
 
     @Test func aSaveThatFailsIsReportedAndRetried() throws {
@@ -704,12 +710,16 @@ struct LibraryStoreTests {
         store.add(Computer(name: "Studio", host: "studio.local"))
 
         store.saveNow()
-        #expect(store.lastError != nil)
+        guard case .cannotBeSaved(let reason) = store.problem else {
+            Issue.record("the problem is \(String(describing: store.problem))")
+            return
+        }
+        #expect(!reason.isEmpty)
 
         try FileManager.default.createDirectory(
             at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
         store.saveNow()
-        #expect(store.lastError == nil)
+        #expect(store.problem == nil)
         #expect(try LibraryDocument.decode(Data(contentsOf: file)).computers.count == 1)
     }
 
@@ -1067,7 +1077,7 @@ struct LibraryStoreTests {
 
         store.writeAutomaticBackupIfNeeded(now: today)
         #expect(fileNames(in: backups) == [backupName(for: yesterday), backupName(for: today)])
-        #expect(store.lastError == nil)
+        #expect(store.backupError == nil)
 
         // A backup is a complete library that can be imported again.
         let newest = try #require(store.automaticBackups().first { $0.computerCount == 2 })
@@ -1173,7 +1183,7 @@ struct LibraryStoreTests {
         store.writeAutomaticBackupIfNeeded()
 
         #expect(store.automaticBackups().isEmpty)
-        #expect(store.lastError == nil)
+        #expect(store.backupError == nil)
     }
 
     @Test func aBackupThatCannotBeWrittenIsReported() throws {
@@ -1184,6 +1194,13 @@ struct LibraryStoreTests {
 
         store.writeAutomaticBackupIfNeeded()
 
-        #expect(store.lastError != nil)
+        #expect(store.backupError != nil)
+        // The library itself is no worse for it.
+        #expect(store.problem == nil)
+
+        try FileManager.default.createDirectory(at: missing, withIntermediateDirectories: true)
+        store.writeAutomaticBackupIfNeeded()
+        #expect(store.backupError == nil)
+        #expect(store.automaticBackups().count == 1)
     }
 }

@@ -11,7 +11,8 @@ import Testing
 enum SessionTesting {
 
     static func model(
-        storage: any SecretStorage = InMemorySecretStorage(), tailscale: TailscaleDirectory? = nil
+        library: LibraryStore? = nil, storage: any SecretStorage = InMemorySecretStorage(),
+        tailscale: TailscaleDirectory? = nil
     ) throws -> AppModel {
         // Named by a path in the temporary directory: a plain name would
         // become a file in ~/Library/Preferences for every run.
@@ -19,7 +20,7 @@ enum SessionTesting {
             .appending(path: "OpenScreensTests-\(UUID().uuidString)").path
         let defaults = try #require(UserDefaults(suiteName: suite))
         return AppModel(
-            library: LibraryStore(fileURL: nil, backupsDirectory: nil),
+            library: library ?? LibraryStore(fileURL: nil, backupsDirectory: nil),
             settings: AppSettings(defaults: defaults),
             credentials: CredentialStore(storage: storage),
             tailscale: tailscale)

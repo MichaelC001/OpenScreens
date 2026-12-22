@@ -117,6 +117,24 @@ final class LibraryUITests: XCTestCase {
         XCTAssertEqual(address.value as? String, "studio.local")
     }
 
+    /// A library that was damaged was put aside without a word, and an empty
+    /// one took its place, as if everything in it had been deleted.
+    func testADamagedLibraryIsSpokenOf() throws {
+        let folder = URL(filePath: try XCTUnwrap(app.launchEnvironment["OPENSCREENS_DATA_DIR"]))
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try Data("not a library".utf8).write(to: folder.appending(path: "Library.json"))
+        app.launchEnvironment["OPENSCREENS_SAMPLE_DATA"] = nil
+        app.launch()
+
+        let notice = app.staticTexts["Your library could not be read"].firstMatch
+        XCTAssertTrue(notice.waitForExistence(timeout: 20), "nothing was said")
+        let picture = XCTAttachment(screenshot: app.screenshot())
+        picture.lifetime = .keepAlways
+        add(picture)
+        app.buttons["OK"].firstMatch.tap()
+        XCTAssertTrue(notice.waitForNonExistence(timeout: 5), "the notice stayed")
+    }
+
     /// Waits for something other than black in the middle of the screen.
     private func showsAPicture() async -> Bool {
         for _ in 0..<20 {

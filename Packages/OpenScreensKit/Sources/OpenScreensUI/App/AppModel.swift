@@ -245,6 +245,8 @@ public final class AppModel {
     public func becomeActive() {
         applyDiscoverySettings()
         sync.syncNow()
+        // The disk may have room again, for one.
+        if library.problem != nil { library.saveNow() }
     }
 
     /// Stops looking and writes out anything unsaved, for when the app
