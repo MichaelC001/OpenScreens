@@ -162,7 +162,7 @@ public actor PosixUDPChannel {
     private var fd: Int32 = -1
     private var boundPort: UInt16?
     private var readSource: DispatchSourceRead?
-    private let readQueue = DispatchQueue(label: "com.rootshell.vnc.udp.read", qos: .userInitiated)
+    private let readQueue: DispatchQueue
     private nonisolated let log = VNCLogger(category: "PosixUDPChannel")
 
     // Datagram handoff state, guarded by `stateLock` (NOT actor-isolated: the
@@ -212,6 +212,7 @@ public actor PosixUDPChannel {
         self.remoteAddressFamily = nil
         self.enableReusePort = enableReusePort
         self.adoptedLabel = nil
+        self.readQueue = Self.makeReadQueue()
     }
 
     init(
@@ -227,18 +228,29 @@ public actor PosixUDPChannel {
         self.remoteAddressFamily = remoteAddressFamily
         self.enableReusePort = enableReusePort
         self.adoptedLabel = nil
+        self.readQueue = Self.makeReadQueue()
     }
 
     /// Wrap a connected datagram socket of any family, such as one end of an
     /// AF_UNIX socketpair. The channel owns `fd` and closes it.
     public init(adoptingConnectedDescriptor fd: Int32, label: String) {
+        self.init(
+            adoptingConnectedDescriptor: fd, label: label, readQueue: Self.makeReadQueue())
+    }
+
+    init(adoptingConnectedDescriptor fd: Int32, label: String, readQueue: DispatchQueue) {
         self.requestedLocalPort = nil
         self.remoteHost = nil
         self.remotePort = nil
         self.remoteAddressFamily = nil
         self.enableReusePort = false
         self.adoptedLabel = label
+        self.readQueue = readQueue
         self.fd = fd
+    }
+
+    private static func makeReadQueue() -> DispatchQueue {
+        DispatchQueue(label: "com.rootshell.vnc.udp.read", qos: .userInitiated)
     }
 
     // MARK: - Lifecycle
@@ -417,9 +429,15 @@ public actor PosixUDPChannel {
         guard !closed else { return }
         closed = true
         log.info("Closing POSIX UDP channel")
-        readSource?.cancel()
-        readSource = nil
-        closeFD()
+        if let readSource {
+            // The source closes the descriptor when its handler has let go
+            // of it.
+            readSource.cancel()
+            self.readSource = nil
+            fd = -1
+        } else {
+            closeFD()
+        }
 
         stateLock.lock()
         lockedClosed = true
@@ -473,6 +491,13 @@ public actor PosixUDPChannel {
             if !batch.isEmpty {
                 self?.publishBatchInOrder(batch)
             }
+        }
+        // Not closed by `close()`, which can be called in the middle of the
+        // reads above. The number of a closed descriptor is the first to be
+        // given out again, and those reads then took what was meant for the
+        // socket that got it.
+        source.setCancelHandler {
+            Darwin.close(capturedFD)
         }
         readSource = source
         source.resume()

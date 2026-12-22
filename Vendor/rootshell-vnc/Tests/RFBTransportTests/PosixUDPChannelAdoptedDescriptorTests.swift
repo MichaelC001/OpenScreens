@@ -29,6 +29,39 @@ final class PosixUDPChannelAdoptedDescriptorTests: XCTestCase {
         await channel.close()
     }
 
+    /// The read source may be reading when the channel is closed. The number
+    /// of a closed descriptor is the first to be given out again, so closed
+    /// under a read, what was read next came from whatever was opened after
+    /// it: the socket of the next connection, for one.
+    func testTheDescriptorStaysOpenUntilItsReaderIsDone() async throws {
+        var fds: [Int32] = [-1, -1]
+        XCTAssertEqual(socketpair(AF_UNIX, SOCK_DGRAM, 0, &fds), 0)
+        let peer = fds[1]
+        defer { close(peer) }
+        func peerCanSend() -> Bool {
+            Darwin.send(peer, [UInt8(1)], 1, 0) == 1
+        }
+
+        let readQueue = DispatchQueue(label: "test.udp.read")
+        let channel = PosixUDPChannel(
+            adoptingConnectedDescriptor: fds[0], label: "pair", readQueue: readQueue)
+        try await channel.start()
+
+        // A read is under way for as long as its queue is held.
+        let readMayEnd = DispatchSemaphore(value: 0)
+        readQueue.async { readMayEnd.wait() }
+        await channel.close()
+        XCTAssertTrue(peerCanSend(), "the descriptor was closed under its reader")
+
+        readMayEnd.signal()
+        readQueue.sync {}
+        // The source is told on its queue, after what was already there.
+        for _ in 0..<200 where peerCanSend() {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        XCTAssertFalse(peerCanSend(), "the descriptor was never closed")
+    }
+
     func testStartAfterCloseThrows() async {
         var fds: [Int32] = [-1, -1]
         XCTAssertEqual(socketpair(AF_UNIX, SOCK_DGRAM, 0, &fds), 0)
