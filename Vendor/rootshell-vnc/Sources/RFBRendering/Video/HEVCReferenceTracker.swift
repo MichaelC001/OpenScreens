@@ -338,6 +338,15 @@ struct HEVCShortTermReferenceSet: Equatable {
     var negative: [Entry] = []
     var positive: [Entry] = []
 
+    /// A distance in picture order, which is sent less one. The standard has
+    /// them below 2^15 (7.4.8). The number they are sent as can hold 2^32,
+    /// and is whatever the other computer put there.
+    private static func distance(_ reader: inout HEVCBitReader) throws -> Int32 {
+        let coded = try reader.ue()
+        guard coded < 1 << 15 else { throw HEVCParseError.malformed }
+        return Int32(coded) + 1
+    }
+
     static func parse(
         index: Int,
         setCount: Int,
@@ -355,12 +364,12 @@ struct HEVCShortTermReferenceSet: Equatable {
             var set = HEVCShortTermReferenceSet()
             var order: Int32 = 0
             for _ in 0..<negativeCount {
-                order -= Int32(try reader.ue()) + 1
+                order -= try distance(&reader)
                 set.negative.append(Entry(delta: order, used: try reader.flag()))
             }
             order = 0
             for _ in 0..<positiveCount {
-                order += Int32(try reader.ue()) + 1
+                order += try distance(&reader)
                 set.positive.append(Entry(delta: order, used: try reader.flag()))
             }
             return set
@@ -373,7 +382,7 @@ struct HEVCShortTermReferenceSet: Equatable {
         let referenceIndex = index - deltaIndex
         guard sets.indices.contains(referenceIndex) else { throw HEVCParseError.malformed }
         let sign = try reader.bit()
-        let magnitude = Int32(try reader.ue()) + 1
+        let magnitude = try distance(&reader)
         let deltaRPS = sign == 1 ? -magnitude : magnitude
         let reference = sets[referenceIndex]
         let count = reference.negative.count + reference.positive.count
@@ -444,6 +453,13 @@ struct HEVCSequenceParameters: Equatable {
     let longTermUsed: [Bool]
     let temporalMotionVectorPrediction: Bool
 
+    /// The most samples a picture has at the highest level the standard sets
+    /// limits for, 7.2, and the longest side one of those has (A.4.1). A
+    /// stand-in for a picture is made block by block, so what a stream says
+    /// its size is has to be a size.
+    private static let maximumSamples = 142_606_336
+    private static let maximumSide = 33_776
+
     /// Chroma as the slice header and slice data see it: none with separate
     /// colour planes.
     var chromaArrayType: UInt32 { separateColourPlanes ? 0 : chromaFormat }
@@ -480,7 +496,8 @@ struct HEVCSequenceParameters: Equatable {
         log2MinimumCodingBlock = Int(try reader.ue()) + 3
         log2CodingTreeBlock = log2MinimumCodingBlock + Int(try reader.ue())
         guard (3...6).contains(log2MinimumCodingBlock), (4...6).contains(log2CodingTreeBlock),
-              width > 0, height > 0,
+              (1...Self.maximumSide).contains(width), (1...Self.maximumSide).contains(height),
+              width * height <= Self.maximumSamples,
               width % (1 << log2MinimumCodingBlock) == 0,
               height % (1 << log2MinimumCodingBlock) == 0 else { throw HEVCParseError.malformed }
         for _ in 0..<4 { _ = try reader.ue() }  // transform sizes and depths
