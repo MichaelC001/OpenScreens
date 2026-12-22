@@ -76,7 +76,7 @@ enum Update {
                 let data = try r.bytes(size, "a fast-path update")
                 switch fragmentation {
                 case 0:  // single
-                    updates.append(try Update.parseFastPath(code: code, Data(data)))
+                    updates += try Update.parseFastPath(code: code, Data(data))
                 case 2:  // first
                     fragments[code] = nil
                     try keep(data, of: code)
@@ -88,29 +88,29 @@ enum Update {
                         throw RDPError.malformed("a last fragment with no first one")
                     }
                     whole.append(data)
-                    updates.append(try Update.parseFastPath(code: code, whole))
+                    updates += try Update.parseFastPath(code: code, whole)
                 }
             }
             return updates
         }
     }
 
-    static func parseFastPath(code: UInt8, _ data: Data) throws -> Update {
+    static func parseFastPath(code: UInt8, _ data: Data) throws -> [Update] {
         var r = WireReader(data)
         switch code {
-        case 0x1: return try parseBitmapUpdate(&r)
-        case 0x2: return try parsePalette(&r)
+        case 0x1: return [try parseBitmapUpdate(&r)]
+        case 0x2: return [try parsePalette(&r)]
         case 0x4: return try parseSurfaceCommands(&r)
-        case 0x5: return .pointerHidden
-        case 0x6: return .pointerDefault
-        case 0x8: return .pointerPosition(x: Int(try r.u16le()), y: Int(try r.u16le()))
-        case 0x9: return try parseColorPointer(&r, bitsPerPixel: 24)
-        case 0xA: return .cachedPointer(index: Int(try r.u16le()))
+        case 0x5: return [.pointerHidden]
+        case 0x6: return [.pointerDefault]
+        case 0x8: return [.pointerPosition(x: Int(try r.u16le()), y: Int(try r.u16le()))]
+        case 0x9: return [try parseColorPointer(&r, bitsPerPixel: 24)]
+        case 0xA: return [.cachedPointer(index: Int(try r.u16le()))]
         case 0xB:
             let bitsPerPixel = Int(try r.u16le("the pointer depth"))
-            return try parseColorPointer(&r, bitsPerPixel: bitsPerPixel)
-        case 0xC: return try parseLargePointer(&r)
-        default: return .ignored   // orders, synchronize
+            return [try parseColorPointer(&r, bitsPerPixel: bitsPerPixel)]
+        case 0xC: return [try parseLargePointer(&r)]
+        default: return []   // orders, synchronize
         }
     }
 
@@ -204,10 +204,10 @@ enum Update {
 
     // MARK: Surface commands
 
-    static func parseSurfaceCommands(_ r: inout WireReader) throws -> Update {
-        // A fast-path update carries one or more; the first that draws wins
-        // the return, and frame markers matter most.
-        var result: Update = .ignored
+    /// One update carries one or more of these: a whole frame, say, from the
+    /// marker it starts with to the one it ends with.
+    static func parseSurfaceCommands(_ r: inout WireReader) throws -> [Update] {
+        var updates: [Update] = []
         while r.remaining >= 2 {
             let type = try r.u16le("a surface command")
             switch type {
@@ -222,18 +222,18 @@ enum Update {
                 let length = Int(try r.u32le())
                 if flags & 0x01 != 0 { try r.skip(24) }
                 let data = try r.bytes(length, "surface bits")
-                result = .surfaceBits(
+                updates.append(.surfaceBits(
                     destination: RDPRect(x: left, y: top, width: right - left, height: bottom - top),
-                    codec: codec, bitsPerPixel: bitsPerPixel, width: width, height: height, data: data)
+                    codec: codec, bitsPerPixel: bitsPerPixel, width: width, height: height, data: data))
             case 0x0004:
                 let action = try r.u16le()
                 let frame = try r.u32le()
-                result = .frameMarker(begins: action == 0, frame: frame)
+                updates.append(.frameMarker(begins: action == 0, frame: frame))
             default:
                 throw RDPError.unsupported("surface command \(type)")
             }
         }
-        return result
+        return updates
     }
 
     // MARK: Pointers

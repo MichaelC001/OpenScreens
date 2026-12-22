@@ -255,7 +255,7 @@ struct UpdateTests {
         w.u16le(10); w.u16le(20); w.u16le(13); w.u16le(21)      // 4 by 2 at 10, 20
         w.u16le(4); w.u16le(2); w.u16le(32); w.u16le(0x0401); w.u16le(3)
         w.bytes([0x20, 0, 0])
-        guard case .bitmaps(let bitmaps) = try Update.parseFastPath(code: 0x1, w.data) else {
+        guard case .bitmaps(let bitmaps)? = try Update.parseFastPath(code: 0x1, w.data).first else {
             Issue.record("not a bitmap update")
             return
         }
@@ -268,7 +268,7 @@ struct UpdateTests {
     @Test func framesAreMarked() throws {
         var w = WireWriter()
         w.u16le(0x0004); w.u16le(1); w.u32le(7)
-        guard case .frameMarker(let begins, let frame) = try Update.parseFastPath(code: 0x4, w.data) else {
+        guard case .frameMarker(let begins, let frame)? = try Update.parseFastPath(code: 0x4, w.data).first else {
             Issue.record("not a frame marker")
             return
         }

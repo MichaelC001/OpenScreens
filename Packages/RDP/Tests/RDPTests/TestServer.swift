@@ -267,6 +267,25 @@ actor TestServer {
         try await sendUpdates([(0x1, Array(body.data))])
     }
 
+    /// Surface commands, one or more of which make an update of code 4: the
+    /// start or the end of a frame, and pixels as they are.
+    static func frameMarker(begins: Bool, _ frame: UInt32) -> [UInt8] {
+        var w = WireWriter()
+        w.u16le(0x0004); w.u16le(begins ? 0 : 1); w.u32le(frame)
+        return Array(w.data)
+    }
+
+    static func surfaceBits(_ rect: RDPRect, bgra: [UInt8]) -> [UInt8] {
+        var w = WireWriter()
+        w.u16le(0x0001)
+        w.u16le(UInt16(rect.x)); w.u16le(UInt16(rect.y))
+        w.u16le(UInt16(rect.x + rect.width)); w.u16le(UInt16(rect.y + rect.height))
+        w.u8(32); w.zeros(3)
+        w.u16le(UInt16(rect.width)); w.u16le(UInt16(rect.height)); w.u32le(UInt32(bgra.count))
+        w.bytes(bgra)
+        return Array(w.data)
+    }
+
     func sendX224(_ payload: [UInt8]) async throws { try await send(Array(X224.data(payload))) }
 
     func send(_ bytes: [UInt8]) async throws {

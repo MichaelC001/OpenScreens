@@ -205,6 +205,42 @@ struct SessionTests {
         await session.client.disconnect()
     }
 
+    // MARK: Pictures
+
+    /// The next frame the client says it is done with.
+    private func acknowledgedFrame(_ server: TestServer) async throws -> UInt8? {
+        while true {
+            guard case .shareData(SharePDU.DataType.frameAcknowledge.rawValue, let body) = try await server.next() else { continue }
+            return body.first
+        }
+    }
+
+    @Test func aWholeFrameMayComeInOneUpdate() async throws {
+        let session = try await TestSession.start()
+        let rect = RDPRect(x: 3, y: 5, width: 4, height: 2)
+        let pixels = [UInt8](0..<32)
+        try await session.server.sendUpdates([(0x4, TestServer.frameMarker(begins: true, 7)
+            + TestServer.surfaceBits(rect, bgra: pixels) + TestServer.frameMarker(begins: false, 7))])
+        #expect(await session.events.include { if case .picture = $0 { true } else { false } })
+        let updates = await session.client.takeUpdates()
+        #expect(updates.map(\.0) == [rect])
+        #expect(updates.map(\.1) == [Data(pixels)])
+        #expect(try await acknowledgedFrame(session.server) == 7)
+        await session.client.disconnect()
+    }
+
+    @Test func aFrameMayEndWhereTheNextBegins() async throws {
+        let session = try await TestSession.start()
+        try await session.server.sendUpdates([(0x4, TestServer.frameMarker(begins: true, 1))])
+        try await session.server.sendUpdates([(0x4, TestServer.surfaceBits(
+            RDPRect(x: 0, y: 0, width: 1, height: 1), bgra: [1, 2, 3, 4]))])
+        try await session.server.sendUpdates([(
+            0x4, TestServer.frameMarker(begins: false, 1) + TestServer.frameMarker(begins: true, 2))])
+        #expect(await session.events.include(within: .seconds(2)) { if case .picture = $0 { true } else { false } })
+        #expect(await session.client.takeUpdates().count == 1)
+        await session.client.disconnect()
+    }
+
     // MARK: The clipboard
 
     /// A session whose PC may ask for this text.
