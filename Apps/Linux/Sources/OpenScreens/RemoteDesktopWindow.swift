@@ -123,20 +123,20 @@ final class RemoteDesktopWindow: @unchecked Sendable {
                 guard let self else { return }
                 switch event {
                 case .phase(let phase):
-                    onGtk { self.showStatus(Messages.phase(phase)) }
+                    whileOpen { self.showStatus(Messages.phase(phase)) }
                 case .desktop(let width, let height):
-                    onGtk { self.makeDesktop(width: width, height: height) }
+                    whileOpen { self.makeDesktop(width: width, height: height) }
                 case .picture:
                     let updates = await client.takeUpdates()
-                    onGtk { self.apply(updates) }
+                    whileOpen { self.apply(updates) }
                 case .pointer(let update):
-                    onGtk { self.setPointer(update) }
+                    whileOpen { self.setPointer(update) }
                 case .clipboardText(let text):
-                    onGtk { self.setLocalClipboard(text) }
+                    whileOpen { self.setLocalClipboard(text) }
                 case .bell:
-                    onGtk { gtk_widget_error_bell(self.area) }
+                    whileOpen { gtk_widget_error_bell(self.area) }
                 case .ended(let error):
-                    onGtk { self.end(error) }
+                    whileOpen { self.end(error) }
                     return
                 }
             }
@@ -146,9 +146,16 @@ final class RemoteDesktopWindow: @unchecked Sendable {
                 try await client.connect()
             } catch {
                 guard let self else { return }
-                onGtk { self.end(error) }
+                whileOpen { self.end(error) }
             }
         }
+    }
+
+    /// Runs `body` on GTK's thread, unless the window has been closed by then:
+    /// its widgets are gone with it, and what the PC sent may still be waiting
+    /// for its turn.
+    private func whileOpen(_ body: @escaping @Sendable () -> Void) {
+        onGtk { if !self.closed { body() } }
     }
 
     /// The screen's scale, and the same in percent for Windows: 1.5 and 150
@@ -178,7 +185,10 @@ final class RemoteDesktopWindow: @unchecked Sendable {
         let known = Store.load().knownHosts[key]
         if known == fingerprint { return true }
         let answer = await withCheckedContinuation { (continuation: CheckedContinuation<Bool, Never>) in
-            onGtk { self.ask(fingerprint: fingerprint, changed: known != nil) { continuation.resume(returning: $0) } }
+            onGtk {
+                guard !self.closed else { return continuation.resume(returning: false) }
+                self.ask(fingerprint: fingerprint, changed: known != nil) { continuation.resume(returning: $0) }
+            }
         }
         if answer {
             var settings = Store.load()
@@ -461,13 +471,14 @@ final class RemoteDesktopWindow: @unchecked Sendable {
         guard !ended else { return }
         ended = true
         input?.finish()
-        guard let error, !closed else { return }
+        guard let error else { return }
         gtk_label_set_text(cgtk_label(object(status)), Messages.describe(error))
         gtk_widget_set_visible(status, 1)
     }
 
     private func close() {
         closed = true
+        ended = true
         input?.finish()
         if let client { Task { await client.disconnect() } }
     }
