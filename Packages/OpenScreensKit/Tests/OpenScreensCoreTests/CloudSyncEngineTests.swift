@@ -1288,7 +1288,44 @@ struct CloudSyncEngineTests {
                 let computers = library.computers.sorted { $0.name < $1.name }
                 let groups = library.groups.sorted { $0.name < $1.name }
                 counter += 1
-                switch Int.random(in: 0..<13, using: &random) {
+                switch Int.random(in: 0..<19, using: &random) {
+                case 13:
+                    if let moved = library.computers.indices.randomElement(using: &random) {
+                        library.move(
+                            library.computers.map(\.id), fromOffsets: [moved],
+                            toOffset: Int.random(in: 0...library.computers.count, using: &random))
+                    }
+                case 14:
+                    if let moved = library.groups.indices.randomElement(using: &random) {
+                        library.moveGroups(
+                            fromOffsets: [moved],
+                            toOffset: Int.random(in: 0...library.groups.count, using: &random))
+                    }
+                case 15:
+                    if let target = groups.randomElement(using: &random) {
+                        library.addGroupTag("Tag \(counter)", to: target.id)
+                    }
+                case 16:
+                    if let target = groups.randomElement(using: &random), let tag = target.tags.first {
+                        library.removeGroupTag(tag, from: target.id)
+                    }
+                case 17:
+                    if let target = computers.randomElement(using: &random) {
+                        library.update(target.id) { $0.settings.usesNativeTouch.toggle() }
+                    }
+                case 18:
+                    // A device on an older version hands on what it was
+                    // given, or changes it, without what it does not know.
+                    let items = cloud.server.keys.filter { $0.hasPrefix("c.") || $0.hasPrefix("g.") }
+                    let named = try items.map { key in
+                        let fields = try JSONSerialization.jsonObject(with: cloud.server[key]!) as? [String: Any]
+                        return (key: key, name: try #require(fields?["name"] as? String))
+                    }
+                    if let item = named.sorted(by: { $0.name < $1.name }).randomElement(using: &random) {
+                        try cloud.rewrite(item.key) {
+                            try asWrittenBeforeGroupTags($0, modifiedAt: random.chance(0.5) ? .now : nil)
+                        }
+                    }
                 case 10, 11:
                     // Not an edit, and has to reach every device all the same.
                     if let target = computers.randomElement(using: &random) {
@@ -1786,6 +1823,69 @@ struct CloudSyncEngineTests {
         }
         // The phone still knows it was connected.
         #expect(phone.library.computer(studio.id)?.lastConnectedAt != nil)
+    }
+
+    enum Rearrangement: CaseIterable {
+        case draggingAComputer, clearingRecents, deletingAGroup, draggingAGroup
+    }
+
+    /// Nor is putting things in another order, or tidying up. Each of these
+    /// changes many computers at once, and from a device that has not caught
+    /// up they must not undo what was done to them on another.
+    @Test(arguments: Rearrangement.allCases)
+    func rearrangingOnADeviceThatIsBehindUndoesNothing(_ rearrangement: Rearrangement) throws {
+        let cloud = SimulatedCloud()
+        let mac = cloud.addDevice(), phone = cloud.addDevice()
+        let work = mac.library.addGroup(named: "Work"), home = mac.library.addGroup(named: "Home")
+        let computers = ["Studio", "Server", "Mini", "Pi"].map { name in
+            var new = computer(name)
+            new.groupID = work.id
+            return mac.library.add(new)
+        }
+        for computer in computers { mac.library.markConnected(computer.id) }
+        cloud.settle()
+
+        tick()
+        mac.library.update(computers[0].id) { $0.host = "10.0.0.7" }
+        mac.library.delete(computers[1].id)
+        var renamed = home
+        renamed.name = "Upstairs"
+        mac.library.update(renamed)
+        tick()
+        // The phone has not heard of any of it.
+        let library = phone.library
+        switch rearrangement {
+        case .draggingAComputer:
+            library.move(library.computers.map(\.id), moving: computers[3].id, to: computers[0].id)
+        case .clearingRecents:
+            library.clearRecents()
+        case .deletingAGroup:
+            library.deleteGroup(work.id)
+        case .draggingAGroup:
+            library.moveGroups(fromOffsets: [1], toOffset: 0)
+        }
+        cloud.exchange(uploadOrder: [mac, phone])
+        cloud.settle()
+
+        #expect(cloud.hasConverged)
+        for device in cloud.devices {
+            #expect(device.library.computer(computers[0].id)?.host == "10.0.0.7")
+            #expect(device.library.computer(computers[1].id) == nil)
+            #expect(device.library.group(home.id)?.name == "Upstairs")
+        }
+        // What was done on the phone still reaches the Mac, where nothing
+        // newer stands against it.
+        switch rearrangement {
+        case .draggingAComputer:
+            #expect(mac.library.computer(computers[3].id)?.sortIndex == 0)
+        case .clearingRecents:
+            #expect(mac.library.recents.isEmpty)
+        case .deletingAGroup:
+            #expect(mac.library.group(work.id) == nil)
+            #expect(mac.library.computers.allSatisfy { mac.library.group(of: $0) == nil })
+        case .draggingAGroup:
+            #expect(mac.library.group(work.id)?.sortIndex == 1)
+        }
     }
 
     // MARK: - Devices on different versions

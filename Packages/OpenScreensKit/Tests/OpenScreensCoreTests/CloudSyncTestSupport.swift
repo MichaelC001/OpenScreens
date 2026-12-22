@@ -217,6 +217,12 @@ final class SimulatedCloud {
         return device
     }
 
+    /// Changes a record in iCloud itself, as a device that is not simulated
+    /// here would.
+    func rewrite(_ key: String, _ change: (Data) throws -> Data) rethrows {
+        if let record = server[key] { server[key] = try change(record) }
+    }
+
     /// One round trip: every device uploads what it changed, then every
     /// device downloads what is new to it and its engine is told.
     ///

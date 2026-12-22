@@ -168,6 +168,21 @@ public final class LibraryStore {
         return max(now, previous.nextMoment)
     }
 
+    /// A modification time for a change to where something is kept, and not
+    /// to what it says: its place in the list, its group having gone, the
+    /// record of when it was last connected to having been cleared.
+    ///
+    /// Such a change reaches a good many items at once, most of which nobody
+    /// was looking at. Stamped with the time of day by a device that has not
+    /// caught up, it would outrank everything done to them elsewhere since:
+    /// one card dragged on an iPad that had been away put back every address
+    /// changed on the Mac in the meantime, and every computer deleted there.
+    /// So it is stamped just after the copy it was made from. It counts for
+    /// that copy, wherever it is, and for nothing newer.
+    private static func stampForArranging(after previous: Date) -> Date {
+        previous.nextMoment
+    }
+
     // MARK: - Computers
 
     @discardableResult
@@ -291,7 +306,7 @@ public final class LibraryStore {
             // Remembered, so that a copy elsewhere that still has the
             // connection does not bring it back.
             computers[index].connectionsClearedAt = Self.stamp(after: connected, now: now)
-            computers[index].modifiedAt = Self.stamp(after: computers[index].modifiedAt, now: now)
+            computers[index].modifiedAt = Self.stampForArranging(after: computers[index].modifiedAt)
             changed = true
         }
         if changed { didChange() }
@@ -334,7 +349,7 @@ public final class LibraryStore {
             guard let position = positions[computers[index].id],
                   computers[index].sortIndex != position else { continue }
             computers[index].sortIndex = position
-            computers[index].modifiedAt = Self.stamp(after: computers[index].modifiedAt)
+            computers[index].modifiedAt = Self.stampForArranging(after: computers[index].modifiedAt)
         }
         computers.sort(by: Computer.precedesInLibrary)
         didChange()
@@ -387,7 +402,7 @@ public final class LibraryStore {
         groups.removeAll { $0.id == id }
         for index in computers.indices where computers[index].groupID == id {
             computers[index].groupID = nil
-            computers[index].modifiedAt = Self.stamp(after: computers[index].modifiedAt)
+            computers[index].modifiedAt = Self.stampForArranging(after: computers[index].modifiedAt)
         }
         didChange()
     }
@@ -400,7 +415,7 @@ public final class LibraryStore {
         order.insert(contentsOf: moving, at: min(max(0, adjustedTarget), order.count))
         for index in order.indices where order[index].sortIndex != index {
             order[index].sortIndex = index
-            order[index].modifiedAt = Self.stamp(after: order[index].modifiedAt)
+            order[index].modifiedAt = Self.stampForArranging(after: order[index].modifiedAt)
         }
         groups = order
         didChange()
