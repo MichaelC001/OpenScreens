@@ -258,6 +258,10 @@ public final class FramebufferRenderer: @unchecked Sendable {
 /// four persistent zlib streams with fill, palette, gradient and JPEG
 /// subencodings, which lets a server send photographic/animated areas without
 /// blocking later small UI updates behind a lossless full-screen rectangle.
+///
+/// Pixels are written straight into the framebuffer. A 4K screen is eight
+/// million of them, and put together one at a time in a buffer of their own
+/// they took a third of a second.
 final class TightEncodingRenderer {
     private var inflaters: [RFBZlibStreamInflater?] = (0..<4).map { _ in
         try? RFBZlibStreamInflater()
@@ -300,14 +304,26 @@ final class TightEncodingRenderer {
             }
             try renderJPEG(
                 Data(data[offset..<offset + length]), rect: rect,
-                to: framebuffer)
+                to: framebuffer, pixelFormat: pixelFormat)
 
         case 0...7:
-            try renderBasic(
-                compression: compression, rect: rect, data: data,
-                offset: &offset, tightPixelSize: tightPixelSize,
-                compact: compact, to: framebuffer,
-                pixelFormat: pixelFormat)
+            switch framebuffer.bytesPerPixel {
+            case 4:
+                try renderBasic(
+                    compression: compression, rect: rect, data: data,
+                    offset: &offset, tightPixelSize: tightPixelSize,
+                    compact: compact, to: framebuffer,
+                    pixelFormat: pixelFormat, as: UInt32.self)
+            case 2:
+                try renderBasic(
+                    compression: compression, rect: rect, data: data,
+                    offset: &offset, tightPixelSize: tightPixelSize,
+                    compact: compact, to: framebuffer,
+                    pixelFormat: pixelFormat, as: UInt16.self)
+            default:
+                throw RenderingError.invalidTileData(
+                    "Tight requires 16 or 32 bits per pixel")
+            }
 
         default:
             throw RenderingError.invalidTileData(
@@ -315,7 +331,7 @@ final class TightEncodingRenderer {
         }
     }
 
-    private func renderBasic(
+    private func renderBasic<Pixel: FixedWidthInteger>(
         compression: UInt8,
         rect: FramebufferRect,
         data: Data,
@@ -323,7 +339,8 @@ final class TightEncodingRenderer {
         tightPixelSize: Int,
         compact: Bool,
         to framebuffer: Framebuffer,
-        pixelFormat: PixelFormat
+        pixelFormat: PixelFormat,
+        as _: Pixel.Type
     ) throws {
         var filter: UInt8 = 0
         if compression & 0x04 != 0 {
@@ -336,26 +353,30 @@ final class TightEncodingRenderer {
 
         let width = Int(rect.width)
         let height = Int(rect.height)
-        var palette: [Data] = []
-        let uncompressedSize: Int
-        if filter == 1 {
+        var palette: [Pixel] = []
+        let bytesPerRow: Int
+        switch filter {
+        case 0, 2:
+            bytesPerRow = width * tightPixelSize
+        case 1:
             guard offset < data.endIndex else {
                 throw RenderingError.insufficientData(expected: 1, got: 0)
             }
             let count = Int(data[offset]) + 1
             offset += 1
-            palette.reserveCapacity(count)
+            palette.reserveCapacity(256)
             for _ in 0..<count {
-                palette.append(try readPixel(
+                let pixel = try readPixel(
                     data, offset: &offset, size: tightPixelSize,
-                    compact: compact))
+                    compact: compact)
+                palette.append(pixel.withUnsafeBytes { $0.loadUnaligned(as: Pixel.self) })
             }
-            uncompressedSize = count == 2
-                ? ((width + 7) / 8) * height
-                : width * height
-        } else {
-            uncompressedSize = width * height * tightPixelSize
+            bytesPerRow = count == 2 ? (width + 7) / 8 : width
+        default:
+            throw RenderingError.invalidTileData(
+                "Unsupported Tight filter \(filter)")
         }
+        let uncompressedSize = bytesPerRow * height
 
         let filtered: Data
         if uncompressedSize < 12 {
@@ -386,47 +407,190 @@ final class TightEncodingRenderer {
             }
         }
 
-        let pixels: Data
-        switch filter {
-        case 0:
-            pixels = compact
-                ? expandCompactRGB(filtered, pixelCount: width * height)
-                : filtered
-        case 1:
-            pixels = try expandPalette(
-                filtered, palette: palette, width: width, height: height,
-                bytesPerPixel: framebuffer.bytesPerPixel)
-        case 2:
-            guard compact else {
-                throw RenderingError.invalidTileData(
-                    "Tight gradient requires 24-bit true color")
+        filtered.withUnsafeBytes { bytes in
+            guard let source = bytes.baseAddress?.assumingMemoryBound(to: UInt8.self) else { return }
+            switch filter {
+            case 1 where palette.count == 2:
+                writeTwoColours(palette, source, bytesPerRow: bytesPerRow, rect: rect, to: framebuffer)
+            case 1:
+                writePalette(palette, source, bytesPerRow: bytesPerRow, rect: rect, to: framebuffer)
+            case 2:
+                writeGradient(
+                    source, bytesPerRow: bytesPerRow, compact: compact, rect: rect,
+                    to: framebuffer, pixelFormat: pixelFormat, as: Pixel.self)
+            default:
+                writePixels(
+                    source, bytesPerRow: bytesPerRow, compact: compact, rect: rect,
+                    to: framebuffer, as: Pixel.self)
             }
-            pixels = decodeGradient(filtered, width: width, height: height)
-        default:
-            throw RenderingError.invalidTileData(
-                "Unsupported Tight filter \(filter)")
         }
-
-        framebuffer.update(
-            x: Int(rect.x), y: Int(rect.y), width: width, height: height,
-            data: pixels)
     }
 
+    // MARK: Filters
+
+    /// Hands `body` each row of the rectangle that lies on the framebuffer,
+    /// as far as it does.
+    private func forEachRow<Pixel: FixedWidthInteger>(
+        of rect: FramebufferRect,
+        in framebuffer: Framebuffer,
+        _ body: (_ row: Int, _ pixels: UnsafeMutablePointer<Pixel>, _ count: Int) -> Void
+    ) {
+        framebuffer.withUnsafeMutablePixelBytes { base, width, height, bytesPerRow, bytesPerPixel in
+            let columns = min(Int(rect.width), width - Int(rect.x))
+            let rows = min(Int(rect.height), height - Int(rect.y))
+            guard columns > 0, rows > 0,
+                  bytesPerPixel == MemoryLayout<Pixel>.size else { return }
+            let start = base + Int(rect.y) * bytesPerRow + Int(rect.x) * bytesPerPixel
+            for row in 0..<rows {
+                body(
+                    row,
+                    (start + row * bytesPerRow).assumingMemoryBound(to: Pixel.self),
+                    columns)
+            }
+        }
+    }
+
+    private func writePixels<Pixel: FixedWidthInteger>(
+        _ source: UnsafePointer<UInt8>,
+        bytesPerRow: Int,
+        compact: Bool,
+        rect: FramebufferRect,
+        to framebuffer: Framebuffer,
+        as _: Pixel.Type
+    ) {
+        forEachRow(of: rect, in: framebuffer) { (row, pixels: UnsafeMutablePointer<Pixel>, count) in
+            let line = source + row * bytesPerRow
+            guard compact else {
+                memcpy(pixels, line, count * MemoryLayout<Pixel>.size)
+                return
+            }
+            for column in 0..<count {
+                pixels[column] = Self.compactPixel(line + column * 3)
+            }
+        }
+    }
+
+    private func writeTwoColours<Pixel: FixedWidthInteger>(
+        _ palette: [Pixel],
+        _ source: UnsafePointer<UInt8>,
+        bytesPerRow: Int,
+        rect: FramebufferRect,
+        to framebuffer: Framebuffer
+    ) {
+        let first = palette[0]
+        let difference = palette[0] ^ palette[1]
+        forEachRow(of: rect, in: framebuffer) { (row, pixels: UnsafeMutablePointer<Pixel>, count) in
+            let line = source + row * bytesPerRow
+            for column in 0..<count {
+                // The leftmost pixel is the most significant bit. Taken off
+                // zero, it is a mask of all ones or none.
+                let bit = Pixel(truncatingIfNeeded: line[column >> 3] >> UInt8(7 - column & 7) & 1)
+                pixels[column] = first ^ (difference & (0 &- bit))
+            }
+        }
+    }
+
+    private func writePalette<Pixel: FixedWidthInteger>(
+        _ palette: [Pixel],
+        _ source: UnsafePointer<UInt8>,
+        bytesPerRow: Int,
+        rect: FramebufferRect,
+        to framebuffer: Framebuffer
+    ) {
+        guard let last = palette.last else { return }
+        // A whole table, so that no index needs looking at. One past the end
+        // of the palette stands for its last colour.
+        let table = palette + [Pixel](repeating: last, count: 256 - palette.count)
+        table.withUnsafeBufferPointer { table in
+            forEachRow(of: rect, in: framebuffer) { (row, pixels: UnsafeMutablePointer<Pixel>, count) in
+                let line = source + row * bytesPerRow
+                for column in 0..<count {
+                    pixels[column] = table[Int(line[column])]
+                }
+            }
+        }
+    }
+
+    /// What arrives is the difference from a guess: each colour of the pixel
+    /// to the left and of the one above, less that of the one between them,
+    /// and no less than none nor more than the most there can be.
+    private func writeGradient<Pixel: FixedWidthInteger>(
+        _ source: UnsafePointer<UInt8>,
+        bytesPerRow: Int,
+        compact: Bool,
+        rect: FramebufferRect,
+        to framebuffer: Framebuffer,
+        pixelFormat: PixelFormat,
+        as _: Pixel.Type
+    ) {
+        let red = Pixel(truncatingIfNeeded: pixelFormat.redShift)
+        let green = Pixel(truncatingIfNeeded: pixelFormat.greenShift)
+        let blue = Pixel(truncatingIfNeeded: pixelFormat.blueShift)
+        let most = SIMD4<Int16>(
+            Int16(truncatingIfNeeded: pixelFormat.redMax),
+            Int16(truncatingIfNeeded: pixelFormat.greenMax),
+            Int16(truncatingIfNeeded: pixelFormat.blueMax), 0)
+        // The row above, behind one pixel of nothing for the first to look at.
+        var above = [SIMD4<Int16>](repeating: .zero, count: Int(rect.width) + 1)
+        above.withUnsafeMutableBufferPointer { above in
+            forEachRow(of: rect, in: framebuffer) { (row, pixels: UnsafeMutablePointer<Pixel>, count) in
+                let line = source + row * bytesPerRow
+                var left = SIMD4<Int16>.zero
+                var aboveLeft = SIMD4<Int16>.zero
+                for column in 0..<count {
+                    let difference: SIMD4<Int16>
+                    if compact {
+                        let bytes = line + column * 3
+                        difference = SIMD4(Int16(bytes[0]), Int16(bytes[1]), Int16(bytes[2]), 0)
+                    } else {
+                        let value = UnsafeRawPointer(line).loadUnaligned(
+                            fromByteOffset: column * MemoryLayout<Pixel>.size, as: Pixel.self)
+                        difference = SIMD4(
+                            Int16(truncatingIfNeeded: value >> red),
+                            Int16(truncatingIfNeeded: value >> green),
+                            Int16(truncatingIfNeeded: value >> blue), 0)
+                    }
+                    let up = above[column + 1]
+                    let guess = (left &+ up &- aboveLeft).clamped(lowerBound: .zero, upperBound: most)
+                    let colours = (guess &+ difference) & most
+                    pixels[column] = compact
+                        ? Pixel(truncatingIfNeeded: Self.opaquePixel(
+                            red: UInt8(truncatingIfNeeded: colours[0]),
+                            green: UInt8(truncatingIfNeeded: colours[1]),
+                            blue: UInt8(truncatingIfNeeded: colours[2])))
+                        : Pixel(truncatingIfNeeded: colours[0]) << red
+                            | Pixel(truncatingIfNeeded: colours[1]) << green
+                            | Pixel(truncatingIfNeeded: colours[2]) << blue
+                    aboveLeft = up
+                    above[column + 1] = colours
+                    left = colours
+                }
+            }
+        }
+    }
+
+    // MARK: JPEG
+
+    /// A photograph. It is as large as its rectangle, and has eight bits to a
+    /// colour whatever the framebuffer has.
     private func renderJPEG(
         _ jpeg: Data,
         rect: FramebufferRect,
-        to framebuffer: Framebuffer
+        to framebuffer: Framebuffer,
+        pixelFormat: PixelFormat
     ) throws {
         guard let source = CGImageSourceCreateWithData(jpeg as CFData, nil),
               let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else {
             throw RenderingError.decompressionFailed("Invalid Tight JPEG image")
         }
-        guard framebuffer.bytesPerPixel == 4 else {
-            throw RenderingError.invalidTileData(
-                "Tight JPEG requires a 32-bit destination")
-        }
         let width = Int(rect.width)
         let height = Int(rect.height)
+        // Eight hundred bytes can say that they are a picture of any size,
+        // and it is drawn at that size before it is made to fit.
+        guard image.width == width, image.height == height else {
+            throw RenderingError.invalidTileData(
+                "Tight JPEG of \(image.width)x\(image.height) in a rectangle of \(width)x\(height)")
+        }
         var pixels = Data(count: width * height * 4)
         let created = pixels.withUnsafeMutableBytes { bytes -> Bool in
             guard let base = bytes.baseAddress,
@@ -436,8 +600,6 @@ final class TightEncodingRenderer {
                     space: CGColorSpaceCreateDeviceRGB(),
                     bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue
                         | CGBitmapInfo.byteOrder32Little.rawValue) else { return false }
-            context.translateBy(x: 0, y: CGFloat(height))
-            context.scaleBy(x: 1, y: -1)
             context.interpolationQuality = .none
             context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
             return true
@@ -446,90 +608,42 @@ final class TightEncodingRenderer {
             throw RenderingError.decompressionFailed(
                 "Could not create Tight JPEG bitmap")
         }
-        framebuffer.update(
-            x: Int(rect.x), y: Int(rect.y), width: width, height: height,
-            data: pixels)
-    }
-
-    private func expandPalette(
-        _ indices: Data,
-        palette: [Data],
-        width: Int,
-        height: Int,
-        bytesPerPixel: Int
-    ) throws -> Data {
-        guard !palette.isEmpty else {
-            throw RenderingError.invalidTileData("Empty Tight palette")
+        guard framebuffer.bytesPerPixel == 2 else {
+            framebuffer.update(
+                x: Int(rect.x), y: Int(rect.y), width: width, height: height,
+                data: pixels)
+            return
         }
-        var output = Data(capacity: width * height * bytesPerPixel)
-        if palette.count == 2 {
-            let rowBytes = (width + 7) / 8
-            guard indices.count >= rowBytes * height else {
-                throw RenderingError.insufficientData(
-                    expected: rowBytes * height, got: indices.count)
-            }
-            for row in 0..<height {
-                for column in 0..<width {
-                    let byte = indices[row * rowBytes + column / 8]
-                    let index = Int((byte >> (7 - column % 8)) & 1)
-                    output.append(palette[index])
+        /// Eight bits of a colour as the nearest of what the format has.
+        func table(most: UInt16, shift: UInt8) -> [UInt16] {
+            (0..<256).map { UInt16((UInt32($0) * UInt32(most) + 127) / 255) << shift }
+        }
+        let red = table(most: pixelFormat.redMax, shift: pixelFormat.redShift)
+        let green = table(most: pixelFormat.greenMax, shift: pixelFormat.greenShift)
+        let blue = table(most: pixelFormat.blueMax, shift: pixelFormat.blueShift)
+        pixels.withUnsafeBytes { bytes in
+            guard let source = bytes.baseAddress?.assumingMemoryBound(to: UInt8.self) else { return }
+            forEachRow(of: rect, in: framebuffer) { (row, pixels: UnsafeMutablePointer<UInt16>, count) in
+                let line = source + row * width * 4
+                for column in 0..<count {
+                    let bytes = line + column * 4
+                    pixels[column] = red[Int(bytes[2])] | green[Int(bytes[1])] | blue[Int(bytes[0])]
                 }
             }
-        } else {
-            guard indices.count >= width * height else {
-                throw RenderingError.insufficientData(
-                    expected: width * height, got: indices.count)
-            }
-            for index in indices.prefix(width * height) {
-                let paletteIndex = min(Int(index), palette.count - 1)
-                output.append(palette[paletteIndex])
-            }
         }
-        return output
     }
 
-    private func decodeGradient(
-        _ residuals: Data,
-        width: Int,
-        height: Int
-    ) -> Data {
-        var previous = [UInt8](repeating: 0, count: width * 3)
-        var current = [UInt8](repeating: 0, count: width * 3)
-        var output = Data(capacity: width * height * 4)
-        var source = residuals.startIndex
-        for _ in 0..<height {
-            for x in 0..<width {
-                for component in 0..<3 {
-                    let position = x * 3 + component
-                    let left = x == 0 ? 0 : Int(current[position - 3])
-                    let up = Int(previous[position])
-                    let upLeft = x == 0 ? 0 : Int(previous[position - 3])
-                    let estimate = min(max(left + up - upLeft, min(left, up)), max(left, up))
-                    current[position] = UInt8(truncatingIfNeeded:
-                        estimate + Int(residuals[source]))
-                    source += 1
-                }
-                output.append(current[x * 3 + 2]) // B
-                output.append(current[x * 3 + 1]) // G
-                output.append(current[x * 3])     // R
-                output.append(0xFF)
-            }
-            swap(&previous, &current)
-        }
-        return output
+    // MARK: Pixels
+
+    /// Red, green and blue, one byte each, as a pixel of the framebuffer.
+    @inline(__always)
+    private static func compactPixel<Pixel: FixedWidthInteger>(_ bytes: UnsafePointer<UInt8>) -> Pixel {
+        Pixel(truncatingIfNeeded: opaquePixel(red: bytes[0], green: bytes[1], blue: bytes[2]))
     }
 
-    private func expandCompactRGB(_ data: Data, pixelCount: Int) -> Data {
-        var output = Data(capacity: pixelCount * 4)
-        var offset = data.startIndex
-        for _ in 0..<pixelCount {
-            output.append(data[offset + 2])
-            output.append(data[offset + 1])
-            output.append(data[offset])
-            output.append(0xFF)
-            offset += 3
-        }
-        return output
+    @inline(__always)
+    private static func opaquePixel(red: UInt8, green: UInt8, blue: UInt8) -> UInt32 {
+        0xFF00_0000 | UInt32(red) << 16 | UInt32(green) << 8 | UInt32(blue)
     }
 
     private func readPixel(
@@ -716,313 +830,34 @@ final class ZRLEEncodingRenderer {
             && pixelFormat.depth <= 24
         let cpixelSize = usesCompactPixel ? 3 : pixelFormat.bytesPerPixel
 
-        var offset = tileData.startIndex
-        let rectX = Int(rect.x)
-        let rectY = Int(rect.y)
-        let rectW = Int(rect.width)
-        let rectH = Int(rect.height)
-
-        // This is the format negotiated by the production client and by
-        // ordinary 32-bit true-colour RFB servers. Decode straight from the
-        // inflated tile stream into the framebuffer under one lock instead of
-        // building a Data allocation per tile and locking once per tile/row.
-        if cpixelSize == 3 && framebuffer.bytesPerPixel == 4 {
-            try renderCompactBGRATiles(
-                tileData,
-                rectX: rectX,
-                rectY: rectY,
-                rectWidth: rectW,
-                rectHeight: rectH,
-                to: framebuffer)
-            return
-        }
-
-        // Process tiles in 64x64 blocks
-        var tileY = 0
-        while tileY < rectH {
-            let tileHeight = min(64, rectH - tileY)
-            var tileX = 0
-
-            while tileX < rectW {
-                let tileWidth = min(64, rectW - tileX)
-
-                guard offset < tileData.endIndex else {
-                    throw RenderingError.invalidTileData("Ran out of tile data")
-                }
-
-                let subencoding = Int(tileData[offset])
-                offset += 1
-
-                if subencoding == 0 {
-                    // Raw CPIXEL data
-                    let needed = tileWidth * tileHeight * cpixelSize
-                    guard offset + needed <= tileData.endIndex else {
-                        throw RenderingError.invalidTileData(
-                            "Raw tile needs \(needed) bytes"
-                        )
-                    }
-
-                    let pixels = expandCPixels(
-                        tileData[offset ..< offset + needed],
-                        count: tileWidth * tileHeight,
-                        cpixelSize: cpixelSize,
-                        pixelFormat: pixelFormat
-                    )
-                    framebuffer.update(
-                        x: rectX + tileX,
-                        y: rectY + tileY,
-                        width: tileWidth,
-                        height: tileHeight,
-                        data: pixels
-                    )
-                    offset += needed
-
-                } else if subencoding == 1 {
-                    // Solid tile — single CPIXEL fills the entire tile
-                    guard offset + cpixelSize <= tileData.endIndex else {
-                        throw RenderingError.invalidTileData("Solid tile needs \(cpixelSize) bytes")
-                    }
-                    let pixel = expandSingleCPixel(
-                        tileData[offset ..< offset + cpixelSize],
-                        cpixelSize: cpixelSize,
-                        pixelFormat: pixelFormat
-                    )
-                    framebuffer.fillRect(
-                        x: rectX + tileX,
-                        y: rectY + tileY,
-                        width: tileWidth,
-                        height: tileHeight,
-                        pixel: pixel
-                    )
-                    offset += cpixelSize
-
-                } else if subencoding >= 2 && subencoding <= 16 {
-                    // Packed palette: subencoding = palette size
-                    let paletteSize = subencoding
-                    let paletteBytes = paletteSize * cpixelSize
-                    guard offset + paletteBytes <= tileData.endIndex else {
-                        throw RenderingError.invalidTileData("Palette needs \(paletteBytes) bytes")
-                    }
-
-                    // Read palette
-                    var palette: [Data] = []
-                    palette.reserveCapacity(paletteSize)
-                    for i in 0 ..< paletteSize {
-                        let pOffset = offset + i * cpixelSize
-                        let expanded = expandSingleCPixel(
-                            tileData[pOffset ..< pOffset + cpixelSize],
-                            cpixelSize: cpixelSize,
-                            pixelFormat: pixelFormat
-                        )
-                        palette.append(expanded)
-                    }
-                    offset += paletteBytes
-
-                    // Determine bits per index
-                    let bitsPerIndex: Int
-                    if paletteSize <= 2 {
-                        bitsPerIndex = 1
-                    } else if paletteSize <= 4 {
-                        bitsPerIndex = 2
-                    } else {
-                        bitsPerIndex = 4
-                    }
-
-                    // Read packed pixel indices
-                    let indicesPerByte = 8 / bitsPerIndex
-                    let mask = (1 << bitsPerIndex) - 1
-
-                    let bpp = framebuffer.bytesPerPixel
-                    var pixelRow = Data(capacity: tileWidth * bpp)
-
-                    for row in 0 ..< tileHeight {
-                        pixelRow.removeAll(keepingCapacity: true)
-
-                        var byteIndex = 0
-                        for col in 0 ..< tileWidth {
-                            let posInByte = col % indicesPerByte
-                            if posInByte == 0 && col > 0 {
-                                byteIndex += 1
-                            }
-
-                            guard offset + byteIndex < tileData.endIndex else {
-                                throw RenderingError.invalidTileData(
-                                    "Ran out of packed palette data"
-                                )
-                            }
-
-                            let byte = Int(tileData[offset + byteIndex])
-                            let shift = (indicesPerByte - 1 - posInByte) * bitsPerIndex
-                            let index = (byte >> shift) & mask
-
-                            if index < palette.count {
-                                pixelRow.append(palette[index])
-                            } else {
-                                // Invalid index; fill with black
-                                pixelRow.append(
-                                    contentsOf: [UInt8](repeating: 0, count: bpp)
-                                )
-                            }
-                        }
-
-                        // Each row is padded to a byte boundary
-                        let bytesForRow = (tileWidth * bitsPerIndex + 7) / 8
-                        offset += bytesForRow
-
-                        framebuffer.update(
-                            x: rectX + tileX,
-                            y: rectY + tileY + row,
-                            width: tileWidth,
-                            height: 1,
-                            data: pixelRow
-                        )
-                    }
-
-                } else if subencoding == 128 {
-                    // Plain RLE
-                    let bpp = framebuffer.bytesPerPixel
-                    var pixels = Data(capacity: tileWidth * tileHeight * bpp)
-                    var pixelsRemaining = tileWidth * tileHeight
-
-                    while pixelsRemaining > 0 {
-                        guard offset + cpixelSize <= tileData.endIndex else {
-                            throw RenderingError.invalidTileData("RLE ran out of pixel data")
-                        }
-
-                        let pixel = expandSingleCPixel(
-                            tileData[offset ..< offset + cpixelSize],
-                            cpixelSize: cpixelSize,
-                            pixelFormat: pixelFormat
-                        )
-                        offset += cpixelSize
-
-                        // Read run length
-                        var runLength = 1
-                        while offset < tileData.endIndex {
-                            let byte = Int(tileData[offset])
-                            offset += 1
-                            runLength += byte
-                            if byte != 255 { break }
-                        }
-
-                        runLength = min(runLength, pixelsRemaining)
-                        for _ in 0 ..< runLength {
-                            pixels.append(pixel)
-                        }
-                        pixelsRemaining -= runLength
-                    }
-
-                    framebuffer.update(
-                        x: rectX + tileX,
-                        y: rectY + tileY,
-                        width: tileWidth,
-                        height: tileHeight,
-                        data: pixels
-                    )
-
-                } else if subencoding >= 130 {
-                    // Palette RLE: subencoding - 128 = palette size
-                    let paletteSize = subencoding - 128
-                    let paletteBytes = paletteSize * cpixelSize
-                    guard offset + paletteBytes <= tileData.endIndex else {
-                        throw RenderingError.invalidTileData(
-                            "Palette RLE needs \(paletteBytes) bytes"
-                        )
-                    }
-
-                    var palette: [Data] = []
-                    palette.reserveCapacity(paletteSize)
-                    for i in 0 ..< paletteSize {
-                        let pOffset = offset + i * cpixelSize
-                        let expanded = expandSingleCPixel(
-                            tileData[pOffset ..< pOffset + cpixelSize],
-                            cpixelSize: cpixelSize,
-                            pixelFormat: pixelFormat
-                        )
-                        palette.append(expanded)
-                    }
-                    offset += paletteBytes
-
-                    let bpp = framebuffer.bytesPerPixel
-                    var pixels = Data(capacity: tileWidth * tileHeight * bpp)
-                    var pixelsRemaining = tileWidth * tileHeight
-
-                    while pixelsRemaining > 0 {
-                        guard offset < tileData.endIndex else {
-                            throw RenderingError.invalidTileData("Palette RLE ran out of data")
-                        }
-
-                        let indexByte = Int(tileData[offset])
-                        offset += 1
-
-                        let paletteIndex = indexByte & 0x7F
-                        let pixel: Data
-                        if paletteIndex < palette.count {
-                            pixel = palette[paletteIndex]
-                        } else {
-                            pixel = Data(repeating: 0, count: bpp)
-                        }
-
-                        if (indexByte & 0x80) != 0 {
-                            // Run-length encoded entry
-                            var runLength = 1
-                            while offset < tileData.endIndex {
-                                let byte = Int(tileData[offset])
-                                offset += 1
-                                runLength += byte
-                                if byte != 255 { break }
-                            }
-                            runLength = min(runLength, pixelsRemaining)
-                            for _ in 0 ..< runLength {
-                                pixels.append(pixel)
-                            }
-                            pixelsRemaining -= runLength
-                        } else {
-                            // Single pixel
-                            pixels.append(pixel)
-                            pixelsRemaining -= 1
-                        }
-                    }
-
-                    framebuffer.update(
-                        x: rectX + tileX,
-                        y: rectY + tileY,
-                        width: tileWidth,
-                        height: tileHeight,
-                        data: pixels
-                    )
-
-                } else {
-                    // Subencoding 17-127 and 129 are unused/invalid
-                    throw RenderingError.invalidTileData(
-                        "Invalid ZRLE subencoding: \(subencoding)"
-                    )
-                }
-
-                tileX += 64
-            }
-            tileY += 64
+        switch framebuffer.bytesPerPixel {
+        case 4:
+            try renderTiles(tileData, of: rect, pixelSize: cpixelSize, to: framebuffer, as: UInt32.self)
+        case 2:
+            try renderTiles(tileData, of: rect, pixelSize: cpixelSize, to: framebuffer, as: UInt16.self)
+        default:
+            throw RenderingError.invalidTileData("ZRLE requires 16 or 32 bits per pixel")
         }
     }
 
-    // MARK: - CPIXEL expansion
-
-    /// Fast path for the standard 3-byte BGR CPIXEL to 4-byte BGRA format.
-    /// Tile decoding writes through a UInt32 pointer, eliminating intermediate
-    /// pixels, rows, and tile buffers from the latency-sensitive path.
-    private func renderCompactBGRATiles(
+    /// Decodes straight from the inflated tiles into the framebuffer, under
+    /// one lock. Put together tile by tile in buffers of their own, the
+    /// pixels of a large screen took a tenth of a second.
+    private func renderTiles<Pixel: FixedWidthInteger>(
         _ tileData: Data,
-        rectX: Int,
-        rectY: Int,
-        rectWidth: Int,
-        rectHeight: Int,
-        to framebuffer: Framebuffer
+        of rect: FramebufferRect,
+        pixelSize: Int,
+        to framebuffer: Framebuffer,
+        as _: Pixel.Type
     ) throws {
+        let rectX = Int(rect.x)
+        let rectY = Int(rect.y)
+        let rectWidth = Int(rect.width)
+        let rectHeight = Int(rect.height)
         try framebuffer.withUnsafeMutablePixelBytes {
             destination, framebufferWidth, framebufferHeight, bytesPerRow, bytesPerPixel in
-            guard bytesPerPixel == 4,
-                  rectX >= 0, rectY >= 0,
-                  rectWidth >= 0, rectHeight >= 0,
+            guard bytesPerPixel == MemoryLayout<Pixel>.size,
+                  pixelSize == bytesPerPixel || (pixelSize == 3 && bytesPerPixel == 4),
                   rectX + rectWidth <= framebufferWidth,
                   rectY + rectHeight <= framebufferHeight else {
                 throw RenderingError.invalidTileData(
@@ -1048,30 +883,39 @@ final class ZRLEEncodingRenderer {
                         let tilePixels = tileWidth * tileHeight
                         guard offset < sourceCount else {
                             throw RenderingError.invalidTileData(
-                                "Ran out of compact ZRLE tile data")
+                                "Ran out of ZRLE tile data")
                         }
                         let subencoding = Int(source[offset])
                         offset += 1
 
+                        /// Blue, green and red, one byte each.
                         @inline(__always)
-                        func pixel(at sourceOffset: Int) -> UInt32 {
-                            UInt32(source[sourceOffset])
-                                | (UInt32(source[sourceOffset + 1]) << 8)
-                                | (UInt32(source[sourceOffset + 2]) << 16)
-                                | 0xFF00_0000
+                        func compactPixel(at bytes: UnsafePointer<UInt8>) -> Pixel {
+                            Pixel(truncatingIfNeeded: UInt32(bytes[0])
+                                | (UInt32(bytes[1]) << 8)
+                                | (UInt32(bytes[2]) << 16)
+                                | 0xFF00_0000)
                         }
 
                         @inline(__always)
-                        func destinationRow(_ row: Int) -> UnsafeMutablePointer<UInt32> {
+                        func pixel(at sourceOffset: Int) -> Pixel {
+                            pixelSize == 3
+                                ? compactPixel(at: source + sourceOffset)
+                                : UnsafeRawPointer(source + sourceOffset)
+                                    .loadUnaligned(as: Pixel.self)
+                        }
+
+                        @inline(__always)
+                        func destinationRow(_ row: Int) -> UnsafeMutablePointer<Pixel> {
                             destination.advanced(
                                 by: (rectY + tileY + row) * bytesPerRow
-                                    + (rectX + tileX) * 4)
-                                .assumingMemoryBound(to: UInt32.self)
+                                    + (rectX + tileX) * bytesPerPixel)
+                                .assumingMemoryBound(to: Pixel.self)
                         }
 
                         @inline(__always)
                         func writeRun(
-                            _ value: UInt32,
+                            _ value: Pixel,
                             startingAt start: Int,
                             count: Int
                         ) {
@@ -1092,41 +936,44 @@ final class ZRLEEncodingRenderer {
 
                         switch subencoding {
                         case 0:
-                            let needed = tilePixels * 3
+                            let needed = tilePixels * pixelSize
                             guard offset + needed <= sourceCount else {
                                 throw RenderingError.invalidTileData(
-                                    "Raw compact tile needs \(needed) bytes")
+                                    "Raw tile needs \(needed) bytes")
                             }
                             for row in 0..<tileHeight {
                                 let rowPointer = destinationRow(row)
-                                var sourceOffset = offset + row * tileWidth * 3
+                                let line = source + offset + row * tileWidth * pixelSize
+                                guard pixelSize == 3 else {
+                                    memcpy(rowPointer, line, tileWidth * pixelSize)
+                                    continue
+                                }
                                 for column in 0..<tileWidth {
-                                    rowPointer[column] = pixel(at: sourceOffset)
-                                    sourceOffset += 3
+                                    rowPointer[column] = compactPixel(at: line + column * 3)
                                 }
                             }
                             offset += needed
 
                         case 1:
-                            guard offset + 3 <= sourceCount else {
+                            guard offset + pixelSize <= sourceCount else {
                                 throw RenderingError.invalidTileData(
-                                    "Solid compact tile needs 3 bytes")
+                                    "Solid tile needs \(pixelSize) bytes")
                             }
                             let value = pixel(at: offset)
-                            offset += 3
+                            offset += pixelSize
                             writeRun(value, startingAt: 0, count: tilePixels)
 
                         case 2...16:
                             let paletteSize = subencoding
-                            let paletteByteCount = paletteSize * 3
+                            let paletteByteCount = paletteSize * pixelSize
                             guard offset + paletteByteCount <= sourceCount else {
                                 throw RenderingError.invalidTileData(
-                                    "Compact palette needs \(paletteByteCount) bytes")
+                                    "Palette needs \(paletteByteCount) bytes")
                             }
-                            var palette = [UInt32](
+                            var palette = [Pixel](
                                 repeating: 0, count: paletteSize)
                             for index in 0..<paletteSize {
-                                palette[index] = pixel(at: offset + index * 3)
+                                palette[index] = pixel(at: offset + index * pixelSize)
                             }
                             offset += paletteByteCount
 
@@ -1141,7 +988,7 @@ final class ZRLEEncodingRenderer {
                             let bytesForRow = (tileWidth * bitsPerIndex + 7) / 8
                             guard offset + bytesForRow * tileHeight <= sourceCount else {
                                 throw RenderingError.invalidTileData(
-                                    "Ran out of compact packed-palette data")
+                                    "Ran out of packed palette data")
                             }
 
                             for row in 0..<tileHeight {
@@ -1163,12 +1010,12 @@ final class ZRLEEncodingRenderer {
                         case 128:
                             var pixelsWritten = 0
                             while pixelsWritten < tilePixels {
-                                guard offset + 3 <= sourceCount else {
+                                guard offset + pixelSize <= sourceCount else {
                                     throw RenderingError.invalidTileData(
-                                        "Compact RLE ran out of pixel data")
+                                        "RLE ran out of pixel data")
                                 }
                                 let value = pixel(at: offset)
-                                offset += 3
+                                offset += pixelSize
                                 var runLength = 1
                                 var foundRunEnd = false
                                 while offset < sourceCount {
@@ -1182,7 +1029,7 @@ final class ZRLEEncodingRenderer {
                                 }
                                 guard foundRunEnd else {
                                     throw RenderingError.invalidTileData(
-                                        "Compact RLE has an incomplete run")
+                                        "RLE has an incomplete run")
                                 }
                                 let clippedRun = min(
                                     runLength, tilePixels - pixelsWritten)
@@ -1195,15 +1042,15 @@ final class ZRLEEncodingRenderer {
 
                         case 130...255:
                             let paletteSize = subencoding - 128
-                            let paletteByteCount = paletteSize * 3
+                            let paletteByteCount = paletteSize * pixelSize
                             guard offset + paletteByteCount <= sourceCount else {
                                 throw RenderingError.invalidTileData(
-                                    "Compact RLE palette needs \(paletteByteCount) bytes")
+                                    "RLE palette needs \(paletteByteCount) bytes")
                             }
-                            var palette = [UInt32](
+                            var palette = [Pixel](
                                 repeating: 0, count: paletteSize)
                             for index in 0..<paletteSize {
-                                palette[index] = pixel(at: offset + index * 3)
+                                palette[index] = pixel(at: offset + index * pixelSize)
                             }
                             offset += paletteByteCount
 
@@ -1211,7 +1058,7 @@ final class ZRLEEncodingRenderer {
                             while pixelsWritten < tilePixels {
                                 guard offset < sourceCount else {
                                     throw RenderingError.invalidTileData(
-                                        "Compact palette RLE ran out of data")
+                                        "Palette RLE ran out of data")
                                 }
                                 let indexByte = Int(source[offset])
                                 offset += 1
@@ -1232,7 +1079,7 @@ final class ZRLEEncodingRenderer {
                                     }
                                     guard foundRunEnd else {
                                         throw RenderingError.invalidTileData(
-                                            "Compact palette RLE has an incomplete run")
+                                            "Palette RLE has an incomplete run")
                                     }
                                 }
                                 let clippedRun = min(
@@ -1256,50 +1103,4 @@ final class ZRLEEncodingRenderer {
             }
         }
     }
-
-    /// Expand a CPIXEL (compact pixel) to a full pixel in framebuffer format.
-    /// For 32bpp true-colour, CPIXELs are 3 bytes in little-endian order: B, G, R
-    /// and we expand to 4-byte BGRA.
-    private func expandSingleCPixel(
-        _ data: Data.SubSequence,
-        cpixelSize: Int,
-        pixelFormat: PixelFormat
-    ) -> Data {
-        if cpixelSize == 3 && pixelFormat.bytesPerPixel == 4 {
-            // 3-byte CPIXEL -> 4-byte BGRA
-            let base = data.startIndex
-            var pixel = Data(count: 4)
-            pixel[0] = data[base]       // Blue
-            pixel[1] = data[base + 1]   // Green
-            pixel[2] = data[base + 2]   // Red
-            pixel[3] = 0xFF             // Alpha
-            return pixel
-        } else {
-            return Data(data)
-        }
-    }
-
-    /// Expand multiple CPIXELs to full pixels.
-    private func expandCPixels(
-        _ data: Data.SubSequence,
-        count: Int,
-        cpixelSize: Int,
-        pixelFormat: PixelFormat
-    ) -> Data {
-        if cpixelSize == 3 && pixelFormat.bytesPerPixel == 4 {
-            var result = Data(capacity: count * 4)
-            var offset = data.startIndex
-            for _ in 0 ..< count {
-                result.append(data[offset])         // Blue
-                result.append(data[offset + 1])     // Green
-                result.append(data[offset + 2])     // Red
-                result.append(0xFF)                  // Alpha
-                offset += 3
-            }
-            return result
-        } else {
-            return Data(data)
-        }
-    }
-
 }
