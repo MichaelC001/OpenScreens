@@ -21,6 +21,11 @@ public final class AppleSRTPContext: @unchecked Sendable {
 
     private static let masterKeyLength = 32
     private static let masterSaltLength = 14
+    /// How many times a source's sequence numbers may have started again
+    /// unseen before its packets are no longer looked for. At three thousand
+    /// packets a second they start again every 22 seconds, so this is about
+    /// three minutes without a packet.
+    private static let maximumMissedRollovers: UInt32 = 8
 
     private let authenticationKey: [UInt8]
     private let saltKey: [UInt8]
@@ -73,8 +78,7 @@ public final class AppleSRTPContext: @unchecked Sendable {
             | UInt32(packet[11])
 
         var state = states[ssrc] ?? SSRCState()
-        let roc = estimatedROC(for: sequence, state: state)
-        try verifyAuthentication(packet: packet, roc: roc)
+        let roc = try authenticatedROC(of: packet, sequence: sequence, state: state)
 
         let payloadOffset = try Self.payloadOffset(in: packet)
         let encryptedEnd = packet.count - tagLength
@@ -96,7 +100,35 @@ public final class AppleSRTPContext: @unchecked Sendable {
         return rtp
     }
 
-    private func verifyAuthentication(packet: UnsafeRawBufferPointer, roc: UInt32) throws {
+    /// How often the source's sequence numbers had started again when it sent
+    /// `packet`, which is what the packet's tag was made with.
+    ///
+    /// The number of the packet tells while fewer than half of the numbers
+    /// have gone by unseen. After a longer silence it does not, and a count
+    /// that is behind stays behind: every packet after it is refused and the
+    /// picture never moves again. So when the count the number suggests does
+    /// not fit, the ones the source may have reached meanwhile are tried. Only
+    /// the right one can match the tag. A source nothing was opened from yet
+    /// has no count to be behind, and its packets are often tried against the
+    /// key of another stream, so for those there is one attempt.
+    private func authenticatedROC(
+        of packet: UnsafeRawBufferPointer,
+        sequence: UInt16,
+        state: SSRCState
+    ) throws -> UInt32 {
+        let estimate = estimatedROC(for: sequence, state: state)
+        if isAuthentic(packet, roc: estimate) { return estimate }
+        if state.highestSequence != nil {
+            for missed in 0...Self.maximumMissedRollovers {
+                let (candidate, overflow) = state.roc.addingReportingOverflow(missed)
+                if overflow { break }
+                if candidate != estimate, isAuthentic(packet, roc: candidate) { return candidate }
+            }
+        }
+        throw VNCProtocolError.protocolViolation("SRTP authentication failed")
+    }
+
+    private func isAuthentic(_ packet: UnsafeRawBufferPointer, roc: UInt32) -> Bool {
         let authenticatedEnd = packet.count - tagLength
         var authenticator = CCHmacContext()
         authenticationKey.withUnsafeBytes { key in
@@ -107,7 +139,7 @@ public final class AppleSRTPContext: @unchecked Sendable {
         CCHmacUpdate(&authenticator, &rocBE, MemoryLayout<UInt32>.size)
 
         let tagLength = tagLength
-        let matches = withUnsafeTemporaryAllocation(
+        return withUnsafeTemporaryAllocation(
             byteCount: Int(CC_SHA1_DIGEST_LENGTH), alignment: 1
         ) { mac in
             CCHmacFinal(&authenticator, mac.baseAddress)
@@ -116,9 +148,6 @@ public final class AppleSRTPContext: @unchecked Sendable {
                 difference |= mac[offset] ^ packet[authenticatedEnd + offset]
             }
             return difference == 0
-        }
-        guard matches else {
-            throw VNCProtocolError.protocolViolation("SRTP authentication failed")
         }
     }
 
@@ -233,21 +262,20 @@ public final class AppleSRTPContext: @unchecked Sendable {
         return state.roc
     }
 
+    /// RFC 3711, 3.3.1. A packet from after the numbers started again moves
+    /// both the count and the highest number on, wherever in the numbers it
+    /// is: after a gap neither side of the start need be close to it.
     private func updateState(_ state: inout SSRCState, sequence: UInt16, roc: UInt32) {
-        if let highest = state.highestSequence,
-           highest > 0xf000,
-           sequence < 0x0fff,
-           roc == state.roc + 1 {
-            state.roc = roc
+        guard let highest = state.highestSequence, roc == state.roc else {
+            if state.highestSequence == nil || roc > state.roc {
+                state.roc = roc
+                state.highestSequence = sequence
+            }
+            return
         }
-        if state.highestSequence == nil || sequenceIsNewer(sequence, than: state.highestSequence!) {
+        if sequence > highest {
             state.highestSequence = sequence
         }
-    }
-
-    private func sequenceIsNewer(_ sequence: UInt16, than previous: UInt16) -> Bool {
-        let distance = sequence &- previous
-        return distance != 0 && distance < 0x8000
     }
 
     private static func payloadOffset(in packet: UnsafeRawBufferPointer) throws -> Int {

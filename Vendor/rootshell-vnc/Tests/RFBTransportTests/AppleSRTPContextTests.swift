@@ -137,6 +137,56 @@ final class AppleSRTPContextTests: XCTestCase {
         try assertOpened(0x0003, afterStartingAgain: 1)
     }
 
+    /// A second without a network at thousands of packets a second is a few
+    /// thousand numbers that were never seen. When the numbers started again
+    /// among those, the packets after them are opened, and not only the first.
+    func testPacketsAreOpenedWhenTheNumbersStartAgainDuringAGap() throws {
+        let key = Data(base64Encoded: keyB64)!
+        let plain = PlainSRTP(mediaKey: key)
+
+        // The last number before the gap and the first one after it, each
+        // more than 4,096 away from where the numbers start again, or only
+        // one of them.
+        for (last, first) in [(0xe000, 0x1000), (0xffff, 0x2000), (0xd000, 0x0001)]
+            as [(UInt16, UInt16)] {
+            let context = try AppleSRTPContext(mediaKey: key)
+            try assertOpened(last, afterStartingAgain: 0, by: context, from: plain)
+            for sequence in first...(first + 3) {
+                try assertOpened(sequence, afterStartingAgain: 1, by: context, from: plain)
+            }
+        }
+    }
+
+    /// Past half the numbers, how often they have started again can no longer
+    /// be told from the number alone. The tag still tells.
+    func testPacketsAreOpenedAfterMostOfTheNumbersWereMissed() throws {
+        let key = Data(base64Encoded: keyB64)!
+        let plain = PlainSRTP(mediaKey: key)
+
+        for (resumed, times) in [(0xc000, 1), (0x2001, 2), (0x9000, 3), (0x1fff, 4)]
+            as [(UInt16, UInt32)] {
+            let context = try AppleSRTPContext(mediaKey: key)
+            try assertOpened(0xffff, afterStartingAgain: 0, by: context, from: plain)
+            try assertOpened(0x2000, afterStartingAgain: 1, by: context, from: plain)
+            // Nothing arrives for a while, and then the stream goes on.
+            for sequence in resumed...(resumed + 3) {
+                try assertOpened(sequence, afterStartingAgain: times, by: context, from: plain)
+            }
+        }
+    }
+
+    private func assertOpened(
+        _ sequence: UInt16, afterStartingAgain times: UInt32,
+        by context: AppleSRTPContext, from plain: PlainSRTP, line: UInt = #line
+    ) throws {
+        let header = Self.header(sequence: sequence, source: 0x99887766)
+        let payload = Self.payload(count: 200, seed: UInt8(truncatingIfNeeded: sequence))
+        let packet = plain.protect(header: header, payload: payload, rolloverCount: times)
+        XCTAssertEqual(
+            try context.unprotect(packet), header + payload,
+            "Sequence number \(sequence) after starting again \(times) times", line: line)
+    }
+
     func testEachSourceIsCountedOnItsOwn() throws {
         let key = Data(base64Encoded: keyB64)!
         let plain = PlainSRTP(mediaKey: key)
