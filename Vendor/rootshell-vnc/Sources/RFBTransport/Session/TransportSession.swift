@@ -626,6 +626,12 @@ public actor TransportSession {
     private var drainedAppleMediaControlBytes = 0
     private var appleMediaControlBuffer = Data()
     private var appleDecryptedRFBBuffer = Data()
+    /// What is still to come of a message that is being passed over.
+    private var appleDecryptedRFBBytesToSkip = 0
+    /// Whether the next record goes on with a message that has begun.
+    private var isInsideAppleDecryptedRFBMessage: Bool {
+        !appleDecryptedRFBBuffer.isEmpty || appleDecryptedRFBBytesToSkip > 0
+    }
 
     // MARK: Liveness accounting
     //
@@ -3485,10 +3491,14 @@ public actor TransportSession {
         let compressedLength = Int(
             AppleClipboardProtocol.uint32BE(
                 header, at: header.startIndex + 11) ?? 0)
-        guard uncompressedLength <= AppleClipboardProtocol.maximumClipboardSize,
-              compressedLength <= AppleClipboardProtocol.maximumClipboardSize else {
-            throw VNCProtocolError.protocolViolation(
-                "Apple clipboard size is out of range")
+        guard try AppleClipboardProtocol.isWorthReading(
+            uncompressedSize: uncompressedLength, compressedSize: compressedLength) else {
+            log.warning("Passing over a clipboard of \(uncompressedLength) bytes")
+            var left = compressedLength
+            while left > 0 {
+                left -= try await readControlChannel(upTo: min(left, 256 * 1024)).count
+            }
+            return
         }
 
         let compressed = try await readControlChannel(exactly: compressedLength)
@@ -3851,6 +3861,7 @@ public actor TransportSession {
                     drainedAppleMediaControlBytes = 0
                     appleMediaControlBuffer.removeAll(keepingCapacity: true)
                     appleDecryptedRFBBuffer.removeAll(keepingCapacity: true)
+                    appleDecryptedRFBBytesToSkip = 0
                 }
                 emittedAppleMediaControlDiagnostics = 0
                 appleMediaServerPacketID = 0
@@ -3991,7 +4002,7 @@ public actor TransportSession {
     }
 
     private func handleAppleMediaServerControlIfPresent(_ payload: Data) async throws -> Bool {
-        if appleDecryptedRFBBuffer.isEmpty,
+        if !isInsideAppleDecryptedRFBMessage,
            let messageOffset = appleRFBServerMessageOffset(in: payload) {
             if messageOffset == 0 {
                 return false
@@ -4007,7 +4018,7 @@ public actor TransportSession {
         // A framebuffer update carrying CursorImageAlpha has the value 0x450
         // at byte 14 too. Do not mistake an RFB record (or its continuation)
         // for the similarly numbered media-control envelope.
-        guard appleDecryptedRFBBuffer.isEmpty,
+        guard !isInsideAppleDecryptedRFBMessage,
               payload.first.map({ !isAppleRFBServerMessageType($0) }) == true
         else { return false }
         guard let control = appleMediaServerControl(payload) else { return false }
@@ -4896,7 +4907,7 @@ public actor TransportSession {
                         try await sendAppleMediaPostAnswerViewerInfoIfNeeded(for: record.payload)
                         let startsRFBRecord = record.payload.first.map(
                             isAppleRFBServerMessageType) ?? false
-                        let isRFBRecord = !appleDecryptedRFBBuffer.isEmpty
+                        let isRFBRecord = isInsideAppleDecryptedRFBMessage
                             || startsRFBRecord
                         if !isAVCMediaRecord, isRFBRecord {
                             try await ingestAppleDecryptedRFBPayload(record.payload)
@@ -4934,7 +4945,7 @@ public actor TransportSession {
                         try await sendAppleMediaPostAnswerViewerInfoIfNeeded(for: plaintext)
                         let startsRFBRecord = plaintext.first.map(
                             isAppleRFBServerMessageType) ?? false
-                        let isRFBRecord = !appleDecryptedRFBBuffer.isEmpty
+                        let isRFBRecord = isInsideAppleDecryptedRFBMessage
                             || startsRFBRecord
                         if !isAVCMediaRecord, isRFBRecord {
                             try await ingestAppleDecryptedRFBPayload(plaintext)
@@ -5058,7 +5069,9 @@ public actor TransportSession {
     /// message parser. Apple may split an update across encrypted records, so
     /// incomplete data remains buffered for the next call.
     func ingestAppleDecryptedRFBPayload(_ payload: Data) async throws {
-        appleDecryptedRFBBuffer.append(payload)
+        let skipped = min(payload.count, appleDecryptedRFBBytesToSkip)
+        appleDecryptedRFBBytesToSkip -= skipped
+        appleDecryptedRFBBuffer.append(payload.dropFirst(skipped))
         try await drainAppleDecryptedRFBBuffer()
         let limit = appleDecryptedRFBBufferLimit
         if appleDecryptedRFBBuffer.count > limit {
@@ -5088,6 +5101,7 @@ public actor TransportSession {
     /// File-transfer records, including the rest of a message split across
     /// records, bypass the media scanners: file bytes can look like RTP.
     private func isAppleFileTransferRecord(_ payload: Data) -> Bool {
+        if appleDecryptedRFBBytesToSkip > 0 { return true }
         if let pending = appleDecryptedRFBBuffer.first {
             return pending == AppleFileTransferProtocol.fileCopyMessageType
                 || pending == AppleFileTransferProtocol.dragMessageType
@@ -5387,10 +5401,14 @@ public actor TransportSession {
         let compressedLength = Int(
             AppleClipboardProtocol.uint32BE(
                 appleDecryptedRFBBuffer, at: base + 12) ?? 0)
-        guard uncompressedLength <= AppleClipboardProtocol.maximumClipboardSize,
-              compressedLength <= AppleClipboardProtocol.maximumClipboardSize else {
-            throw VNCProtocolError.protocolViolation(
-                "Apple clipboard size is out of range")
+        guard try AppleClipboardProtocol.isWorthReading(
+            uncompressedSize: uncompressedLength, compressedSize: compressedLength) else {
+            log.warning("Passing over a clipboard of \(uncompressedLength) bytes")
+            let start = base + headerSize
+            let here = min(compressedLength, appleDecryptedRFBBuffer.endIndex - start)
+            appleDecryptedRFBBuffer.removeSubrange(base..<start + here)
+            appleDecryptedRFBBytesToSkip = compressedLength - here
+            return true
         }
 
         let messageEnd = base + headerSize + compressedLength

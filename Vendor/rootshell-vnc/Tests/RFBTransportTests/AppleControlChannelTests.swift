@@ -113,4 +113,18 @@ final class AppleControlChannelTests: XCTestCase {
         XCTAssertEqual(updates(in: events), [[.unknown(1105), .unknown(1104)]])
         XCTAssertEqual(texts(in: events), ["after"])
     }
+
+    /// A picture was copied that is larger than what is taken here, in as
+    /// many records as it takes.
+    func testAClipboardThatIsTooLargeIsPassedOver() async {
+        let message = Data([31, 0, 0, 0]) + ServerScript.uint32(0)
+            + ServerScript.uint32(195_000_000) + ServerScript.uint32(1000) + Data(repeating: 3, count: 1000)
+        let events = await events(of: [
+            ServerScript.cutText("before") + message.prefix(16 + 100),
+            message.dropFirst(16 + 100).prefix(400),
+            message.dropFirst(16 + 500) + ServerScript.cutText("after"),
+            ServerScript.cutText("later"),
+        ])
+        XCTAssertEqual(texts(in: events), ["before", "after", "later"])
+    }
 }

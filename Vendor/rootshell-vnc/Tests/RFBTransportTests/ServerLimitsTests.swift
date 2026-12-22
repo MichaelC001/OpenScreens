@@ -255,4 +255,25 @@ final class ServerLimitsTests: XCTestCase {
         XCTAssertEqual(rang, true)
         await session.disconnect()
     }
+
+    /// Someone copied a picture on the Mac that is larger than what is taken
+    /// here. That is no reason to end the session.
+    func testAClipboardThatIsTooLargeIsPassedOver() async throws {
+        let server = ScriptedRFBConnection()
+        let session = try await connect(to: server)
+        let compressed = Data(repeating: 0x5a, count: 600_000)
+        await server.enqueueServerBytes(
+            Data([31, 0, 0, 0]) + ServerScript.uint32(0)
+                + ServerScript.uint32(195_000_000) + ServerScript.uint32(compressed.count)
+                + compressed + ServerScript.cutText("after"))
+        let text = await atMost(.seconds(5)) {
+            for await event in session.events {
+                if case .clipboardContent(let content) = event { return content.plainText }
+                if case .error(let error) = event { return "\(error)" }
+            }
+            return nil
+        }
+        XCTAssertEqual(text, "after")
+        await session.disconnect()
+    }
 }

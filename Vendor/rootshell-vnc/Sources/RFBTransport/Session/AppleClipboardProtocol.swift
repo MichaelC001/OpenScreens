@@ -10,6 +10,8 @@ enum AppleClipboardProtocol {
     static let packedScrapMessageType: UInt8 = 31
     static let packedScrapHeaderSize = 16
     static let maximumClipboardSize = 100 * 1024 * 1024
+    /// Beyond this it is taken for a length that was read in the wrong place.
+    static let maximumPlausibleClipboardSize = 512 * 1024 * 1024
     /// Apple's viewer refuses to send more than this, compressed.
     static let maximumSendSize = 7 * 1024 * 1024
 
@@ -78,6 +80,20 @@ enum AppleClipboardProtocol {
             }
         }
         return scrap
+    }
+
+    /// Whether a clipboard of the size a Mac announced is to be read, or
+    /// passed over. One picture of a large camera is more than is taken here,
+    /// and copying it is no reason to end the session.
+    ///
+    /// Throws for sizes that are not those of a clipboard.
+    static func isWorthReading(uncompressedSize: Int, compressedSize: Int) throws -> Bool {
+        guard uncompressedSize <= maximumPlausibleClipboardSize,
+              compressedSize <= maximumPlausibleClipboardSize else {
+            throw VNCProtocolError.protocolViolation(
+                "Apple clipboard size is out of range")
+        }
+        return uncompressedSize <= maximumClipboardSize && compressedSize <= maximumClipboardSize
     }
 
     static func unpackContent(
