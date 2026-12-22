@@ -876,6 +876,36 @@ struct LibraryStoreTests {
         #expect(store.document.tombstones.isEmpty)
     }
 
+    /// A backup says nothing of what nobody had chosen when it was made. What
+    /// was chosen since is not kept for that: restoring it brings back how
+    /// things were.
+    @Test(arguments: [LibraryStore.ImportStrategy.merge, .replace])
+    func importingABackupUndoesWhatItDoesNotMention(strategy: LibraryStore.ImportStrategy) throws {
+        let store = makeStore()
+        let servers = store.addGroup(named: "Servers")
+        let studio = store.add(Computer(name: "Studio", host: "studio.local"))
+        let backup = try store.exportBackup()
+
+        store.addGroupTag("SQL", to: servers.id)
+        store.update(studio.id) {
+            $0.settings.scrollSpeed = 3
+            $0.settings.usesNativeTouch = false
+            $0.settings.prefersHDR = true
+        }
+        let elsewhere = store.document
+        try store.importBackup(backup, strategy: strategy)
+
+        for _ in 0..<2 {
+            let settings = try #require(store.computer(studio.id)?.settings)
+            #expect(settings.scrollSpeed == 1)
+            #expect(settings.usesNativeTouch)
+            #expect(!settings.prefersHDR)
+            #expect(store.groupTags(for: servers.id).isEmpty)
+            // Nor does the copy another device still has bring it back.
+            store.merge(elsewhere)
+        }
+    }
+
     @Test func aLibraryCanBeErasedAndThenRestoredFromItsExport() throws {
         let store = makeStore()
         store.add(Computer(name: "Studio", host: "studio.local"))

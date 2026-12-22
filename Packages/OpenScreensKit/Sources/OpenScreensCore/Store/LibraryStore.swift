@@ -478,7 +478,8 @@ public final class LibraryStore {
     /// Restoring is a deliberate act, so what the backup holds outranks
     /// whatever happened to those computers and groups since it was made —
     /// later edits and later deletions alike, here and, once synced, on the
-    /// user's other devices.
+    /// user's other devices. That goes for what it leaves out as well: tags a
+    /// group did not have then are not kept from now.
     public func importBackup(_ data: Data, strategy: ImportStrategy) throws {
         var incoming = try LibraryDocument.decode(data)
         let now = Date.now
@@ -493,15 +494,23 @@ public final class LibraryStore {
         for group in current.groups {
             latest[group.id.uuidString] = max(latest[group.id.uuidString] ?? .distantPast, group.modifiedAt)
         }
+        let settingsNow = Dictionary(
+            current.computers.map { ($0.id, $0.settings) }, uniquingKeysWith: { first, _ in first })
         for index in incoming.computers.indices {
             let id = incoming.computers[index].id.uuidString
             incoming.computers[index].modifiedAt = Self.stamp(
                 after: max(latest[id] ?? .distantPast, incoming.computers[index].modifiedAt), now: now)
+            if let settings = settingsNow[incoming.computers[index].id] {
+                incoming.computers[index].settings.answerWhat(settings)
+            }
         }
         for index in incoming.groups.indices {
             let id = incoming.groups[index].id.uuidString
             incoming.groups[index].modifiedAt = Self.stamp(
                 after: max(latest[id] ?? .distantPast, incoming.groups[index].modifiedAt), now: now)
+            if let group = current.groups.first(where: { $0.id.uuidString == id }) {
+                incoming.groups[index].answerWhat(group)
+            }
         }
         let restored = Set(incoming.computers.map(\.id.uuidString) + incoming.groups.map(\.id.uuidString))
 

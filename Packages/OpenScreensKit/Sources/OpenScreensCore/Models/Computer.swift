@@ -431,4 +431,10 @@ public struct ComputerGroup: Identifiable, Codable, Hashable, Sendable {
         knownTags = known
         return true
     }
+
+    /// Says outright that there are no tags where `previous` had an answer
+    /// and this copy has none.
+    mutating func answerWhat(_ previous: ComputerGroup) {
+        if knownTags == nil, previous.knownTags != nil { knownTags = [] }
+    }
 }
