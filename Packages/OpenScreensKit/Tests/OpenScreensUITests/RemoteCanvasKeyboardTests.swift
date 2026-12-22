@@ -1,0 +1,83 @@
+#if os(macOS)
+import AppKit
+import OpenScreensCore
+import RFBTestServer
+import Testing
+@testable import OpenScreensUI
+
+/// The keyboard of the Mac this runs on, as AppKit hands it to the view that
+/// shows the remote screen, against the loopback test server: a PC, which is
+/// sent Control for Command.
+@Suite(.serialized)
+struct RemoteCanvasKeyboardTests {
+
+    /// A connected session shown in a window that is never put on screen.
+    private struct Shown {
+        let canvas: RemoteCanvasView
+        let window: NSWindow
+        let session: RemoteSession
+        let server: RFBTestServer
+        let model: AppModel
+
+        func close() {
+            canvas.removeFromSuperview()
+            window.close()
+            model.sessions.close(session)
+            server.stop()
+        }
+
+        func event(
+            _ type: NSEvent.EventType, _ characters: String, _ keyCode: UInt16,
+            _ flags: NSEvent.ModifierFlags = []
+        ) throws -> NSEvent {
+            try #require(NSEvent.keyEvent(
+                with: type, location: .zero, modifierFlags: flags, timestamp: 0,
+                windowNumber: window.windowNumber, context: nil,
+                characters: characters, charactersIgnoringModifiers: characters,
+                isARepeat: false, keyCode: keyCode))
+        }
+    }
+
+    private func show() async throws -> Shown {
+        let server = try SessionTesting.server()
+        let model = try SessionTesting.model()
+        var computer = SessionTesting.computer(port: try await server.start())
+        // Whoever runs the tests keeps their clipboard to themselves.
+        computer.settings.sharedClipboard = false
+        let session = model.sessions.open(model.library.add(computer))
+        session.start()
+        try #require(await SessionTesting.waitUntil { session.phase == .connected })
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 640, height: 400),
+            styleMask: [.titled], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        let canvas = RemoteCanvasView(session: session)
+        canvas.frame = NSRect(x: 0, y: 0, width: 640, height: 400)
+        window.contentView?.addSubview(canvas)
+        try #require(window.makeFirstResponder(canvas))
+        return Shown(canvas: canvas, window: window, session: session, server: server, model: model)
+    }
+
+    /// Over the remote screen the Mac's shortcuts go to the other computer,
+    /// but for the ones the app has for a session, all of them with ⌃⌥⌘.
+    /// Those were typed there too, and in full screen, where the pointer is
+    /// always over the picture, there was no way to use one.
+    @Test func shortcutsForTheSessionItselfAreLeftToTheMenus() async throws {
+        let shown = try await show()
+        defer { shown.close() }
+        shown.canvas.pointerIsInsideForTesting = true
+        let own: NSEvent.ModifierFlags = [.control, .option, .command]
+
+        #expect(!shown.canvas.performKeyEquivalent(with: try shown.event(.keyDown, "w", 13, own)))
+        #expect(!shown.canvas.performKeyEquivalent(
+            with: try shown.event(.keyDown, "s", 1, own.union(.shift))))
+        // Any other is the other computer's.
+        #expect(shown.canvas.performKeyEquivalent(with: try shown.event(.keyDown, "q", 12, .command)))
+        #expect(shown.canvas.performKeyEquivalent(
+            with: try shown.event(.keyDown, "e", 14, [.control, .command])))
+
+        #expect(await shown.server.waitForEvents { $0.contains(.key(keysym: 0x65, isDown: false)) })
+        #expect(SessionTesting.keys(from: shown.server) == ["+71", "-71", "+65", "-65"])
+    }
+}
+#endif

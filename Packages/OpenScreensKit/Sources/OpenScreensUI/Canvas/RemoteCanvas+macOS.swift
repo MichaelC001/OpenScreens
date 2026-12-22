@@ -541,11 +541,13 @@ public final class RemoteCanvasView: NSView {
 
     /// Menu shortcuts reach the first responder before the menu bar. Taking
     /// them here is what lets ⌘Q, ⌘W, ⌘H and friends act on the remote
-    /// computer instead of on OpenScreens.
+    /// computer instead of on OpenScreens. The ones with ⌃⌥⌘ are left to the
+    /// menus: they are the app's own, for the session it shows.
     public override func performKeyEquivalent(with event: NSEvent) -> Bool {
         guard window?.firstResponder === self,
               session.canSendInput,
-              event.type == .keyDown else {
+              event.type == .keyDown,
+              !event.modifierFlags.isSuperset(of: [.control, .option, .command]) else {
             return super.performKeyEquivalent(with: event)
         }
         if session.settings.captureSystemShortcuts, pointerIsInside {
@@ -584,9 +586,13 @@ public final class RemoteCanvasView: NSView {
     }
 
     private var pointerIsInside: Bool {
+        if let pointerIsInsideForTesting { return pointerIsInsideForTesting }
         guard let window else { return false }
         return bounds.contains(convert(window.mouseLocationOutsideOfEventStream, from: nil))
     }
+
+    /// Where the pointer is taken to be, whatever the mouse is doing.
+    var pointerIsInsideForTesting: Bool?
 
     /// Whether ⌘Tab, ⌘Space and the other shortcuts the Mac keeps for itself
     /// should come to this view, to be sent on: when the settings say so, the
