@@ -54,6 +54,15 @@ public final class AppModel {
     @ObservationIgnored private let mcpIsIsolated: Bool
     #endif
 
+    /// Whether the library can be seen. It lists the devices in the user's
+    /// tailnet, and they are not asked for every minute while nobody looks:
+    /// on the Mac that starts Tailscale's own tool each time.
+    @ObservationIgnored var isLibraryVisible = true {
+        didSet {
+            if isLibraryVisible != oldValue { applyDiscoverySettings() }
+        }
+    }
+
     /// A link waiting to be opened. The library takes it in; on the Mac the
     /// app's scenes see to one that finds the library's window closed.
     public internal(set) var pendingLink: AppLink?
@@ -65,7 +74,8 @@ public final class AppModel {
     public init(
         library: LibraryStore? = nil,
         settings: AppSettings? = nil,
-        credentials: CredentialStore? = nil
+        credentials: CredentialStore? = nil,
+        tailscale: TailscaleDirectory? = nil
     ) {
         let library = library ?? LibraryStore()
         let settings = settings ?? AppSettings()
@@ -103,7 +113,7 @@ public final class AppModel {
             sshKeys: sshKeys, knownHosts: knownHosts, trustedServers: trustedServers,
             previews: previews)
         self.nearby = NearbyBrowser()
-        self.tailscale = TailscaleDirectory(credentials: credentials) { [settings] in
+        self.tailscale = tailscale ?? TailscaleDirectory(credentials: credentials) { [settings] in
             settings.tailscaleEnabled ? .automatic(tailnet: settings.tailnet) : .off
         }
         self.sync = CloudSyncEngine(
@@ -274,7 +284,7 @@ public final class AppModel {
         } else {
             nearby.stop()
         }
-        if settings.tailscaleEnabled {
+        if settings.tailscaleEnabled, isLibraryVisible {
             tailscale.startAutoRefresh()
         } else {
             tailscale.stop()

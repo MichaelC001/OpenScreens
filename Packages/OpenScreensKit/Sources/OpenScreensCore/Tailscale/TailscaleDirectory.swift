@@ -198,6 +198,11 @@ public final class TailscaleDirectory {
         }
     }
 
+    /// Whether it refreshes now and then, as of ``startAutoRefresh(every:)``.
+    var refreshesByItself: Bool {
+        autoRefresh != nil
+    }
+
     /// Ends automatic refreshing. ``devices`` and ``state`` stay as they are,
     /// and a refresh that is under way is left to finish.
     public func stop() {

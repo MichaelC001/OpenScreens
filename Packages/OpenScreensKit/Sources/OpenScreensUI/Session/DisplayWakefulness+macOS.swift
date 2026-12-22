@@ -27,35 +27,24 @@ private struct DisplayWakefulness: NSViewRepresentable {
     }
 }
 
-final class DisplayWakefulnessView: NSView {
+final class DisplayWakefulnessView: WindowVisibilityView {
     var isWanted = false {
         didSet { update() }
     }
-
-    /// Whether a window can be seen. Tests have windows that never are.
-    var canBeSeen: (NSWindow) -> Bool = { $0.occlusionState.contains(.visible) }
 
     /// What the system was told, for as long as it is to hold.
     private var activity: (any NSObjectProtocol)?
 
     isolated deinit {
-        NotificationCenter.default.removeObserver(self)
         release()
     }
 
-    override func viewDidMoveToWindow() {
-        super.viewDidMoveToWindow()
-        NotificationCenter.default.removeObserver(self)
-        if let window {
-            NotificationCenter.default.addObserver(
-                self, selector: #selector(update),
-                name: NSWindow.didChangeOcclusionStateNotification, object: window)
-        }
+    override func windowVisibilityMayHaveChanged() {
         update()
     }
 
-    @objc func update() {
-        guard isWanted, let window, canBeSeen(window) else {
+    private func update() {
+        guard isWanted, windowCanBeSeen else {
             release()
             return
         }

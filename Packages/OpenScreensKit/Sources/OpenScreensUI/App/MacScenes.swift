@@ -41,6 +41,7 @@ public struct OpenScreensScenes: Scene {
                 .task {
                     model.becomeActive()
                 }
+                .onWindowVisibilityChange { model.isLibraryVisible = $0 }
         }
         .defaultSize(width: 980, height: 640)
         // Always start with the library on screen, whichever windows were

@@ -10,7 +10,9 @@ import Testing
 /// disk nor the keychain, a server to connect to and a way to wait.
 enum SessionTesting {
 
-    static func model(storage: any SecretStorage = InMemorySecretStorage()) throws -> AppModel {
+    static func model(
+        storage: any SecretStorage = InMemorySecretStorage(), tailscale: TailscaleDirectory? = nil
+    ) throws -> AppModel {
         // Named by a path in the temporary directory: a plain name would
         // become a file in ~/Library/Preferences for every run.
         let suite = FileManager.default.temporaryDirectory
@@ -19,7 +21,8 @@ enum SessionTesting {
         return AppModel(
             library: LibraryStore(fileURL: nil, backupsDirectory: nil),
             settings: AppSettings(defaults: defaults),
-            credentials: CredentialStore(storage: storage))
+            credentials: CredentialStore(storage: storage),
+            tailscale: tailscale)
     }
 
     /// A server on this Mac, showing the test card.
