@@ -595,18 +595,51 @@ public actor RDPClient {
         if channel == clipboard?.channel, var clipboard {
             let (replies, text) = try clipboard.receive(message.data, isCutShort: message.isCutShort)
             self.clipboard = clipboard
-            for reply in replies { try await sendChannel(channel, reply, showProtocol: true) }
+            for reply in replies { sendChannel(channel, reply, showProtocol: true) }
             if let text { continuation.yield(.clipboardText(text)) }
         } else if channel == dynamicChannels?.channel, var dynamic = dynamicChannels {
             let replies = try dynamic.receive(message.data)
             dynamicChannels = dynamic
-            for reply in replies { try await sendChannel(channel, reply, showProtocol: false) }
-            try await flushDisplayLayout()
+            for reply in replies { sendChannel(channel, reply, showProtocol: false) }
+            flushDisplayLayout()
+        }
+        // A server asks for a text once and waits for it. One that asks over
+        // and over would have the client keep a copy for every time.
+        while queuedBytes > 1 << 20 {
+            await withCheckedContinuation { waitingForRoom = $0 }
         }
     }
 
-    private func sendChannel(_ channel: UInt16, _ message: [UInt8], showProtocol: Bool) async throws {
-        let chunkSize = max(1, Int(server.virtualChannelChunkSize))
+    /// The last message on its way out on each channel.
+    private var lastMessage: [UInt16: Task<Void, any Error>] = [:]
+    /// How much of what is on its way out still waits for its turn.
+    private(set) var queuedBytes = 0
+    /// The receive loop, while that is too much.
+    private var waitingForRoom: CheckedContinuation<Void, Never>?
+
+    /// Sends a message on a static virtual channel once those before it have
+    /// gone, as the chunks of one must not come between those of another.
+    ///
+    /// Nobody waits for it. A long text takes a while to go up, and meanwhile
+    /// pictures are to be read, and keys to go between its chunks.
+    private func sendChannel(_ channel: UInt16, _ message: [UInt8], showProtocol: Bool) {
+        let previous = lastMessage[channel]
+        let size = message.count + 1024     // and what it takes to keep it
+        queuedBytes += size
+        lastMessage[channel] = Task {
+            let before = await previous?.result
+            queuedBytes -= size
+            waitingForRoom?.resume()
+            waitingForRoom = nil
+            // One that failed did so for good: the connection is lost, which
+            // the receive loop finds out as well.
+            try before?.get()
+            try await sendInChunks(message, on: channel, showProtocol: showProtocol)
+        }
+    }
+
+    private func sendInChunks(_ message: [UInt8], on channel: UInt16, showProtocol: Bool) async throws {
+        let chunkSize = Int(server.virtualChannelChunkSize)
         var offset = 0
         repeat {
             let end = min(message.count, offset + chunkSize)
@@ -754,7 +787,7 @@ public actor RDPClient {
         guard let channel = clipboard?.channel, var clipboard else { return }
         let messages = clipboard.offer(text: text)
         self.clipboard = clipboard
-        for message in messages { try await sendChannel(channel, message, showProtocol: true) }
+        for message in messages { sendChannel(channel, message, showProtocol: true) }
     }
 
     /// Asks the server for a desktop of this size, where it can resize one.
@@ -766,17 +799,17 @@ public actor RDPClient {
         dynamicChannels?.wantLayout(
             width: size.width, height: size.height, scalePercent: scalePercent,
             deviceScale: RDPConfiguration.deviceScaleFactor(forPercent: scalePercent))
-        try await flushDisplayLayout()
+        flushDisplayLayout()
     }
 
     /// Whether the server has said it can resize the desktop to a size asked for.
     public var canResizeDesktop: Bool { dynamicChannels?.displayControlIsOpen == true }
 
-    private func flushDisplayLayout() async throws {
+    private func flushDisplayLayout() {
         guard let channel = dynamicChannels?.channel, var dynamic = dynamicChannels else { return }
         let messages = dynamic.takeLayoutMessages()
         dynamicChannels = dynamic
-        for message in messages { try await sendChannel(channel, message, showProtocol: false) }
+        for message in messages { sendChannel(channel, message, showProtocol: false) }
     }
 
     // MARK: - Ending

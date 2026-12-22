@@ -77,11 +77,6 @@ struct TLSStreamTests {
         await tls.close()
     }
 
-    /// Something that may be gone.
-    private final class Weakly<Value: AnyObject>: @unchecked Sendable {
-        weak var value: Value?
-    }
-
     /// TLS waits for the other side's goodbye, on a timer, and what is waited
     /// for is kept.
     @Test func aClosedStreamIsLetGoOf() async throws {

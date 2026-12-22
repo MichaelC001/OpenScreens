@@ -416,6 +416,11 @@ actor TestEvents {
     }
 }
 
+/// Something that may be gone.
+final class Weakly<Value: AnyObject>: @unchecked Sendable {
+    weak var value: Value?
+}
+
 /// Waits for something to be so, and says whether it came to be.
 func comesTrue(
     within limit: Duration = .seconds(10), _ condition: @Sendable () async -> Bool

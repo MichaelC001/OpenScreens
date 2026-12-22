@@ -243,6 +243,83 @@ struct SessionTests {
         await session.client.disconnect()
     }
 
+    /// Someone copies something else while the PC is still being sent what
+    /// they copied before.
+    @Test func oneTextDoesNotComeInTheMiddleOfAnother() async throws {
+        let session = try await session(offering: String(repeating: "x", count: 5_000))
+        await session.stream.outgoing.holdUp()
+        let sent = await session.client.statistics.bytesSent
+        try await session.server.sendMessage(on: TestServer.clipboardChannel, Self.textRequest)
+        #expect(await comesTrue { await session.client.statistics.bytesSent > sent })
+        let copying = Task { try await session.client.setClipboard(text: "something else") }
+        try await Task.sleep(for: .milliseconds(50))
+        await session.stream.outgoing.letThrough()
+        let chunks = try await clipboardChunks(from: session.server, messages: 2)
+        for (chunk, next) in zip(chunks, chunks.dropFirst()) { #expect(chunk.isLast == next.isFirst) }
+        try await copying.value
+        await session.client.disconnect()
+    }
+
+    @Test func picturesComeWhileATextIsSent() async throws {
+        let session = try await session(offering: String(repeating: "x", count: 5_000))
+        await session.stream.outgoing.holdUp()
+        try await session.server.sendMessage(on: TestServer.clipboardChannel, Self.textRequest)
+        try await session.server.sendBitmap(
+            width: 8, height: 8, bitsPerPixel: 24, compressed: false, [UInt8](repeating: 0x55, count: 8 * 8 * 3))
+        #expect(await session.events.include(within: .seconds(2)) { if case .picture = $0 { true } else { false } })
+        await session.stream.outgoing.letThrough()
+        await session.client.disconnect()
+    }
+
+    @Test func keysAreSentBetweenThePartsOfAText() async throws {
+        let session = try await session(offering: String(repeating: "x", count: 40_000))
+        await session.stream.outgoing.holdUp()
+        let sent = await session.client.statistics.bytesSent
+        try await session.server.sendMessage(on: TestServer.clipboardChannel, Self.textRequest)
+        #expect(await comesTrue { await session.client.statistics.bytesSent > sent })
+        let typing = Task { try await session.client.key(0x61, down: true) }
+        try await Task.sleep(for: .milliseconds(50))
+        await session.stream.outgoing.letThrough()
+        var hasKeyCome = false
+        while true {
+            switch try await session.server.next() {
+            case .input: hasKeyCome = true
+            case .chunk(_, _, let flags, _) where flags & 0x02 != 0:
+                #expect(hasKeyCome)
+                try await typing.value
+                await session.client.disconnect()
+                return
+            default: break
+            }
+        }
+    }
+
+    @Test func aServerThatAsksOverAndOverIsAnsweredOneByOne() async throws {
+        let session = try await session(offering: String(repeating: "x", count: 200_000))
+        await session.stream.outgoing.holdUp()
+        for _ in 0..<12 { try await session.server.sendMessage(on: TestServer.clipboardChannel, Self.textRequest) }
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(await session.client.queuedBytes < 2 << 20)     // of 4.8 MB
+        await session.stream.outgoing.letThrough()
+        let answers = try await clipboardChunks(from: session.server, messages: 12)
+        #expect(answers.count(where: \.isFirst) == 12)
+        #expect(answers.reduce(0) { $0 + $1.bytes.count } == 12 * (8 + 400_002))
+        await session.client.disconnect()
+    }
+
+    @Test func aSessionClosedWhileATextIsSentIsLetGoOf() async throws {
+        let client = Weakly<RDPClient>()
+        try await {
+            let session = try await session(offering: String(repeating: "x", count: 200_000))
+            client.value = session.client
+            await session.stream.outgoing.holdUp()
+            for _ in 0..<12 { try await session.server.sendMessage(on: TestServer.clipboardChannel, Self.textRequest) }
+            #expect(await comesTrue { await session.client.queuedBytes > 1 << 20 })
+            await session.client.disconnect()
+        }()
+        #expect(await comesTrue { client.value == nil })
+    }
+
     // MARK: What is kept
 
     @Test func aPointerBeyondTheCacheIsNotKept() async throws {
