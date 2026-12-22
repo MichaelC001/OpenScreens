@@ -84,9 +84,10 @@ let package = Package(
 
         .testTarget(
             name: "OpenScreensCoreTests",
-            // The interface is here for the Files window's model, which is
-            // tested against the file server these tests have.
-            dependencies: ["OpenScreensCore", "OpenScreensUI"],
+            // The interface is here for the Files window's model and for
+            // sessions through SSH, which are tested against the servers
+            // these tests have.
+            dependencies: ["OpenScreensCore", "OpenScreensUI", "RFBTestServer"],
             swiftSettings: [.swiftLanguageMode(.v6)]
         ),
 
