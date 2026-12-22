@@ -279,6 +279,7 @@ public final class RemoteSession: Identifiable {
     isolated deinit {
         connectTask?.cancel()
         observationTask?.cancel()
+        curtainTask?.cancel()
         statisticsTask?.cancel()
         desktopSizeCheck?.cancel()
         #if os(iOS)
@@ -1303,6 +1304,7 @@ public final class RemoteSession: Identifiable {
         answerHostKey(trust: false)
         answerSessionChoice(nil)
         connectTask?.cancel()
+        curtainTask?.cancel()
         statisticsTask?.cancel()
         statisticsTask = nil
         clipboard.invalidate()
@@ -1344,9 +1346,11 @@ public final class RemoteSession: Identifiable {
     private func engineStateChanged(_ state: VNCConnectionState) {
         switch state {
         case .connected:
-            guard !didRunConnectActions else { return }
-            didRunConnectActions = true
-            didConnect()
+            if !didRunConnectActions {
+                didRunConnectActions = true
+                didConnect()
+            }
+            drawWantedCurtain()
         case .failed, .disconnected:
             #if os(iOS)
             canvasBridge.canvas?.cancelFingers()
@@ -1385,16 +1389,25 @@ public final class RemoteSession: Identifiable {
         }
         clipboard.sharedClipboardEnabled = settings.sharedClipboard && !settings.observeOnly
         if settings.curtainOnConnect {
-            Task { [weak self] in
-                // Curtain support is announced a moment after the handshake.
-                for _ in 0..<20 {
-                    guard let self, self.isConnected else { return }
-                    if self.engine.supportsCurtainMode {
-                        self.engine.setCurtainMode(true, message: self.settings.curtainMessage)
-                        return
-                    }
-                    try? await Task.sleep(for: .milliseconds(250))
+            wantedCurtain = settings.curtainMessage
+        }
+    }
+
+    /// Blanks the Mac's own screen on a new connection, when it is to be. The
+    /// curtain is asked for on one connection and is not known to outlast it,
+    /// and that one may have been lost only for a moment.
+    private func drawWantedCurtain() {
+        curtainTask?.cancel()
+        guard let message = wantedCurtain else { return }
+        curtainTask = Task { [weak self] in
+            // Curtain support is announced a moment after the handshake.
+            for _ in 0..<20 {
+                guard let self, self.isConnected, !Task.isCancelled else { return }
+                if self.curtain.isSupported() {
+                    self.curtain.set(true, message)
+                    return
                 }
+                try? await Task.sleep(for: .milliseconds(250))
             }
         }
     }
@@ -2192,8 +2205,26 @@ public final class RemoteSession: Identifiable {
     public var supportsCurtain: Bool { engine.supportsCurtainMode }
     public var isCurtained: Bool { engine.isCurtained }
 
+    /// The curtain as the engine works it. Tests have a server that is not a
+    /// Mac and has none.
+    struct Curtain {
+        var isSupported: () -> Bool
+        var set: (_ isDrawn: Bool, _ message: String) -> Void
+    }
+
+    @ObservationIgnored lazy var curtain = Curtain(
+        isSupported: { [engine] in engine.supportsCurtainMode },
+        set: { [engine] in engine.setCurtainMode($0, message: $1) })
+    @ObservationIgnored private var curtainTask: Task<Void, Never>?
+    /// The note on the curtain, for as long as the Mac's screen is to stay
+    /// blank.
+    @ObservationIgnored private var wantedCurtain: String?
+
     public func setCurtain(_ enabled: Bool, message: String? = nil) {
-        engine.setCurtainMode(enabled, message: message ?? settings.curtainMessage)
+        let message = message ?? settings.curtainMessage
+        curtainTask?.cancel()
+        wantedCurtain = enabled ? message : nil
+        curtain.set(enabled, message)
     }
 
     /// The remote screen as an image.
