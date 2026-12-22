@@ -1876,14 +1876,13 @@ public final class VNCSession {
         logger.info("Sending approved login password input")
         lastLoginPasswordDeliveryNanos = DispatchTime.now().uptimeNanoseconds
 
-        let focusX = UInt16(clamping: framebufferWidth / 2)
-        let focusY = UInt16(clamping: framebufferHeight / 2)
+        let focus = loginPasswordFocusPoint
         // Select All is Command-A on a Mac and Control-A everywhere else;
         // the Windows key and A opens Quick Settings on Windows 11.
         let selectAllModifier = serverUsesAppleModifierConvention
             ? KeyboardInputHandler.keysymSuperL : KeyboardInputHandler.keysymControlL
         sendPasswordInputEvents(Self.loginPasswordFocusInputEvents(
-            x: focusX, y: focusY, selectAllModifier: selectAllModifier)
+            x: focus.x, y: focus.y, selectAllModifier: selectAllModifier)
             + Self.loginPasswordInputEvents(
                 password: password, pacedAsTypedText: pausesBetweenTypedKeys))
     }
@@ -2940,6 +2939,34 @@ public final class VNCSession {
             framebufferSize: CGSize(
                 width: framebufferWidth,
                 height: framebufferHeight))
+    }
+
+    /// Whether a Mac takes the positions of the pointer from the top left of
+    /// the one display that is shown, and not of all of them together.
+    ///
+    /// It does from the moment a viewer picks a display, which is how High
+    /// Performance has one of the Mac's own shown. In a Standard session the
+    /// framebuffer then becomes that display. Here it can keep the size of
+    /// the whole desktop, and says nothing about where positions start.
+    private var pointsWithinTheShownDisplay: Bool {
+        isHighPerformanceMode
+            && configuration.displaySizingMode != .matchClient
+            && shownDisplayCount == 1
+    }
+
+    /// What has to be added to a place in the picture to make it the
+    /// position of the pointer that is sent.
+    public var presentedInputOrigin: CGPoint {
+        guard !pointsWithinTheShownDisplay else { return .zero }
+        return presentedFramebufferRegion?.origin ?? .zero
+    }
+
+    /// Where to click for the password field of a Mac's login window.
+    var loginPasswordFocusPoint: (x: UInt16, y: UInt16) {
+        let size = pointsWithinTheShownDisplay
+            ? presentedFramebufferSize
+            : CGSize(width: framebufferWidth, height: framebufferHeight)
+        return (UInt16(clamping: Int(size.width) / 2), UInt16(clamping: Int(size.height) / 2))
     }
 
     public var presentedFramebufferSize: CGSize {
