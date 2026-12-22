@@ -25,7 +25,7 @@ import RFBTransport
 public final class VideoBandLayerRenderer {
 
     private let displayLayer = AVSampleBufferDisplayLayer()
-    private var hdrPresenter: HDRVideoPresenter?
+    private(set) var hdrPresenter: HDRVideoPresenter?
     #if os(iOS)
     /// The screen hosting the video can differ from the phone's built-in panel.
     public weak var presentationScreen: UIScreen?
@@ -46,12 +46,45 @@ public final class VideoBandLayerRenderer {
         #endif
     }
 
+    /// Whether the app is in the background. iOS turns away whatever an app
+    /// draws with the GPU there, and the pictures may still be wanted, for a
+    /// Picture in Picture window. HDR pictures are left to the display layer
+    /// then, which the system draws, and which shows them darker.
+    var isAppInBackground = false {
+        didSet {
+            guard isAppInBackground != oldValue else { return }
+            drawUndrawnHDRPicture()
+        }
+    }
+    /// Whether the last picture is an HDR one that could not be drawn when it
+    /// came, as nothing could be, and still is to be.
+    private var isHDRPictureUndrawn = false
+
+    /// Draws the last picture where that was not possible before, once it is.
+    /// A desktop that has gone still would not send another to draw.
+    private func drawUndrawnHDRPicture() {
+        if hdrPresenter?.dropWaiting() == true { isHDRPictureUndrawn = true }
+        guard isHDRPictureUndrawn, receivingHDR, let displayedBuffer,
+              !isAppInBackground, !isPresentationSuspended,
+              !VNCPresentationPolicy.isPresentationProhibited() else { return }
+        let wasHDR = presentingHDR
+        presentingHDR = presentHDR(displayedBuffer, at: nil)
+        if presentingHDR && !wasHDR { displayLayer.sampleBufferRenderer.flush() }
+        brightnessPresenter.setSource(displayedBuffer, gain: presentingHDR ? 1 : brightnessGain)
+        reconcilePresentationPath()
+    }
+
     private func presentHDR(_ frame: CVPixelBuffer, at time: UInt64?) -> Bool {
         guard receivingHDR else {
             hdrPresenter?.layer.removeFromSuperlayer()
             hdrPresenter = nil
             return false
         }
+        guard !isAppInBackground else {
+            isHDRPictureUndrawn = true
+            return false
+        }
+        isHDRPictureUndrawn = false
         if hdrPresenter == nil, let presenter = HDRVideoPresenter() {
             presenter.layer.frame = containerLayer.bounds
             containerLayer.addSublayer(presenter.layer)
@@ -277,6 +310,7 @@ public final class VideoBandLayerRenderer {
             displayLayer.sampleBufferRenderer.flush(
                 removingDisplayedImage: false,
                 completionHandler: nil)
+            drawUndrawnHDRPicture()
         } else {
             presentPendingBandsAfterResume()
         }
@@ -315,7 +349,10 @@ public final class VideoBandLayerRenderer {
         // gate composes from the full retained band set.
         guard !VNCPresentationPolicy.isPresentationProhibited() else { return }
         performPendingDisplayFlushIfNeeded()
-        guard hasPendingSuspendedBands, !bandBuffers.isEmpty else { return }
+        guard hasPendingSuspendedBands, !bandBuffers.isEmpty else {
+            drawUndrawnHDRPicture()
+            return
+        }
         hasPendingSuspendedBands = false
         frameCommitCount &+= 1
         lastCommitBandCount = bandBuffers.count

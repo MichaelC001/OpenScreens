@@ -32,7 +32,13 @@ final class HDRVideoPresenter {
             return float4(rgb * ((1.0f + mapped) / peak), pixel.a);
         }
         """).first as? CIColorKernel
-    private let inFlight = DispatchSemaphore(value: 3)
+    /// How many pictures are drawn at once. For the tests to take from.
+    let inFlight = DispatchSemaphore(value: 3)
+    /// The newest picture, where it came while as many were being drawn.
+    private var waiting: (picture: CVPixelBuffer, headroom: Float?)?
+    /// Told of each picture that is drawn. For the tests: what is in a
+    /// drawable cannot be read back from the layer.
+    var onDraw: ((CVPixelBuffer) -> Void)?
 
     init?() {
         guard let device = MTLCreateSystemDefaultDevice(),
@@ -86,8 +92,15 @@ final class HDRVideoPresenter {
         let size = CGSize(width: CVPixelBufferGetWidth(frame), height: CVPixelBufferGetHeight(frame))
         guard size.width > 0, size.height > 0 else { return false }
         if layer.drawableSize != size { layer.drawableSize = size }
-        // Drop a late frame instead of stalling touch delivery behind the GPU.
-        guard inFlight.wait(timeout: .now()) == .success else { return true }
+        waiting = nil
+        // Not waited for here, or touches would be stalled behind the GPU.
+        // The picture is drawn once one of the others is done, unless a newer
+        // one has taken its place. It may be the last for a long time: a
+        // desktop that has gone still sends no other.
+        guard inFlight.wait(timeout: .now()) == .success else {
+            waiting = (frame, headroom)
+            return true
+        }
         guard let command = queue.makeCommandBuffer(), let drawable = layer.nextDrawable() else {
             inFlight.signal()
             return false
@@ -98,8 +111,26 @@ final class HDRVideoPresenter {
         } else {
             command.present(drawable)
         }
-        command.addCompletedHandler { [inFlight] _ in inFlight.signal() }
+        command.addCompletedHandler { [inFlight, weak self] _ in
+            inFlight.signal()
+            Task { @MainActor in self?.drawWaiting() }
+        }
         command.commit()
+        onDraw?(frame)
         return true
+    }
+
+    private func drawWaiting() {
+        guard let waiting, !VNCPresentationPolicy.isPresentationProhibited() else { return }
+        _ = render(waiting.picture, at: nil, headroom: waiting.headroom)
+    }
+
+    /// Leaves the picture that is waiting undrawn, for when nothing may be
+    /// drawn any more.
+    /// - Returns: Whether there was one.
+    @discardableResult
+    func dropWaiting() -> Bool {
+        defer { waiting = nil }
+        return waiting != nil
     }
 }

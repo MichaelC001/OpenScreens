@@ -5223,11 +5223,13 @@ public final class VNCSession {
     /// Preserve the live TCP/media session and mark only receive-side ordering
     /// state at both sides of the suspension boundary.
     private func observeApplicationLifecycle() {
+        appMovedToBackground(UIApplication.shared.applicationState == .background)
         backgroundLifecycleTask = Task { @MainActor [weak self] in
             for await _ in NotificationCenter.default.notifications(
                 named: UIApplication.didEnterBackgroundNotification
             ) {
                 guard !Task.isCancelled, let self else { return }
+                appMovedToBackground(true)
                 mediaWasBackgrounded = true
                 switch connectionState {
                 case .connected, .connecting, .reconnecting:
@@ -5243,6 +5245,7 @@ public final class VNCSession {
                 named: UIApplication.willEnterForegroundNotification
             ) {
                 guard !Task.isCancelled, let self else { return }
+                appMovedToBackground(false)
                 guard mediaWasBackgrounded else { continue }
                 mediaWasBackgrounded = false
                 let wasLive = wasLiveWhenBackgrounded
@@ -5254,6 +5257,11 @@ public final class VNCSession {
                 if wasLive { resumeReconnectIfTransportAlreadyLost() }
             }
         }
+    }
+
+    private func appMovedToBackground(_ isInBackground: Bool) {
+        videoBandRenderer.isAppInBackground = isInBackground
+        secondaryVideoBandRenderer.isAppInBackground = isInBackground
     }
 
     /// Attribute the next connection loss to the suspension we just came back

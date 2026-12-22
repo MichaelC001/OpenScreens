@@ -171,6 +171,92 @@ final class DecodedPicturePresentationTests: XCTestCase {
         XCTAssertEqual(CVPixelBufferGetPixelFormatType(try XCTUnwrap(output)), kCVPixelFormatType_32BGRA)
     }
 
+    private func pqPicture(width: Int, height: Int) throws -> CVPixelBuffer {
+        let picture = try emptyDecodedPicture(
+            width: width, height: height,
+            format: kCVPixelFormatType_444YpCbCr10BiPlanarFullRange, saysDisplayP3: true)
+        CVBufferSetAttachment(picture, kCVImageBufferTransferFunctionKey,
+                              kCVImageBufferTransferFunction_SMPTE_ST_2084_PQ, .shouldPropagate)
+        return picture
+    }
+
+    /// A picture that came while the GPU was still at three others was left
+    /// out. Where the desktop went still with it, an older one stayed up.
+    func testAnHDRPictureThatFindsTheGPUBusyIsDrawnAfterwards() async throws {
+        let presenter = try XCTUnwrap(HDRVideoPresenter())
+        var drawn: [CVPixelBuffer] = []
+        presenter.onDraw = { drawn.append($0) }
+        // One at a time.
+        XCTAssertEqual(presenter.inFlight.wait(timeout: .now()), .success)
+        XCTAssertEqual(presenter.inFlight.wait(timeout: .now()), .success)
+        defer { for _ in 0..<2 { presenter.inFlight.signal() } }
+        let pictures = try (0..<3).map { _ in try pqPicture(width: 3840, height: 2160) }
+        for picture in pictures {
+            XCTAssertTrue(presenter.render(picture, at: nil, headroom: 2))
+        }
+        XCTAssertEqual(drawn.count, 1)
+
+        let deadline = ContinuousClock.now + .seconds(5)
+        while drawn.count < 2, ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        XCTAssertEqual(drawn.count, 2, "the one in between is out of date")
+        XCTAssertTrue(drawn.last === pictures.last)
+        XCTAssertFalse(presenter.dropWaiting())
+    }
+
+    /// Nothing may be drawn while the host has suspended it, and what was
+    /// waiting to be is drawn afterwards.
+    func testAnHDRPictureThatWaitsIsNotDrawnWhileNothingMayBe() async throws {
+        try XCTSkipIf(MTLCreateSystemDefaultDevice() == nil)
+        let renderer = VideoBandLayerRenderer()
+        renderer.setScreenSize(width: 3840, height: 2160)
+        renderer.setBands([7: try pqPicture(width: 3840, height: 2160)])
+        let presenter = try XCTUnwrap(renderer.hdrPresenter)
+        for _ in 0..<3 { XCTAssertEqual(presenter.inFlight.wait(timeout: .now() + 5), .success) }
+        presenter.inFlight.signal()
+        defer { for _ in 0..<2 { presenter.inFlight.signal() } }
+        var drawn: [CVPixelBuffer] = []
+        presenter.onDraw = { drawn.append($0) }
+
+        let pictures = try (0..<2).map { _ in try pqPicture(width: 3840, height: 2160) }
+        for picture in pictures { renderer.setBands([7: picture]) }
+        renderer.setPresentationSuspended(true)
+        try await Task.sleep(for: .milliseconds(300))
+        XCTAssertEqual(drawn.count, 1)
+
+        renderer.setPresentationSuspended(false)
+        XCTAssertEqual(drawn.count, 2)
+        XCTAssertTrue(drawn.last === pictures.last)
+    }
+
+    /// iOS turns away what is drawn with the GPU in the background, where a
+    /// Picture in Picture window goes on showing the session.
+    func testAnHDRPictureIsLeftToTheLayerInTheBackgroundAndDrawnInFront() throws {
+        try XCTSkipIf(MTLCreateSystemDefaultDevice() == nil)
+        let renderer = VideoBandLayerRenderer()
+        renderer.setScreenSize(width: 64, height: 48)
+        renderer.setBands([7: try pqPicture(width: 64, height: 48)])
+        XCTAssertTrue(renderer.presentingHDR)
+        var drawn: [CVPixelBuffer] = []
+        try XCTUnwrap(renderer.hdrPresenter).onDraw = { drawn.append($0) }
+
+        renderer.isAppInBackground = true
+        var shown: CVPixelBuffer?
+        renderer.onPicturePresented = { shown = $0 }
+        let picture = try pqPicture(width: 64, height: 48)
+        renderer.setBands([7: picture])
+        XCTAssertTrue(shown === picture)
+        XCTAssertFalse(renderer.presentingHDR)
+        XCTAssertTrue(drawn.isEmpty)
+
+        // The desktop has been still since.
+        renderer.isAppInBackground = false
+        XCTAssertTrue(renderer.presentingHDR)
+        XCTAssertEqual(drawn.count, 1)
+        XCTAssertTrue(drawn.first === picture)
+    }
+
     func testEveryPixelFormatTheDecoderHasForEightBitsIsShownAsItIs() throws {
         for format in HEVCDecoder.directlyShownPixelFormats.sorted() {
             let renderer = VideoBandLayerRenderer()
