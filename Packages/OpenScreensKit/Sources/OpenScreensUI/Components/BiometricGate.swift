@@ -116,6 +116,13 @@ extension AppModel {
         settings.requiresAuthentication && !lock.isUnlocked
     }
 
+    /// Whether the app is to be locked once it has left the screen. It is
+    /// not while a session runs: whoever leaves one to look something up
+    /// comes back to it.
+    var locksOnceLeft: Bool {
+        settings.requiresAuthentication && sessions.sessions.isEmpty
+    }
+
     fileprivate func unlockIfNeeded() async {
         guard isLocked else { return }
         await lock.unlock()
@@ -138,7 +145,9 @@ struct AppLockModifier: ViewModifier {
             }
             .animation(.smooth(duration: 0.25), value: model.isLocked)
             #else
-            .frontmost(isPresented: model.isLocked) {
+            // The app switcher shows a window as it was when it left. That
+            // may be long before the last one has, which locks the app.
+            .frontmost(isPresented: model.isLocked, onceLeft: model.locksOnceLeft) {
                 LockScreen()
                     .environment(model)
             }
@@ -153,9 +162,7 @@ struct AppLockModifier: ViewModifier {
             .onAppLeave {
                 // Lock again once the app has really gone away, not for
                 // every momentary loss of focus.
-                if model.settings.requiresAuthentication, model.sessions.sessions.isEmpty {
-                    model.lock.lock()
-                }
+                if model.locksOnceLeft { model.lock.lock() }
             }
             #endif
     }
