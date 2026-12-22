@@ -1,6 +1,7 @@
 import Darwin
 import Foundation
 import NIOCore
+import Synchronization
 
 // MARK: - Transfers
 
@@ -11,8 +12,15 @@ extension SFTPClient {
 
     /// Requests kept in flight during a transfer. One megabyte on the wire at
     /// a time lets a transfer fill a fast link despite the round trip each
-    /// request costs, while keeping what is buffered here small.
+    /// request costs, while keeping what is buffered here small. The files of
+    /// a folder have that much between them.
     static let transferPipelineDepth = 32
+
+    /// How many files of a folder are copied at once. A small one is a row
+    /// of trips to the server and back with next to nothing on the wire: to
+    /// open it, to ask about it, to read it and to hear that it ends there.
+    /// Side by side the files make those trips together.
+    static let filesCopiedAtOnce = 8
 
     /// The most files and folders one folder download takes on. The whole
     /// tree is walked before the first file is fetched, and what the walk
@@ -48,7 +56,9 @@ extension SFTPClient {
         to localURL: URL,
         progress: SFTPProgressHandler? = nil
     ) async throws {
-        _ = try await downloadFile(remotePath: remotePath, to: localURL, progress: progress)
+        _ = try await downloadFile(
+            remotePath: remotePath, to: localURL,
+            sharing: RequestWindow(size: Self.transferPipelineDepth), progress: progress)
     }
 
     /// Copies a file on this device to the server.
@@ -78,7 +88,9 @@ extension SFTPClient {
         to remotePath: String,
         progress: SFTPProgressHandler? = nil
     ) async throws {
-        _ = try await uploadFile(localURL: localURL, to: remotePath, progress: progress)
+        _ = try await uploadFile(
+            localURL: localURL, to: remotePath,
+            sharing: RequestWindow(size: Self.transferPipelineDepth), progress: progress)
     }
 
     /// Copies a remote directory and everything in it to this device.
@@ -92,9 +104,11 @@ extension SFTPClient {
     /// one that holds more than ``maximumTreeEntries`` files and folders is
     /// not taken on.
     ///
-    /// Files are copied as ``download(remotePath:to:progress:)`` copies them.
-    /// A folder that is made here lets the same others in as the remote one
-    /// does; the owner can always write to it.
+    /// Files are copied as ``download(remotePath:to:progress:)`` copies them,
+    /// ``filesCopiedAtOnce`` at a time. When one fails, those under way beside
+    /// it are given up on and the rest is not begun; what is complete by then
+    /// stays. A folder that is made here lets the same others in as the
+    /// remote one does; the owner can always write to it.
     ///
     /// A file or folder whose name cannot be used, because it is not UTF-8
     /// or not the name of one entry, is left out, and the rest is copied.
@@ -110,12 +124,12 @@ extension SFTPClient {
         progress: SFTPProgressHandler? = nil
     ) async throws -> SFTPDownloadSummary {
         /// The server's path for what is at `path` inside the directory.
-        func remote(_ path: String) -> String {
+        @Sendable func remote(_ path: String) -> String {
             path.isEmpty ? remotePath : SFTPPath.join(remotePath, path)
         }
         /// Where on this device that goes. Every name on the way is checked
         /// again here, at the point of writing.
-        func local(_ path: String) throws -> URL {
+        @Sendable func local(_ path: String) throws -> URL {
             guard let url = SFTPPath.localURL(forPath: path, in: localURL) else {
                 throw SFTPError.invalidResponse(String(
                     localized: "a name that leads outside the folder being copied", comment: "Completes “The server sent an invalid response: …”"))
@@ -186,18 +200,9 @@ extension SFTPClient {
             try LocalFile.createDirectory(
                 at: local(folder.path), permissions: folder.permissions, withParents: folder.path.isEmpty)
         }
-        let expectedTotal = total
-        var completed: Int64 = 0
-        progress?(0, expectedTotal)
-        for file in files {
-            let previouslyCompleted = completed
-            let received = try await downloadFile(
-                remotePath: remote(file), to: local(file)
-            ) { received, _ in
-                let overall = previouslyCompleted.addingClamped(received)
-                progress?(overall, max(expectedTotal, overall))
-            }
-            completed = completed.addingClamped(received)
+        try await copySideBySide(files, total: total, progress: progress) { file, window, progress in
+            try await self.downloadFile(
+                remotePath: remote(file), to: local(file), sharing: window, progress: progress)
         }
         return summary
     }
@@ -208,9 +213,11 @@ extension SFTPClient {
     /// needed and merged into if it exists. Symbolic links and special files
     /// are skipped.
     ///
-    /// Files are copied as ``upload(localURL:to:progress:)`` copies them. A
-    /// folder that is made on the server lets the same others in as the
-    /// local one does; the owner can always write to it.
+    /// Files are copied as ``upload(localURL:to:progress:)`` copies them,
+    /// ``filesCopiedAtOnce`` at a time. When one fails, those under way beside
+    /// it are given up on and the rest is not begun; what is complete by then
+    /// stays. A folder that is made on the server lets the same others in as
+    /// the local one does; the owner can always write to it.
     ///
     /// - Parameter progress: Called with the bytes confirmed so far across
     ///   all files and their total size.
@@ -245,27 +252,59 @@ extension SFTPClient {
         for directory in directories {
             try await makeDirectoryIfMissing(directory.path, permissions: directory.permissions)
         }
-        let expectedTotal = total
-        var completed: Int64 = 0
-        progress?(0, expectedTotal)
-        for file in files {
-            let previouslyCompleted = completed
-            let sent = try await uploadFile(
-                localURL: file.localURL, to: file.remotePath
-            ) { sent, _ in
-                let overall = previouslyCompleted.addingClamped(sent)
-                progress?(overall, max(expectedTotal, overall))
+        try await copySideBySide(files, total: total, progress: progress) { file, window, progress in
+            try await self.uploadFile(
+                localURL: file.localURL, to: file.remotePath, sharing: window, progress: progress)
+        }
+    }
+
+    /// Copies the files of a folder, several at a time and begun in the order
+    /// they are given in.
+    ///
+    /// Returns when all of them are copied. When one fails, or the task is
+    /// cancelled, the others under way stop as a file does that is copied on
+    /// its own, and that is waited for before the error is thrown.
+    ///
+    /// - Parameters:
+    ///   - total: The size of all the files, for `progress`.
+    ///   - copy: Copies one file, making its requests within the window, and
+    ///     returns the number of bytes that took.
+    private nonisolated func copySideBySide<File: Sendable>(
+        _ files: [File],
+        total: Int64,
+        progress: SFTPProgressHandler?,
+        copy: @escaping @Sendable (File, RequestWindow, @escaping SFTPProgressHandler) async throws -> Int64
+    ) async throws {
+        let window = RequestWindow(size: Self.transferPipelineDepth)
+        let sum = FolderProgress(total: total, report: progress)
+        try await withThrowingTaskGroup(of: Void.self) { group in
+            for (number, file) in files.enumerated() {
+                if number >= Self.filesCopiedAtOnce {
+                    // One has to be done for the next to begin.
+                    try await group.next()
+                }
+                group.addTask {
+                    let moved = try await copy(file, window) { moved, _ in
+                        sum.update(number, moved: moved)
+                    }
+                    sum.finish(number, moved: moved)
+                }
             }
-            completed = completed.addingClamped(sent)
+            // Not `waitForAll()`, which lets the others run to their end
+            // when one has failed.
+            while try await group.next() != nil {}
         }
     }
 
     // MARK: One file
 
+    /// - Parameter window: What the file's requests for data have to fit
+    ///   into, together with those of the files copied beside it.
     /// - Returns: The number of bytes received.
     private nonisolated func downloadFile(
         remotePath: String,
         to localURL: URL,
+        sharing window: RequestWindow,
         progress: SFTPProgressHandler?
     ) async throws -> Int64 {
         let handle = try await open(remotePath, flags: .read)
@@ -281,7 +320,8 @@ extension SFTPClient {
             // what is at the destination stays as it is.
             let file = try LocalFile(replacing: localURL, permissions: remote?.copiedPermissions)
             do {
-                received = try await fetch(handle, into: file, expectedSize: size, progress: progress)
+                received = try await fetch(
+                    handle, into: file, expectedSize: size, sharing: window, progress: progress)
                 try file.finish(modified: remote?.modificationDate)
             } catch {
                 file.abandon()
@@ -341,6 +381,7 @@ extension SFTPClient {
         _ handle: SFTPHandle,
         into file: LocalFile,
         expectedSize: Int64?,
+        sharing window: RequestWindow,
         progress: SFTPProgressHandler?
     ) async throws -> Int64 {
         let chunkSize = Self.transferChunkSize
@@ -371,7 +412,9 @@ extension SFTPClient {
                         FetchedChunk(
                             offset: offset,
                             requestedLength: chunkSize,
-                            data: try await self.read(from: handle, at: offset, length: chunkSize))
+                            data: try await window.fit {
+                                try await self.read(from: handle, at: offset, length: chunkSize)
+                            })
                     }
                     inFlight += 1
                     nextOffset += UInt64(chunkSize)
@@ -402,7 +445,9 @@ extension SFTPClient {
                         FetchedChunk(
                             offset: offset,
                             requestedLength: length,
-                            data: try await self.read(from: handle, at: offset, length: length))
+                            data: try await window.fit {
+                                try await self.read(from: handle, at: offset, length: length)
+                            })
                     }
                     inFlight += 1
                 }
@@ -428,10 +473,13 @@ extension SFTPClient {
         }
     }
 
+    /// - Parameter window: What the file's requests with data have to fit
+    ///   into, together with those of the files copied beside it.
     /// - Returns: The number of bytes sent.
     private nonisolated func uploadFile(
         localURL: URL,
         to remotePath: String,
+        sharing window: RequestWindow,
         progress: SFTPProgressHandler?
     ) async throws -> Int64 {
         let file = try LocalFile(reading: localURL)
@@ -452,7 +500,7 @@ extension SFTPClient {
             permissions: permissions, removingIfAbandoned: true)
         let sent: Int64
         do {
-            sent = try await store(file, into: handle, size: size, progress: progress)
+            sent = try await store(file, into: handle, size: size, sharing: window, progress: progress)
             try await close(handle)
             // The last point at which cancelling still leaves everything as
             // it was. Past it the file is moved into place, and that is not
@@ -479,6 +527,7 @@ extension SFTPClient {
         _ file: LocalFile,
         into handle: SFTPHandle,
         size: Int64,
+        sharing window: RequestWindow,
         progress: SFTPProgressHandler?
     ) async throws -> Int64 {
         let allocator = ByteBufferAllocator()
@@ -501,7 +550,9 @@ extension SFTPClient {
                     }
                     let (data, position) = (chunk, offset)
                     group.addTask {
-                        try await self.write(data, to: handle, at: position)
+                        try await window.fit {
+                            try await self.write(data, to: handle, at: position)
+                        }
                         return count
                     }
                     inFlight += 1
@@ -528,6 +579,96 @@ extension SFTPClient {
             guard (try? await attributes(of: path))?.isDirectory == true else {
                 throw error
             }
+        }
+    }
+}
+
+// MARK: - Several files at once
+
+/// The requests for data that may be in flight at one time, shared by the
+/// files that are copied side by side. A large file fills the window by
+/// itself, and small ones leave room in it for each other. Without it, eight
+/// large files would have eight megabytes on the wire, and whatever is asked
+/// next, after they were cancelled for one, would come behind all of it.
+private final class RequestWindow: Sendable {
+    private struct State {
+        var free: Int
+        /// Those the window has no room for yet, in the order they came.
+        var waiting: [CheckedContinuation<Void, Never>] = []
+    }
+
+    private let state: Mutex<State>
+
+    init(size: Int) {
+        state = Mutex(State(free: size))
+    }
+
+    /// Makes a request once there is room for it.
+    ///
+    /// Waiting for that is not cut short when the task is cancelled. It ends
+    /// soon enough: those in flight are cancelled along with it, and make
+    /// room for the others, which then find out themselves.
+    func fit<Reply: Sendable>(_ request: @Sendable () async throws -> Reply) async rethrows -> Reply {
+        await withCheckedContinuation { continuation in
+            let hasRoom = state.withLock { state in
+                guard state.free > 0 else {
+                    state.waiting.append(continuation)
+                    return false
+                }
+                state.free -= 1
+                return true
+            }
+            if hasRoom { continuation.resume() }
+        }
+        defer {
+            // The room goes straight to whoever has waited longest.
+            let next = state.withLock { state -> CheckedContinuation<Void, Never>? in
+                guard !state.waiting.isEmpty else {
+                    state.free += 1
+                    return nil
+                }
+                return state.waiting.removeFirst()
+            }
+            next?.resume()
+        }
+        return try await request()
+    }
+}
+
+/// How far a folder has come whose files are copied side by side: what has
+/// moved of each of them, added up.
+private final class FolderProgress: Sendable {
+    private struct State {
+        var finished: Int64 = 0
+        var underWay: [Int: Int64] = [:]
+    }
+
+    private let total: Int64
+    private let report: SFTPProgressHandler?
+    private let state = Mutex(State())
+
+    init(total: Int64, report: SFTPProgressHandler?) {
+        self.total = total
+        self.report = report
+        report?(0, total)
+    }
+
+    /// Reports the sum, now that `moved` bytes of one file have moved.
+    func update(_ file: Int, moved: Int64) {
+        guard let report else { return }
+        state.withLock { state in
+            state.underWay[file] = moved
+            let sum = state.underWay.values.reduce(state.finished) { $0.addingClamped($1) }
+            // From within the lock, so that a smaller sum is never reported
+            // after a larger one.
+            report(sum, max(total, sum))
+        }
+    }
+
+    func finish(_ file: Int, moved: Int64) {
+        state.withLock { state in
+            state.underWay[file] = nil
+            state.finished = state.finished.addingClamped(moved)
         }
     }
 }
