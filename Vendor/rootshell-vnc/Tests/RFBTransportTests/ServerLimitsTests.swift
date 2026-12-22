@@ -233,4 +233,26 @@ final class ServerLimitsTests: XCTestCase {
         XCTAssertEqual(rectangles, [.desktopSize, .tight])
         await session.disconnect()
     }
+
+    /// The third byte of the length has eight bits of it, unlike the first
+    /// two. With seven, 2 MB were read as nothing and the picture as messages.
+    func testTheLengthOfALargeTightRectangleIsReadInFull() async throws {
+        let server = ScriptedRFBConnection()
+        let session = try await connect(to: server, width: 1920, height: 1080)
+        let picture = Data(repeating: 0x41, count: 0x20_0000)
+        await server.enqueueServerBytes(ServerScript.update([
+            ServerScript.rectangle(
+                .tight, width: 1920, height: 1080, payload: Data([0x90, 0x80, 0x80, 0x80]) + picture),
+        ]) + ServerScript.bell)
+        let rang = await atMost(.seconds(5)) {
+            for await event in session.events {
+                if case .framebufferUpdate = event { try? await session.finishFramebufferUpdate() }
+                if case .bell = event { return true }
+                if case .error = event { return false }
+            }
+            return false
+        }
+        XCTAssertEqual(rang, true)
+        await session.disconnect()
+    }
 }

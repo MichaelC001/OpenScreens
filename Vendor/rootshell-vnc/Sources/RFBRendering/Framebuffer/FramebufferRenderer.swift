@@ -560,6 +560,8 @@ final class TightEncodingRenderer {
             }
             let byte = data[offset]
             offset += 1
+            // All eight bits of the third byte belong to the length.
+            if index == 2 { return value | Int(byte) << 14 }
             value |= Int(byte & 0x7F) << (7 * index)
             if byte & 0x80 == 0 { return value }
         }

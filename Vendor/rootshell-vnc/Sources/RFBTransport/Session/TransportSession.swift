@@ -3417,6 +3417,9 @@ public actor TransportSession {
             let byteData = try await readControlChannel(exactly: 1)
             let byte = byteData[byteData.startIndex]
             bytes.append(byte)
+            // The third is the last there can be, so its top bit does not say
+            // that another follows, and belongs to the length.
+            if index == 2 { return (bytes, value | Int(byte) << 14) }
             value |= Int(byte & 0x7F) << (7 * index)
             if byte & 0x80 == 0 { return (bytes, value) }
         }
