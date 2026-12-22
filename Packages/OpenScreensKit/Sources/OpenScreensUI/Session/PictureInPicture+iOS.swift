@@ -198,6 +198,14 @@ final class PictureInPicture: NSObject {
                 }
                 if ContinuousClock.now >= deadline {
                     Self.log.error("PiP timeout: enqueued=\(self.hasEnqueuedPicture) ready=\(ready) possible=\(possible) audio=\(self.holdsAudioSession)")
+                    if hasEnqueuedPicture && possible {
+                        // The layer never said that its picture is up, but
+                        // the system would have the window. It says so itself
+                        // if it cannot, and is not kept from trying.
+                        pendingStart = nil
+                        controller.startPictureInPicture()
+                        return
+                    }
                     startFailure = hasEnqueuedPicture && ready
                         ? String(localized: "Picture in Picture is currently unavailable. Try again in a moment.")
                         : String(localized: "The video preview didn’t become ready. Try again once the desktop is visible.")
