@@ -294,6 +294,58 @@ struct SessionTests {
         await session.client.disconnect()
     }
 
+    /// The PC takes no input while it makes its desktop again.
+    @Test func aTextTypedDuringAResizeWaits() async throws {
+        let session = try await TestSession.start()
+        let text = Array(UInt16(0x61)...0x6C)
+        let typing = Task {
+            try await session.client.sendInput(text.map { .unicode($0, released: false) })
+            await session.client.disconnect()
+        }
+        var typed = try await input(session.server)
+        try await deactivate(session)
+        let sent = await session.stream.outgoing.byteCount
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(await session.stream.outgoing.byteCount == sent)
+        typed += try await session.server.activate(width: 800, height: 600)
+
+        // The locks come first, then the rest of the text, up to the goodbye.
+        var input: [UInt8] = []
+        while case .input(_, let events) = try await session.server.next() { input += events }
+        #expect(input.first == 0x62)
+        #expect((typed + input.dropFirst()).starts(with: text.flatMap { [0x80, UInt8($0), 0] }))
+        try await typing.value
+    }
+
+    @Test func aTextThatStillWaitsEndsWithTheSession() async throws {
+        let session = try await TestSession.start()
+        let typing = Task {
+            try await session.client.sendInput((0..<200).map { _ in .unicode(0x61, released: false) })
+        }
+        _ = try await input(session.server)
+        try await deactivate(session)
+        try await Task.sleep(for: .milliseconds(50))
+        await session.client.disconnect()
+        await #expect(throws: RDPError.connectionClosed) { try await typing.value }
+    }
+
+    /// A text typed in goes at the pace Windows can follow, and other input
+    /// waits until it is done.
+    @Test func aResizeWhileATextIsTypedDoesNotStopThePicture() async throws {
+        let session = try await TestSession.start()
+        let typing = Task {
+            try await session.client.sendInput((0..<200).map { _ in .unicode(0x61, released: false) })
+        }
+        _ = try await input(session.server)
+        try await session.server.sendDeactivateAll()
+        try await session.server.activate(width: 800, height: 600)
+        try await session.server.sendBitmap(
+            width: 8, height: 8, bitsPerPixel: 24, compressed: false, [UInt8](repeating: 0x55, count: 8 * 8 * 3))
+        #expect(await session.events.include(within: .seconds(2)) { if case .picture = $0 { true } else { false } })
+        await session.stream.close()
+        _ = await typing.result
+    }
+
     // MARK: The clipboard
 
     /// A session whose PC may ask for this text.

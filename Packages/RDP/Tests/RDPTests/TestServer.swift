@@ -170,12 +170,18 @@ actor TestServer {
     }
 
     /// The exchange that makes a session active: at its start, and again when
-    /// the desktop has been given another size.
-    func activate(width: Int, height: Int) async throws {
+    /// the desktop has been given another size. Gives the input that was
+    /// still on its way.
+    @discardableResult
+    func activate(width: Int, height: Int) async throws -> [UInt8] {
         try await sendDemandActive(width: width, height: height)
+        var input: [UInt8] = []
         // Confirm Active, Synchronize, Control twice, Font List.
-        for _ in 0..<5 { while case .input = try await next() {} }
+        for _ in 0..<5 {
+            while case .input(_, let events) = try await next() { input += events }
+        }
         try await sendShareData(.fontMap, [0, 0, 0, 0, 3, 0, 4, 0])
+        return input
     }
 
     func sendDemandActive(width: Int, height: Int) async throws {

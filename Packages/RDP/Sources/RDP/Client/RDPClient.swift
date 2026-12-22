@@ -458,7 +458,11 @@ public actor RDPClient {
         // what is still held is pressed again.
         let events = [.synchronize(toggles: keyboard.locks)] + missedReleases + keyboard.pressedModifiers
         missedReleases.removeAll()
-        try await sendInput(events)
+        // A text that is being typed in waits for this, and not the other way
+        // round: no picture is read until this has been sent.
+        if inputBusy { try await transmit(events) } else { try await sendInput(events) }
+        pausedInput?.resume()
+        pausedInput = nil
         if let waiter = waitingForActivation {
             waitingForActivation = nil
             waiter.resume()
@@ -677,6 +681,8 @@ public actor RDPClient {
     /// What was let go of while the server made its desktop again and took no
     /// input. A press is dropped then: what it was meant for may have moved.
     private var missedReleases: [RDPInputEvent] = []
+    /// A text that was being typed in then, and goes on afterwards.
+    private var pausedInput: CheckedContinuation<Void, Never>?
     private var inputBusy = false
     private var inputWaiting: [CheckedContinuation<Void, Never>] = []
 
@@ -708,7 +714,7 @@ public actor RDPClient {
             if let unicode = keyDown, let last = lastKeyDown, unicode || last.unicode {
                 let due = last.at + Self.unicodeInterval
                 if due > .now {
-                    try await transmit(batch)
+                    try await transmitInTurn(batch)
                     batch.removeAll()
                     try await Task.sleep(until: due, clock: .continuous)
                 }
@@ -718,7 +724,14 @@ public actor RDPClient {
                 lastKeyDown = (.now, unicode)
             }
         }
-        try await transmit(batch)
+        try await transmitInTurn(batch)
+    }
+
+    private func transmitInTurn(_ events: [RDPInputEvent]) async throws {
+        while state != .active, !hasEnded {
+            await withCheckedContinuation { pausedInput = $0 }
+        }
+        try await transmit(events)
     }
 
     private func transmit(_ events: [RDPInputEvent]) async throws {
@@ -853,6 +866,8 @@ public actor RDPClient {
             waitingForActivation = nil
             waiter.resume(throwing: error ?? RDPError.connectionClosed)
         }
+        pausedInput?.resume()
+        pausedInput = nil
         continuation.yield(.ended(error))
         continuation.finish()
         let stream = self.stream
