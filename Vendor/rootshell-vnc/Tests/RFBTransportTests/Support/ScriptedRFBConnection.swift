@@ -50,6 +50,11 @@ actor ScriptedRFBConnection: RFBConnection {
         sent
     }
 
+    /// How much of what the server sent has not been read yet.
+    func unreadByteCount() -> Int {
+        availableByteCount
+    }
+
     func upgradedTLSEndpoint() -> (String, UInt16)? {
         tlsUpgradeEndpoint
     }

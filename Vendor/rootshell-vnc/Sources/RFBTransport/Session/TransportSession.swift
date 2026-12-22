@@ -3311,11 +3311,9 @@ public actor TransportSession {
             try await executeAction(action)
         }
 
-        if appleAutoUpdateActive
-            || pendingAppleDCTAutoUpdateActivation
-            || pendingAppleClassicAutoUpdateActivation {
-            await waitForFramebufferCreditIfNeeded()
-        }
+        // Not only a Mac sends updates nobody asked for. Whatever is sent
+        // faster than it can be shown is to wait with the server.
+        await waitForFramebufferCreditIfNeeded()
     }
 
     /// Consume one complete Tight rectangle while retaining its compact wire
@@ -4330,6 +4328,9 @@ public actor TransportSession {
     }
 
     private func waitForFramebufferCreditIfNeeded() async {
+        // Closing resumes whoever is waiting, once. One that starts to wait
+        // after that would wait for ever, and keep the session with it.
+        guard !isDisconnecting, !terminalDisconnectHandled else { return }
         guard unacknowledgedUpdates >= maxUnacknowledgedUpdates else { return }
         await withCheckedContinuation { continuation in
             if unacknowledgedUpdates < maxUnacknowledgedUpdates {

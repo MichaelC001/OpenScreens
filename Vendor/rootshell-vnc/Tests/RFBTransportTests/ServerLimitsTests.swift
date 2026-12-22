@@ -59,4 +59,106 @@ final class ServerLimitsTests: XCTestCase {
         XCTAssertEqual(error, .connectionClosed)
         await session.disconnect()
     }
+
+    // MARK: Updates
+
+    /// What is sent faster than it can be shown waits with the server, and
+    /// does not pile up here.
+    func testUpdatesNobodyAskedForWaitWithTheServer() async throws {
+        let server = ScriptedRFBConnection()
+        let session = try await connect(to: server)
+        let update = ServerScript.update([
+            ServerScript.rectangle(.raw, width: 64, height: 48, payload: Data(count: 64 * 48 * 4)),
+        ])
+        for _ in 0..<20 { await server.enqueueServerBytes(update) }
+        await server.enqueueServerBytes(ServerScript.bell)
+        try await Task.sleep(for: .milliseconds(200))
+        let waiting = await server.unreadByteCount()
+        XCTAssertEqual(waiting, 19 * update.count + 1)
+
+        // All of them arrive once they are taken.
+        let arrived = await atMost(.seconds(5)) {
+            var count = 0
+            for await event in session.events {
+                if case .framebufferUpdate = event {
+                    count += 1
+                    try? await session.finishFramebufferUpdate()
+                }
+                if case .bell = event { break }
+            }
+            return count
+        }
+        XCTAssertEqual(arrived, 20)
+        await session.disconnect()
+    }
+
+    /// The session is closed when the rest of an update has just arrived.
+    /// Reading that begins to wait for someone to take it then would wait
+    /// for ever, and keep the session and its connection with it.
+    func testASessionClosedInTheMiddleOfAnUpdateIsLetGoOf() async throws {
+        let picture = Data(count: 64 * 48 * 4)
+        weak var kept: TransportSession?
+        do {
+            let server = LateConnection(
+                ServerScript.signIn() + ServerScript.update([
+                    ServerScript.rectangle(.raw, width: 64, height: 48, payload: picture),
+                ]),
+                holdingBack: picture.count)
+            let session = TransportSession(host: "test", port: 5900, password: "", connection: server)
+            kept = session
+            try await session.connect()
+            await server.isAskedForWhatIsHeldBack()
+            await session.disconnect()
+        }
+        for _ in 0..<400 where kept != nil { try await Task.sleep(for: .milliseconds(5)) }
+        XCTAssertNil(kept)
+    }
+
+    /// Hands over the end of what it has when it is closed, as if that had
+    /// arrived just before.
+    private actor LateConnection: RFBConnection {
+        private var bytes: Data
+        private let heldBack: Int
+        private var reader: CheckedContinuation<Void, Never>?
+        private var onAsked: CheckedContinuation<Void, Never>?
+        private var isClosed = false
+
+        init(_ bytes: Data, holdingBack heldBack: Int) {
+            self.bytes = bytes
+            self.heldBack = heldBack
+        }
+
+        func isAskedForWhatIsHeldBack() async {
+            if reader == nil { await withCheckedContinuation { onAsked = $0 } }
+        }
+
+        func connect() async throws {}
+
+        func read(exactly count: Int) async throws -> Data {
+            guard count <= bytes.count else { throw VNCProtocolError.connectionClosed }
+            if bytes.count - count < heldBack, !isClosed {
+                await withCheckedContinuation {
+                    reader = $0
+                    onAsked?.resume()
+                    onAsked = nil
+                }
+            }
+            defer { bytes.removeFirst(count) }
+            return Data(bytes.prefix(count))
+        }
+
+        func read(upTo maxCount: Int) async throws -> Data {
+            try await read(exactly: min(maxCount, max(bytes.count, 1)))
+        }
+
+        func send(_ data: Data) async throws {}
+
+        func close() async {
+            isClosed = true
+            reader?.resume()
+            reader = nil
+        }
+
+        func setDisconnectHandler(_ handler: (@Sendable (VNCProtocolError) -> Void)?) {}
+    }
 }

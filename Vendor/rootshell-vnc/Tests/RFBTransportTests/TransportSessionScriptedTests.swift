@@ -1453,6 +1453,7 @@ final class TransportSessionScriptedTests: XCTestCase {
                 switch event {
                 case .framebufferUpdate:
                     sawUpdate = true
+                    try? await session.finishFramebufferUpdate()
                 case .bell:
                     return sawUpdate
                 case .error:
@@ -2493,6 +2494,7 @@ final class TransportSessionScriptedTests: XCTestCase {
             for await event in session.events {
                 if case .framebufferUpdate = event {
                     updates += 1
+                    try? await session.finishFramebufferUpdate()
                     if updates == 2 { return true }
                 }
             }
