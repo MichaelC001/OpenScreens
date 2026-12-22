@@ -4986,43 +4986,72 @@ public actor TransportSession {
     }
 
     private func drainAppleDecryptedRFBBuffer() async throws {
-        while true {
-            guard appleDecryptedRFBBuffer.count >= 1 else { return }
-            let base = appleDecryptedRFBBuffer.startIndex
-            let messageType = appleDecryptedRFBBuffer[base]
-
-            switch messageType {
-            case 0:
-                guard try await drainAppleDecryptedFramebufferUpdate() else { return }
-            case 2:
-                appleDecryptedRFBBuffer.removeSubrange(base..<base + 1)
-                continuation?.yield(.bell)
-            case 3:
-                guard try drainAppleDecryptedServerCutText() else { return }
-            case AppleClipboardProtocol.packedScrapMessageType:
-                guard try await drainAppleDecryptedPackedClipboard() else { return }
-            case AppleFileTransferProtocol.uploadRequestMessageType,
-                 AppleFileTransferProtocol.dragMessageType,
-                 AppleFileTransferProtocol.fileCopyMessageType:
-                guard try drainAppleDecryptedFileTransfer(messageType) else { return }
-            case AppleStateChange.messageType:
-                let headerEnd = base + AppleStateChange.headerWireSize
-                guard headerEnd <= appleDecryptedRFBBuffer.endIndex else {
-                    return
+        while !appleDecryptedRFBBuffer.isEmpty {
+            let buffered = appleDecryptedRFBBuffer.count
+            do {
+                guard try await drainAppleDecryptedMessage() else { return }
+            } catch {
+                // Still there, it would fail again with every record to come.
+                if appleDecryptedRFBBuffer.count == buffered {
+                    dropUnreadableAppleMessages(error.localizedDescription)
                 }
-                let end = headerEnd + AppleStateChange.payloadSize(
-                    header: Data(appleDecryptedRFBBuffer[base..<headerEnd]))
-                guard end <= appleDecryptedRFBBuffer.endIndex else {
-                    return
-                }
-                let change = AppleStateChange(
-                    wire: Data(appleDecryptedRFBBuffer[base..<end]))
-                appleDecryptedRFBBuffer.removeSubrange(base..<end)
-                await noteAppleStateChange(change)
-            default:
-                return
+                throw error
             }
         }
+    }
+
+    /// Lets go of what cannot be read, so that what comes after it can be.
+    ///
+    /// A record starts with a message unless it goes on with one, so with
+    /// nothing kept the next record is read from its start. Kept, it would
+    /// stand in front of every message after it: the picture is carried
+    /// beside this channel and goes on, while the clipboard, the shape of the
+    /// pointer and files stop until the session ends.
+    private func dropUnreadableAppleMessages(_ what: String) {
+        log.error(
+            "Could not read a message on the Apple control channel: \(what). "
+                + "Dropping \(appleDecryptedRFBBuffer.count) buffered bytes to go on")
+        appleDecryptedRFBBuffer.removeAll(keepingCapacity: true)
+    }
+
+    /// Returns false until the whole message is buffered.
+    private func drainAppleDecryptedMessage() async throws -> Bool {
+        let base = appleDecryptedRFBBuffer.startIndex
+        let messageType = appleDecryptedRFBBuffer[base]
+
+        switch messageType {
+        case 0:
+            return try await drainAppleDecryptedFramebufferUpdate()
+        case 2:
+            appleDecryptedRFBBuffer.removeSubrange(base..<base + 1)
+            continuation?.yield(.bell)
+        case 3:
+            return try drainAppleDecryptedServerCutText()
+        case AppleClipboardProtocol.packedScrapMessageType:
+            return try await drainAppleDecryptedPackedClipboard()
+        case AppleFileTransferProtocol.uploadRequestMessageType,
+             AppleFileTransferProtocol.dragMessageType,
+             AppleFileTransferProtocol.fileCopyMessageType:
+            return try drainAppleDecryptedFileTransfer(messageType)
+        case AppleStateChange.messageType:
+            let headerEnd = base + AppleStateChange.headerWireSize
+            guard headerEnd <= appleDecryptedRFBBuffer.endIndex else {
+                return false
+            }
+            let end = headerEnd + AppleStateChange.payloadSize(
+                header: Data(appleDecryptedRFBBuffer[base..<headerEnd]))
+            guard end <= appleDecryptedRFBBuffer.endIndex else {
+                return false
+            }
+            let change = AppleStateChange(
+                wire: Data(appleDecryptedRFBBuffer[base..<end]))
+            appleDecryptedRFBBuffer.removeSubrange(base..<end)
+            await noteAppleStateChange(change)
+        default:
+            // No more of it says how long it is.
+            dropUnreadableAppleMessages("unknown message type \(messageType)")
+        }
+        return true
     }
 
     /// Feed one authenticated control-channel payload into the ordinary RFB
@@ -5151,17 +5180,21 @@ public actor TransportSession {
         rectsWithData.reserveCapacity(rectCount)
         var pendingResize: FramebufferRect?
 
-        for _ in 0..<rectCount {
+        var unreadable: String?
+
+        rectangles: for _ in 0..<rectCount {
             guard offset + FramebufferRect.wireSize <= appleDecryptedRFBBuffer.endIndex else { return false }
             var reader = MessageReader(data: Data(appleDecryptedRFBBuffer[offset..<offset + FramebufferRect.wireSize]))
             let rect = try FramebufferRect(reader: &reader)
             offset += FramebufferRect.wireSize
+            // The last there is, however many were announced.
+            if rect.encoding == .lastRect { break }
 
             let pixelDataLength: Int
             switch rect.encoding {
             case .raw:
                 pixelDataLength = Int(rect.width) * Int(rect.height) * pixelFormat.bytesPerPixel
-            case .zlib, .zrle:
+            case .zlib, .zrle, .appleMultiVariantScreenshare:
                 guard offset + 4 <= appleDecryptedRFBBuffer.endIndex else { return false }
                 let b0 = UInt32(appleDecryptedRFBBuffer[offset]) << 24
                 let b1 = UInt32(appleDecryptedRFBBuffer[offset + 1]) << 16
@@ -5228,31 +5261,34 @@ public actor TransportSession {
                     | Int(appleDecryptedRFBBuffer[offset + 1])
                 pixelDataLength = 2 + length
             default:
-                // `false` means "incomplete, wait for more bytes", which is
-                // only true for an encoding whose framing we know. For a
-                // content encoding we cannot frame, no amount of further data
-                // resolves it: the drain wedges permanently and the decrypted
-                // buffer grows forever behind it. Throwing does not help here
-                // either, because the control-record reader treats decrypt and
-                // parse failures as non-fatal. Name it and resynchronize: the
-                // ingest heuristic only feeds records that begin with a known
-                // RFB message type once the buffer is empty, so dropping the
-                // wedged bytes lets the channel pick up the next clean record.
-                if rect.encoding.isUnframeableContent {
-                    log.error(
-                        "Unsupported framebuffer encoding "
-                            + "\(rect.encoding.rawValue) (\(rect.encoding.displayName)) "
-                            + "on the Apple control channel for rect "
-                            + "\(rect.width)x\(rect.height); "
-                            + "dropping \(appleDecryptedRFBBuffer.count) buffered bytes to resynchronize")
-                    appleDecryptedRFBBuffer.removeAll(keepingCapacity: true)
-                }
-                return false
+                // Waiting for more bytes only helps with an encoding whose
+                // length is known. Of this one nothing says where it ends.
+                unreadable = "framebuffer encoding \(rect.encoding.rawValue) "
+                    + "(\(rect.encoding.displayName)) for rect \(rect.width)x\(rect.height)"
+                break rectangles
             }
 
+            guard pixelDataLength <= appleDecryptedRFBBufferLimit else {
+                unreadable = "\(rect.encoding.displayName) rect \(rect.width)x\(rect.height) "
+                    + "of \(pixelDataLength) bytes"
+                break rectangles
+            }
             guard offset + pixelDataLength <= appleDecryptedRFBBuffer.endIndex else { return false }
-            let pixelData = Data(appleDecryptedRFBBuffer[offset..<offset + pixelDataLength])
+            rectsWithData.append((
+                rect, Data(appleDecryptedRFBBuffer[offset..<offset + pixelDataLength])))
             offset += pixelDataLength
+        }
+
+        // Taken out before anything is done about it. An update that comes in
+        // several records is read from its start with each of them, and one
+        // that has been acted on is not to be read again.
+        if let unreadable {
+            dropUnreadableAppleMessages(unreadable)
+        } else {
+            appleDecryptedRFBBuffer.removeSubrange(base..<offset)
+        }
+
+        for (rect, pixelData) in rectsWithData {
             if rect.encoding == .extendedDesktopSize {
                 let layout = try ExtendedDesktopSizePayload(data: pixelData)
                 try await noteStandardDesktopSizeSupport(layout)
@@ -5279,13 +5315,11 @@ public actor TransportSession {
                     break
                 }
             }
-            rectsWithData.append((rect, pixelData))
             if rect.isSuccessfulDesktopResize {
                 pendingResize = rect
             }
         }
 
-        appleDecryptedRFBBuffer.removeSubrange(base..<offset)
         if let resize = pendingResize {
             usesDeferredAppleDisplayLayout = false
             try await acceptFramebufferResize(width: resize.width, height: resize.height)
@@ -5327,6 +5361,10 @@ public actor TransportSession {
             | UInt32(appleDecryptedRFBBuffer[base + 5]) << 16
             | UInt32(appleDecryptedRFBBuffer[base + 6]) << 8
             | UInt32(appleDecryptedRFBBuffer[base + 7]))
+        guard length <= Self.maxAuxiliaryPayloadBytes else {
+            throw oversizedPayloadError(
+                length, limit: Self.maxAuxiliaryPayloadBytes, context: "ServerCutText")
+        }
         guard base + 8 + length <= appleDecryptedRFBBuffer.endIndex else { return false }
 
         let textData = Data(appleDecryptedRFBBuffer[base + 8..<base + 8 + length])
