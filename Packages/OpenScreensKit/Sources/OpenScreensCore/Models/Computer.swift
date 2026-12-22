@@ -367,7 +367,16 @@ public struct ComputerGroup: Identifiable, Codable, Hashable, Sendable {
     public var name: String
     public var symbolName: String
     /// Tags that belong to this group and only appear inside it.
-    public var tags: [String]
+    public var tags: [String] {
+        get { knownTags ?? [] }
+        // A group nobody gave tags goes on saying nothing about them.
+        set { if newValue != tags { knownTags = newValue } }
+    }
+    /// The tags, or `nil` when the record this was read from says nothing
+    /// about them. That is not the same as having none: versions before
+    /// 1.7.0 do not know of group tags, and write a group they were given
+    /// without them, stamped as they found it.
+    private var knownTags: [String]?
     public var sortIndex: Int
     public var modifiedAt: Date
 
@@ -382,7 +391,7 @@ public struct ComputerGroup: Identifiable, Codable, Hashable, Sendable {
         self.id = id
         self.name = name
         self.symbolName = symbolName
-        self.tags = tags
+        self.knownTags = tags.isEmpty ? nil : tags
         self.sortIndex = sortIndex
         self.modifiedAt = modifiedAt
     }
@@ -392,7 +401,7 @@ public struct ComputerGroup: Identifiable, Codable, Hashable, Sendable {
         id = try c.decode(UUID.self, forKey: .id)
         name = try c.decodeIfPresent(String.self, forKey: .name) ?? ""
         symbolName = try c.decodeIfPresent(String.self, forKey: .symbolName) ?? "folder"
-        tags = try c.decodeIfPresent([String].self, forKey: .tags) ?? []
+        knownTags = try c.decodeIfPresent([String].self, forKey: .tags)
         sortIndex = Computer.clampedSortIndex(try c.decodeIfPresent(Int.self, forKey: .sortIndex) ?? 0)
         modifiedAt = try c.decodeDate(forKey: .modifiedAt) ?? .distantPast
     }
@@ -401,15 +410,25 @@ public struct ComputerGroup: Identifiable, Codable, Hashable, Sendable {
         case id, name, symbolName, tags, sortIndex, modifiedAt
     }
 
-    /// Writes `tags` only when the group defines any, so a group without
-    /// group-scoped tags encodes to the exact same bytes older versions expect.
+    /// Writes `tags` only when something is known of them, so a group that
+    /// never had any encodes to the exact same bytes older versions expect.
+    /// One whose tags were all taken away says so: left out, they would be
+    /// taken for forgotten and come back.
     public func encode(to encoder: any Encoder) throws {
         var c = encoder.container(keyedBy: CodingKeys.self)
         try c.encode(id, forKey: .id)
         try c.encode(name, forKey: .name)
         try c.encode(symbolName, forKey: .symbolName)
-        if !tags.isEmpty { try c.encode(tags, forKey: .tags) }
+        try c.encodeIfPresent(knownTags, forKey: .tags)
         try c.encode(sortIndex, forKey: .sortIndex)
         try c.encode(modifiedAt, forKey: .modifiedAt)
+    }
+
+    /// Takes over what this copy does not say and `other` does.
+    /// - Returns: Whether there was anything to take over.
+    mutating func fillGaps(from other: ComputerGroup) -> Bool {
+        guard knownTags == nil, let known = other.knownTags else { return false }
+        knownTags = known
+        return true
     }
 }

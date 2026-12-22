@@ -165,8 +165,7 @@ public final class LibraryStore {
     /// that follow closely on one another.
     private static func stamp(after previous: Date?, now: Date = .now) -> Date {
         guard let previous else { return now }
-        let next = Date(timeIntervalSinceReferenceDate: previous.timeIntervalSinceReferenceDate.nextUp)
-        return max(now, next)
+        return max(now, previous.nextMoment)
     }
 
     // MARK: - Computers
@@ -192,6 +191,7 @@ public final class LibraryStore {
         }
         var copy = computer
         copy.sortIndex = Computer.clampedSortIndex(copy.sortIndex)
+        copy.settings.answerWhat(computers[index].settings)
         guard computers[index] != copy else { return }
         copy.modifiedAt = Self.stamp(after: computers[index].modifiedAt)
         computers[index] = copy

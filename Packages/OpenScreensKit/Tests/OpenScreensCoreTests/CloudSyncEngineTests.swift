@@ -1787,6 +1787,69 @@ struct CloudSyncEngineTests {
         // The phone still knows it was connected.
         #expect(phone.library.computer(studio.id)?.lastConnectedAt != nil)
     }
+
+    // MARK: - Devices on different versions
+
+    /// The Mac was updated first, and its groups were given tags. The phone
+    /// synced them with a version that does not know of tags, and is updated
+    /// now: its library is what that version saved, dated as on the Mac.
+    @Test func updatingTheSecondDeviceDoesNotTakeAwayWhatOnlyTheFirstKnew() throws {
+        let cloud = SimulatedCloud()
+        let mac = cloud.addDevice()
+        let servers = mac.library.addGroup(named: "Servers")
+        mac.library.addGroupTag("SQL", to: servers.id)
+        let studio = mac.library.add(computer("Studio"))
+        mac.library.update(studio.id) { $0.settings.usesNativeTouch = false }
+        cloud.settle()
+
+        let phone = cloud.addDevice(syncEnabled: false)
+        let coder = (LibraryDocument.encoder(), LibraryDocument.decoder())
+        phone.library.merge(LibraryDocument(
+            computers: try mac.library.computers.map {
+                try coder.1.decode(Computer.self, from: asWrittenBeforeGroupTags(coder.0.encode($0)))
+            },
+            groups: try mac.library.groups.map {
+                try coder.1.decode(ComputerGroup.self, from: asWrittenBeforeGroupTags(coder.0.encode($0)))
+            }))
+        #expect(phone.library.groupTags(for: servers.id).isEmpty)
+        phone.store.replaceContents(with: cloud.server)
+        phone.engine.isEnabled = true
+        cloud.settle()
+
+        #expect(cloud.hasConverged)
+        for device in cloud.devices {
+            #expect(device.library.groupTags(for: servers.id) == ["SQL"])
+            #expect(device.library.computer(studio.id)?.settings.usesNativeTouch == false)
+        }
+    }
+
+    /// An older version that is still in use writes what it changes without
+    /// what it does not know. The change is taken over, and the rest is put
+    /// back where that version leaves it alone.
+    @Test func aChangeMadeWithAnOlderVersionKeepsWhatItDoesNotKnow() throws {
+        let cloud = SimulatedCloud()
+        let mac = cloud.addDevice()
+        let servers = mac.library.addGroup(named: "Servers")
+        mac.library.addGroupTag("SQL", to: servers.id)
+        cloud.settle()
+
+        tick()
+        var renamed = try #require(mac.library.group(servers.id))
+        renamed.name = "Machines"
+        let record = try asWrittenBeforeGroupTags(
+            CloudCoding.makeEncoder().encode(renamed), modifiedAt: .now)
+        mac.store.deliver(record, forKey: key(servers))
+        mac.storeChangedExternally(keys: [key(servers)])
+
+        #expect(mac.library.group(servers.id)?.name == "Machines")
+        #expect(mac.library.groupTags(for: servers.id) == ["SQL"])
+        #expect(try mac.store.group(servers.id) == mac.library.group(servers.id))
+        // Said once, and then there is nothing more to say.
+        mac.store.forgetOperations()
+        mac.storeChangedExternally()
+        mac.engine.syncNow()
+        #expect(mac.store.operations.isEmpty)
+    }
 }
 
 /// Stands in for whatever else the app does when the library changes.

@@ -125,6 +125,22 @@ final class InMemoryCloudStore: KeyValueCloudStore {
     }
 }
 
+/// A computer or group as a version before 1.7.0 writes it after reading it:
+/// without the keys that version does not know, and with the date it found.
+func asWrittenBeforeGroupTags(_ record: Data, modifiedAt: Date? = nil) throws -> Data {
+    var fields = try #require(try JSONSerialization.jsonObject(with: record) as? [String: Any])
+    if var settings = fields["settings"] as? [String: Any] {
+        settings["nativeTouch"] = nil
+        fields["settings"] = settings
+    } else {
+        fields["tags"] = nil
+    }
+    if let modifiedAt {
+        fields["modifiedAt"] = modifiedAt.timeIntervalSinceReferenceDate
+    }
+    return try JSONSerialization.data(withJSONObject: fields, options: .sortedKeys)
+}
+
 extension NotificationCenter {
     /// Posts what the key-value store posts when its contents were changed
     /// from outside.

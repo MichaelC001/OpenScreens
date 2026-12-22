@@ -879,6 +879,27 @@ struct LibraryStoreTests {
 
     // MARK: - Clocks that disagree
 
+    /// Settings put back to their defaults say nothing about native touch,
+    /// which is also how an older version writes them. Here somebody chose
+    /// it, and a copy from before is not to undo that.
+    @Test func settingsPutBackToTheirDefaultsAreAChoice() throws {
+        let store = LibraryStore(fileURL: nil, backupsDirectory: nil)
+        let studio = store.add(Computer(name: "Studio", host: "studio.local"))
+        store.update(studio.id) { $0.settings.usesNativeTouch = false }
+        let before = store.document
+
+        store.update(studio.id) { $0.settings = ConnectionSettings() }
+        #expect(store.computer(studio.id)?.settings.usesNativeTouch == true)
+        store.merge(before)
+        #expect(store.computer(studio.id)?.settings.usesNativeTouch == true)
+
+        // One that never had an answer is not given one by an edit.
+        let mini = store.add(Computer(name: "Mini", host: "mini.local"))
+        store.update(mini.id) { $0.notes = "in the cupboard" }
+        let record = try JSONEncoder().encode(try #require(store.computer(mini.id)?.settings))
+        #expect(!String(decoding: record, as: UTF8.self).contains("nativeTouch"))
+    }
+
     /// A copy stamped by a clock running ahead of this one must not outrank
     /// the edit made to it here.
     @Test func anEditOutranksTheCopyItWasMadeFrom() throws {

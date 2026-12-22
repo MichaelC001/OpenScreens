@@ -71,12 +71,30 @@ public struct ConnectionSettings: Codable, Hashable, Sendable {
     /// How touches are interpreted on iPhone and iPad.
     public var touchInput: TouchInputMode
 
-    // Leave the key absent when an older computer is decoded and saved again.
+    // Leave the key absent when an older computer is decoded and saved again:
+    // versions before 1.7.0 do not know of it, and what they do not say is
+    // not to be taken for an answer.
     private var nativeTouch: Bool?
 
     public var usesNativeTouch: Bool {
         get { nativeTouch ?? true }
         set { nativeTouch = newValue }
+    }
+
+    /// Takes over what these settings do not say and `other` do.
+    /// - Returns: Whether there was anything to take over.
+    mutating func fillGaps(from other: ConnectionSettings) -> Bool {
+        guard nativeTouch == nil, let known = other.nativeTouch else { return false }
+        nativeTouch = known
+        return true
+    }
+
+    /// Says outright what `previous` said and these settings leave to the
+    /// default. Settings put back to their defaults are a choice, and would
+    /// otherwise read as one that was never made.
+    mutating func answerWhat(_ previous: ConnectionSettings) {
+        guard nativeTouch == nil, previous.nativeTouch != nil else { return }
+        nativeTouch = usesNativeTouch
     }
     public var naturalScrolling: Bool
     public var scrollSpeed: Double

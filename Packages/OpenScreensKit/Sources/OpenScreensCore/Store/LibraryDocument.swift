@@ -146,6 +146,13 @@ public struct LibraryDocument: Codable, Equatable, Sendable {
 
 // MARK: - Resolving two copies of one item
 
+extension Date {
+    /// The first moment that can be told from this one.
+    var nextMoment: Date {
+        Date(timeIntervalSinceReferenceDate: timeIntervalSinceReferenceDate.nextUp)
+    }
+}
+
 extension Computer {
     /// The order computers are kept in: the user's own order first, then age,
     /// then something that never ties.
@@ -159,11 +166,17 @@ extension Computer {
     /// `modifiedAt`, so the record of connections is settled on its own: the
     /// latest connection either copy knows of, unless the latest clearing
     /// either copy knows of came after it.
+    ///
+    /// What the later copy does not say is taken from the other. An older
+    /// version leaves out what it does not know, and keeps the date of a
+    /// computer it did not change: its copy is as recent as the one it was
+    /// given, and says less. The result is stamped just after both, or a
+    /// version that settles this differently would put its own copy back.
     public static func resolve(_ a: Computer, _ b: Computer) -> Computer {
         guard a != b else { return a }
-        var winner = a
+        var (winner, other) = (a, b)
         if b.modifiedAt > a.modifiedAt {
-            winner = b
+            swap(&winner, &other)
         } else if b.modifiedAt == a.modifiedAt {
             // Neither is newer. Both devices must still pick the same one;
             // the record of connections is left out, as it is settled below.
@@ -174,8 +187,11 @@ extension Computer {
             }
             let (bytesA, bytesB) = (LibraryDocument.canonicalBytes(plainA), LibraryDocument.canonicalBytes(plainB))
             if bytesA.lexicographicallyPrecedes(bytesB) {
-                winner = b
+                swap(&winner, &other)
             }
+        }
+        if winner.settings.fillGaps(from: other.settings) {
+            winner.modifiedAt = winner.modifiedAt.nextMoment
         }
         let cleared = [a.connectionsClearedAt, b.connectionsClearedAt].compactMap(\.self).max()
         var connected = [a.lastConnectedAt, b.lastConnectedAt].compactMap(\.self).max()
@@ -194,12 +210,22 @@ extension ComputerGroup {
     }
 
     /// Picks between two copies of the same group: the later edit, and on a
-    /// tie the one both devices will agree on.
+    /// tie the one both devices will agree on. What that copy does not say is
+    /// taken from the other, as for a computer.
     public static func resolve(_ a: ComputerGroup, _ b: ComputerGroup) -> ComputerGroup {
-        if b.modifiedAt != a.modifiedAt {
-            return b.modifiedAt > a.modifiedAt ? b : a
+        guard a != b else { return a }
+        var (winner, other) = (a, b)
+        if b.modifiedAt > a.modifiedAt {
+            swap(&winner, &other)
+        } else if b.modifiedAt == a.modifiedAt {
+            let (bytesA, bytesB) = (LibraryDocument.canonicalBytes(a), LibraryDocument.canonicalBytes(b))
+            if bytesA.lexicographicallyPrecedes(bytesB) {
+                swap(&winner, &other)
+            }
         }
-        let (bytesA, bytesB) = (LibraryDocument.canonicalBytes(a), LibraryDocument.canonicalBytes(b))
-        return bytesA.lexicographicallyPrecedes(bytesB) ? b : a
+        if winner.fillGaps(from: other) {
+            winner.modifiedAt = winner.modifiedAt.nextMoment
+        }
+        return winner
     }
 }

@@ -317,6 +317,68 @@ struct LibraryDocumentMergeTests {
         #expect(merge(groupOnMac, groupOnPhone) == merge(groupOnPhone, groupOnMac))
     }
 
+    // MARK: What a copy does not say
+
+    private func asWrittenBeforeGroupTags(_ library: LibraryDocument, modifiedAt: Date) throws -> LibraryDocument {
+        func rewritten<Item: Codable>(_ item: Item) throws -> Item {
+            let record = try LibraryDocument.encoder().encode(item)
+            return try LibraryDocument.decoder().decode(
+                Item.self,
+                from: OpenScreensCoreTests.asWrittenBeforeGroupTags(record, modifiedAt: modifiedAt))
+        }
+        return LibraryDocument(
+            computers: try library.computers.map(rewritten), groups: try library.groups.map(rewritten))
+    }
+
+    /// A version from before group tags and native touch leaves both out of
+    /// what it writes. It keeps the date of what it did not change, and puts
+    /// its own on what it did: neither takes away what it does not know.
+    @Test(arguments: [100.0, 50.0])
+    func whatAnOlderVersionLeavesOutIsKept(itsCopyIsFrom age: TimeInterval) throws {
+        var computer = LibraryFixtures.computer("Studio", modifiedAt: ago(100))
+        computer.settings.usesNativeTouch = false
+        var group = LibraryFixtures.group("Servers", modifiedAt: ago(100))
+        group.tags = ["SQL"]
+        let full = LibraryDocument(computers: [computer], groups: [group])
+        let without = try asWrittenBeforeGroupTags(full, modifiedAt: ago(age))
+        #expect(without.computers.first?.settings.usesNativeTouch == true)
+        #expect(without.groups.first?.tags == [])
+
+        for merged in bothWays(full, without) {
+            #expect(merged.groups.first?.tags == ["SQL"])
+            #expect(merged.computers.first?.settings.usesNativeTouch == false)
+            // Later than either, so that a version which settles this
+            // another way takes it over instead of putting its own back.
+            #expect(try #require(merged.groups.first).modifiedAt > ago(age))
+            #expect(try #require(merged.computers.first).modifiedAt > ago(age))
+            // Nothing is left to change.
+            #expect(merge(merged, full) == merged)
+            #expect(merge(merged, without) == merged)
+        }
+    }
+
+    /// Taking the last tag away is a change like any other, and not the same
+    /// as a copy that says nothing about tags.
+    @Test func tagsThatWereTakenAwayStayAway() throws {
+        var group = LibraryFixtures.group("Servers", modifiedAt: ago(100))
+        group.tags = ["SQL"]
+        let tagged = LibraryDocument(groups: [group])
+        group.tags = []
+        group.modifiedAt = ago(50)
+        let emptied = LibraryDocument(groups: [group])
+        let renamedByAnOlderVersion = try asWrittenBeforeGroupTags(emptied, modifiedAt: ago(10))
+
+        for merged in bothWays(tagged, emptied) {
+            #expect(merged.groups.first?.tags == [])
+            for again in bothWays(merged, renamedByAnOlderVersion) {
+                #expect(again.groups.first?.tags == [])
+                // It is known that there are none, so an old copy that turns
+                // up late has nothing to fill in.
+                #expect(merge(again, tagged).groups.first?.tags == [])
+            }
+        }
+    }
+
     // MARK: Connections
 
     /// Connecting is not an edit and does not touch `modifiedAt`, so the
