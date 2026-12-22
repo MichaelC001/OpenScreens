@@ -76,6 +76,39 @@ public enum MessageWriter: Sendable {
         return data
     }
 
+    /// Serialize an EnableContinuousUpdates message (type 150).
+    ///
+    /// Wire layout: [150] [enable] [x UInt16] [y UInt16] [width UInt16] [height UInt16] = 10 bytes.
+    public static func writeEnableContinuousUpdates(
+        _ enable: Bool,
+        x: UInt16,
+        y: UInt16,
+        width: UInt16,
+        height: UInt16
+    ) -> Data {
+        var data = Data(count: 10)
+        data[0] = 150
+        data[1] = enable ? 1 : 0
+        writeUInt16(x, into: &data, at: 2)
+        writeUInt16(y, into: &data, at: 4)
+        writeUInt16(width, into: &data, at: 6)
+        writeUInt16(height, into: &data, at: 8)
+        return data
+    }
+
+    /// Serialize a ClientFence message (type 248).
+    ///
+    /// Wire layout: [248] [padding×3] [flags UInt32] [length UInt8] [payload].
+    public static func writeFence(_ fence: Fence) -> Data {
+        var data = Data(count: 1 + Fence.headerSize)
+        data[0] = Fence.messageType
+        writeUInt32(fence.flags, into: &data, at: 4)
+        let payload = fence.payload.prefix(Fence.maximumPayloadSize)
+        data[8] = UInt8(payload.count)
+        data.append(payload)
+        return data
+    }
+
     /// Serialize a KeyEvent message (type 4).
     ///
     /// Wire layout: [4] [down-flag] [padding×2] [key UInt32] = 8 bytes.

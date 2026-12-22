@@ -423,6 +423,7 @@ final class TransportSessionScriptedTests: XCTestCase {
         expected.append(ClientMessage.setEncodings([
             .copyRect, .raw, .zrle, .zlib,
             .desktopSize, .extendedDesktopSize, .extendedClipboard,
+            .fence, .continuousUpdates,
         ]).serialize())
         expected.append(ClientMessage.framebufferUpdateRequest(
             incremental: false,
@@ -492,6 +493,7 @@ final class TransportSessionScriptedTests: XCTestCase {
         expected.append(ClientMessage.setEncodings([
             .copyRect, .raw, .zrle, .zlib, .cursor, .xCursor,
             .desktopSize, .extendedDesktopSize, .extendedClipboard,
+            .fence, .continuousUpdates,
         ]).serialize())
         expected.append(ClientMessage.framebufferUpdateRequest(
             incremental: false,
@@ -572,6 +574,7 @@ final class TransportSessionScriptedTests: XCTestCase {
         expected.append(ClientMessage.setEncodings([
             .copyRect, .raw, .zrle, .zlib, .cursor, .xCursor,
             .desktopSize, .extendedDesktopSize, .extendedClipboard,
+            .fence, .continuousUpdates,
         ]).serialize())
         expected.append(ClientMessage.framebufferUpdateRequest(
             incremental: false,
@@ -618,6 +621,7 @@ final class TransportSessionScriptedTests: XCTestCase {
         expected.append(ClientMessage.setEncodings([
             .copyRect, .raw, .zrle, .zlib, .cursor, .xCursor,
             .desktopSize, .extendedDesktopSize, .extendedClipboard,
+            .fence, .continuousUpdates,
         ]).serialize())
         expected.append(ClientMessage.framebufferUpdateRequest(
             incremental: false,
@@ -657,6 +661,7 @@ final class TransportSessionScriptedTests: XCTestCase {
         expectedClientBytes.append(ClientMessage.setEncodings([
             .copyRect, .raw, .zrle, .zlib, .cursor, .xCursor,
             .desktopSize, .extendedDesktopSize, .extendedClipboard,
+            .fence, .continuousUpdates,
         ]).serialize())
         expectedClientBytes.append(ClientMessage.framebufferUpdateRequest(
             incremental: false, x: 0, y: 0, width: 1024, height: 768

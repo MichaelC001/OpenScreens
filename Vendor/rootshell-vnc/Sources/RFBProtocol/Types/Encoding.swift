@@ -30,6 +30,11 @@ public enum Encoding: Sendable, Equatable, Hashable {
     /// QEMU's: the client can send keys by their XT scan code. The server
     /// acknowledges it with an empty rectangle of this encoding.
     case qemuExtendedKeyEvent
+    /// The client answers a ``Fence``.
+    case fence
+    /// The client can have what changes sent without a request for each
+    /// update. The server says that it knows how to with a message, once.
+    case continuousUpdates
 
     // MARK: - Apple encodings
 
@@ -70,6 +75,8 @@ public enum Encoding: Sendable, Equatable, Hashable {
         case .extendedDesktopSize:  return -308
         case .extendedClipboard:    return -1063131698
         case .qemuExtendedKeyEvent: return -258
+        case .fence:                return -312
+        case .continuousUpdates:    return -313
         case .appleJPEG:            return -1000
         case .apple1:               return -261
         case .appleMultiVariantScreenshare: return 1011
@@ -101,6 +108,8 @@ public enum Encoding: Sendable, Equatable, Hashable {
         case -308:  self = .extendedDesktopSize
         case -1063131698: self = .extendedClipboard
         case -258:  self = .qemuExtendedKeyEvent
+        case -312:  self = .fence
+        case -313:  self = .continuousUpdates
         case -1000: self = .appleJPEG
         case -261:  self = .apple1
         case 1002:  self = .appleSubZlibThousands
@@ -188,6 +197,8 @@ public enum Encoding: Sendable, Equatable, Hashable {
         case .extendedDesktopSize:  return "ExtendedDesktopSize"
         case .extendedClipboard:    return "ExtendedClipboard"
         case .qemuExtendedKeyEvent: return "QEMU Extended Key Event"
+        case .fence:                return "Fence"
+        case .continuousUpdates:    return "ContinuousUpdates"
         case .appleJPEG:            return "Apple JPEG"
         case .apple1:               return "Apple Extension"
         case .appleMultiVariantScreenshare: return "Apple Adaptive DCT"

@@ -41,6 +41,14 @@ public enum ClientMessage: Sendable, Equatable {
         width: UInt16,
         height: UInt16)
 
+    /// Message type 150: have what changes in a part of the screen sent
+    /// without a request for each update, or have that end. Only for a
+    /// server that said it can (``Encoding/continuousUpdates``).
+    case enableContinuousUpdates(Bool, x: UInt16, y: UInt16, width: UInt16, height: UInt16)
+
+    /// Message type 248: the answer to a server's fence.
+    case fence(Fence)
+
     /// Standard message type 251: request a new framebuffer/screen layout.
     case setDesktopSize(SetDesktopSizeRequest)
 
@@ -83,6 +91,8 @@ public enum ClientMessage: Sendable, Equatable {
         case .pointerEvent:                return 5
         case .clientCutText, .clientCutTextUTF8: return 6
         case .appleAutoFramebufferUpdate:  return 9
+        case .enableContinuousUpdates:     return 150
+        case .fence:                       return Fence.messageType
         case .setDesktopSize:              return SetDesktopSizeRequest.messageType
         case .appleScrollEvent:            return AppleScrollEvent.messageType
         case .appleGestureEvent:           return AppleGestureEvent.messageType
@@ -123,6 +133,11 @@ public enum ClientMessage: Sendable, Equatable {
             return MessageWriter.writeAppleAutoFramebufferUpdate(
                 intervalMilliseconds: interval,
                 x: x, y: y, width: width, height: height)
+        case .enableContinuousUpdates(let enable, let x, let y, let w, let h):
+            return MessageWriter.writeEnableContinuousUpdates(
+                enable, x: x, y: y, width: w, height: h)
+        case .fence(let fence):
+            return MessageWriter.writeFence(fence)
         case .setDesktopSize(let request):
             return MessageWriter.writeSetDesktopSize(request)
         case .appleScrollEvent(let event):

@@ -193,7 +193,8 @@ func appleDisplayInfo2Records(_ payload: Data) -> [AppleDisplayInfo] {
 
 /// How a server delivers changes to the framebuffer.
 public enum FramebufferUpdateDelivery: Sendable, Equatable {
-    /// Each update answers a request, and is one whole change to the picture.
+    /// Each update is one whole change to the picture. It answers a request,
+    /// or comes without one from a server that knows ContinuousUpdates.
     case requested
     /// The server sends updates as the screen changes, without being asked
     /// for each. A Mac sends one change this way as a run of small updates,
@@ -562,6 +563,11 @@ public actor TransportSession {
     /// Asks for the next update a moment later, while they are all the same.
     private var delayedUpdateRequest: Task<Void, Never>?
     private var lastInputNanos: UInt64 = 0
+    /// The server sends what changes without being asked for each update.
+    private var updatesComeUnasked = false
+    /// It has been told to. A server that stopped after that is asked for
+    /// each update again.
+    private var enabledContinuousUpdates = false
     /// Whether this connection negotiated Apple's adaptive DCT encoding.
     private let appleDCTRequested: Bool
     private let appleClassicAutoUpdateRequested: Bool
@@ -2050,6 +2056,47 @@ public actor TransportSession {
         await askForDelayedUpdate()
     }
 
+    // MARK: - Updates without a request
+
+    /// The server says that it can send what changes by itself, and is told
+    /// to do so. Said once more, it means that it has stopped.
+    ///
+    /// Asked for one at a time, updates come no faster than a request gets
+    /// there and its answer back: ten in a second from a computer a tenth of
+    /// a second away, however little is in them. How many the connection can
+    /// take is found out by the server, with the fences it sends along.
+    private func handleEndOfContinuousUpdates() async throws {
+        guard !enabledContinuousUpdates else {
+            guard updatesComeUnasked else { return }
+            updatesComeUnasked = false
+            log.info("The server no longer sends updates by itself; asking for each")
+            try await requestFramebufferUpdate(incremental: true)
+            return
+        }
+        enabledContinuousUpdates = true
+        updatesComeUnasked = true
+        log.info("The server sends updates by itself")
+        try await enableContinuousUpdates()
+    }
+
+    private func enableContinuousUpdates() async throws {
+        try await sendClientPayload(ClientMessage.enableContinuousUpdates(
+            true, x: 0, y: 0, width: fbWidth, height: fbHeight).serialize())
+    }
+
+    /// Answers a server that wants to know when everything before this has
+    /// been taken. An update holds up reading until it has been drawn, so a
+    /// server also learns of a client that is slower than the connection.
+    private func handleFence() async throws {
+        var header = MessageReader(data: try await readControlChannel(exactly: Fence.headerSize))
+        try header.skip(3)
+        let flags = try header.readUInt32()
+        let length = Int(try header.readUInt8())
+        let payload = length > 0 ? try await readControlChannel(exactly: length) : Data()
+        guard let answer = Fence(flags: flags, payload: payload).answer else { return }
+        try await sendClientPayload(ClientMessage.fence(answer).serialize())
+    }
+
     /// Dynamic Resolution belongs to High Performance. Standard sessions keep
     /// SetDesktopSize even when ServerInit advertises virtual displays.
     private var usesAppleVirtualDisplays: Bool {
@@ -2369,6 +2416,8 @@ public actor TransportSession {
         append(.desktopSize)
         append(.extendedDesktopSize)
         append(.extendedClipboard)
+        append(.fence)
+        append(.continuousUpdates)
         // This list is a rewrite, not an addition, so the cursor fallbacks
         // have to be withheld here as well or a conventional server would
         // start sending shapes the configured list already declined.
@@ -2734,6 +2783,11 @@ public actor TransportSession {
                     await handleBell()
                 case 3: // ServerCutText
                     try await handleServerCutText()
+                // Neither is offered to a Mac.
+                case 150 where stateMachine.negotiatedVersion?.isApple != true:
+                    try await handleEndOfContinuousUpdates()
+                case Fence.messageType where stateMachine.negotiatedVersion?.isApple != true:
+                    try await handleFence()
                 case AppleClipboardProtocol.packedScrapMessageType:
                     try await handleApplePackedClipboard()
                 case AppleStateChange.messageType:
@@ -3406,6 +3460,7 @@ public actor TransportSession {
         unacknowledgedUpdates += 1
         let actions = stateMachine.handle(event: .receivedFramebufferUpdate(rects))
         for action in actions {
+            if case .sendFramebufferUpdateRequest = action, updatesComeUnasked { continue }
             if case .sendFramebufferUpdateRequest = action,
                unacknowledgedUpdates >= maxUnacknowledgedUpdates {
                 deferredUpdateRequest = true
@@ -4484,6 +4539,9 @@ public actor TransportSession {
         fbWidth = width
         fbHeight = height
         log.info("Framebuffer resized \(oldWidth)x\(oldHeight) -> \(width)x\(height)")
+
+        // They are sent for the part of the screen that was named.
+        if updatesComeUnasked { try await enableContinuousUpdates() }
 
         if awaitingAppleDCTBootstrap {
             resetAppleDCTBootstrapCoverage()
