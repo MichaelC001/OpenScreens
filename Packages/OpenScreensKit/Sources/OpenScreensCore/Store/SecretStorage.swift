@@ -323,6 +323,18 @@ public struct CredentialStore: Sendable {
         (try? storage.data(account: account(id, kind))) != nil
     }
 
+    /// Whether any password is saved for a computer, or may be: a keychain
+    /// that cannot be read does not say that there is none.
+    public func mayHavePassword(for id: UUID) -> Bool {
+        Kind.allCases.contains { kind in
+            do {
+                return try storage.data(account: account(id, kind)) != nil
+            } catch {
+                return true
+            }
+        }
+    }
+
     public func deleteAll(for id: UUID) {
         for kind in Kind.allCases {
             try? storage.set(nil, account: account(id, kind))

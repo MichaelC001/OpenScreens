@@ -4,27 +4,33 @@ import Foundation
 /// library.
 ///
 /// The handler never touches `CredentialStore` or `SSHKeyStore`: passwords and
-/// private keys cannot leave through it. Every tool call also refuses to run
-/// while the app is locked.
+/// private keys cannot leave through it. Nor can it have the app send one
+/// somewhere else: a computer that has a password stays where it is. Every
+/// tool call also refuses to run while the app is locked.
 @MainActor
 public final class LibraryMCPHandler {
     public static let protocolVersion = "2025-03-26"
 
     private let library: LibraryStore
     private let settings: AppSettings
+    private let hasPassword: @MainActor (Computer.ID) -> Bool
     private let isLocked: @MainActor () -> Bool
     private let openLink: @MainActor (AppLink) -> Void
     private let serverVersion: String
 
+    /// - Parameter hasPassword: Whether a password is saved for a computer,
+    ///   or may be. That is all the handler is told of passwords.
     public init(
         library: LibraryStore,
         settings: AppSettings,
+        hasPassword: @escaping @MainActor (Computer.ID) -> Bool,
         isLocked: @escaping @MainActor () -> Bool = { false },
         openLink: @escaping @MainActor (AppLink) -> Void = { _ in },
         serverVersion: String = AppVersion.current?.description ?? "1.7.0"
     ) {
         self.library = library
         self.settings = settings
+        self.hasPassword = hasPassword
         self.isLocked = isLocked
         self.openLink = openLink
         self.serverVersion = serverVersion
@@ -334,6 +340,11 @@ public final class LibraryMCPHandler {
             // does in the app.
             computer.port = computer.remoteProtocol.defaultPort
         }
+        guard Self.isReached(computer, as: saved) || !hasPassword(id) else {
+            return toolError(
+                "OpenScreens keeps a password for this computer, and would send it to wherever the "
+                    + "computer is reached. Its host, port and protocol can only be changed in OpenScreens.")
+        }
         if let username = args["username"] as? String {
             computer.username = trimmedString(username)
         }
@@ -372,6 +383,13 @@ public final class LibraryMCPHandler {
             return toolError("Computer could not be updated.")
         }
         return toolJSON(["computer": computerDictionary(updated)])
+    }
+
+    /// Whether a password saved for `saved` would go to the same place, to
+    /// be given in the same way, after it was changed to `computer`.
+    private static func isReached(_ computer: Computer, as saved: Computer) -> Bool {
+        computer.host == saved.host && computer.port == saved.port
+            && computer.remoteProtocol == saved.remoteProtocol
     }
 
     // MARK: - Formatting and parsing
@@ -613,7 +631,7 @@ public final class LibraryMCPHandler {
         ],
         [
             "name": "edit_computer",
-            "description": "Edit an existing computer in the OpenScreens library, including its group and tags. Passwords are never stored or returned via MCP.",
+            "description": "Edit an existing computer in the OpenScreens library, including its group and tags. Passwords are never stored or returned via MCP. The host, port and protocol of a computer OpenScreens keeps a password for can only be changed in OpenScreens.",
             "inputSchema": [
                 "type": "object",
                 "properties": [

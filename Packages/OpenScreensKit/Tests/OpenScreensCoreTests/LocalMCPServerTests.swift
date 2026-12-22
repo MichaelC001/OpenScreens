@@ -8,6 +8,7 @@ import Testing
 struct LocalMCPServerTests {
 
     private func makeFixture(
+        hasPassword: @escaping @MainActor (Computer.ID) -> Bool = { _ in false },
         locked: @escaping @MainActor () -> Bool = { false },
         onOpen: @escaping @MainActor (AppLink) -> Void = { _ in }
     ) throws -> (LibraryStore, LibraryMCPHandler) {
@@ -18,6 +19,7 @@ struct LocalMCPServerTests {
         let handler = LibraryMCPHandler(
             library: store,
             settings: settings,
+            hasPassword: hasPassword,
             isLocked: locked,
             openLink: onOpen,
             serverVersion: "1.7.0")
@@ -170,6 +172,63 @@ struct LocalMCPServerTests {
         _ handler: LibraryMCPHandler, _ name: String, _ arguments: [String: Any]
     ) throws -> (isError: Bool, text: String, json: [String: Any]?) {
         try toolPayload(try call(handler, method: "tools/call", params: ["name": name, "arguments": arguments]))
+    }
+
+    /// The password would go to whatever answers at the new address, and the
+    /// next call can open a session to it.
+    @Test(arguments: [
+        ["host": "elsewhere.example"], ["port": "5901"], ["protocol": "rdp"], ["kind": "mac"],
+    ])
+    func aComputerWithASavedPasswordStaysWhereItIs(change: [String: String]) throws {
+        var withPassword: Set<Computer.ID> = []
+        let (store, handler) = try makeFixture(hasPassword: { withPassword.contains($0) })
+        var computer = store.add(Computer(
+            name: "Server", host: "server.local", port: 3389, username: "admin", kind: .windows, remoteProtocol: .rdp))
+        if change["protocol"] != nil {
+            store.update(computer.id) {
+                $0.kind = .linux
+                $0.remoteProtocol = .vnc
+            }
+            computer = try #require(store.computer(computer.id))
+        }
+        withPassword = [computer.id]
+        var arguments: [String: Any] = change
+        if let port = change["port"] { arguments["port"] = Int(port) }
+        arguments["id"] = computer.id.uuidString
+        arguments["notes"] = "moved"
+
+        let refused = try callTool(handler, "edit_computer", arguments)
+        #expect(refused.isError)
+        #expect(store.computer(computer.id) == computer)
+
+        // What has nothing to do with where it is can be changed.
+        let renamed = try callTool(handler, "edit_computer", [
+            "id": computer.id.uuidString, "name": "Main server", "username": "root",
+            "host": computer.host, "port": computer.port,
+        ])
+        #expect(!renamed.isError)
+        #expect(store.computer(computer.id)?.name == "Main server")
+        #expect(store.computer(computer.id)?.host == computer.host)
+
+        // With no password to send, so can the rest.
+        withPassword = []
+        #expect(try !callTool(handler, "edit_computer", arguments).isError)
+        #expect(store.computer(computer.id)?.notes == "moved")
+    }
+
+    @Test func aKeychainThatCannotBeReadMayHoldAPassword() throws {
+        struct Unreadable: SecretStorage {
+            func data(account: String) throws -> Data? { throw SecretStorageError(status: errSecInteractionNotAllowed) }
+            func set(_ data: Data?, account: String) throws {}
+            func accounts() throws -> [String] { [] }
+        }
+        let id = UUID()
+        #expect(CredentialStore(storage: Unreadable()).mayHavePassword(for: id))
+        let credentials = CredentialStore(storage: InMemorySecretStorage())
+        #expect(!credentials.mayHavePassword(for: id))
+        try credentials.setPassword("secret", for: id, kind: .ssh)
+        #expect(credentials.mayHavePassword(for: id))
+        #expect(!credentials.mayHavePassword(for: UUID()))
     }
 
     /// Some clients name every field a tool has, and give null for the ones

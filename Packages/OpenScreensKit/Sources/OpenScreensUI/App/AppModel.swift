@@ -116,6 +116,7 @@ public final class AppModel {
         let mcpHandler = LibraryMCPHandler(
             library: library,
             settings: settings,
+            hasPassword: { credentials.mayHavePassword(for: $0) },
             isLocked: { checkLocked?() ?? true },
             openLink: { deliverLink?($0) })
         self.mcpServer = LocalMCPServer(handler: mcpHandler)
