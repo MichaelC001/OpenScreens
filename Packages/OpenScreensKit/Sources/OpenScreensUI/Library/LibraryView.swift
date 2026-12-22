@@ -249,6 +249,11 @@ public struct LibraryView: View {
         }
     }
 
+    /// The tags whose computers are not shown.
+    private var foldedSections: Set<LibraryTagSection.ID> {
+        model.settings.groupsLibraryByTag ? collapsedTagSections : []
+    }
+
     private func grid(_ computers: [Computer]) -> some View {
         let isCompact = model.settings.libraryCardSize == .compact
         let spacing: CGFloat = isCompact ? 8 : 12
@@ -317,14 +322,15 @@ public struct LibraryView: View {
         .focusable()
         .focusEffectDisabled()
         .onKeyPress(.return) {
-            guard let id = selection.first, let computer = model.library.computer(id) else {
+            guard let id = selection.visible(among: computers, folded: foldedSections).first,
+                  let computer = model.library.computer(id) else {
                 return .ignored
             }
             connect(to: computer)
             return .handled
         }
         .onDeleteCommand {
-            requestDeletion(selection)
+            requestDeletion(selection.visible(among: computers, folded: foldedSections))
         }
         #endif
     }
@@ -415,7 +421,7 @@ public struct LibraryView: View {
             }
         }
         .onDeleteCommand {
-            requestDeletion(selection)
+            requestDeletion(selection.visible(among: computers))
         }
         #endif
     }

@@ -87,3 +87,18 @@ extension Computer {
             || tags.contains { $0.localizedCaseInsensitiveContains(needle) }
     }
 }
+
+extension Set<Computer.ID> {
+    /// What is selected of the computers that can be seen: of `computers`,
+    /// those that are not only under tags that are folded up.
+    ///
+    /// The selection outlives a change of section, a search and the folding
+    /// up of a tag. A computer that is out of sight is not to be opened, or
+    /// deleted along with others, because it was selected before.
+    func visible(among computers: [Computer], folded: Set<LibraryTagSection.ID> = []) -> Self {
+        let shown = folded.isEmpty
+            ? computers
+            : LibraryTagSection.group(computers).filter { !folded.contains($0.id) }.flatMap(\.computers)
+        return intersection(shown.map(\.id))
+    }
+}
