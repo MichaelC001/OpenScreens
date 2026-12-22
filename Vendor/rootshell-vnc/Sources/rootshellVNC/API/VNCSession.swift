@@ -998,6 +998,14 @@ public final class VNCSession {
     /// ordered as announced by the server (primary first). Standard mode uses
     /// these to present only the number of displays selected by the user.
     private(set) var remoteDisplayRegions: [CGRect] = []
+    /// How many of the displays announced are shown, from the first on. With
+    /// All Displays that is every one of them, while the two the
+    /// configuration counts for it only say that it is more than one.
+    private var shownDisplayCount: Int {
+        configuration.displayMode == .allDisplaysCombined
+            ? max(configuration.displayCount, remoteDisplayRegions.count)
+            : configuration.displayCount
+    }
     /// The remote computer's displays, in the order it announced them.
     /// Empty until it has, and for a server that does not.
     public private(set) var remoteDisplays: [VNCRemoteDisplay] = []
@@ -2842,7 +2850,7 @@ public final class VNCSession {
               !remoteDisplayRegions.isEmpty else { return }
 
         let selectedCount = min(
-            max(1, configuration.displayCount),
+            max(1, shownDisplayCount),
             remoteDisplayRegions.count)
         guard let first = remoteDisplayRegions.first else { return }
         let selected = remoteDisplayRegions.prefix(selectedCount)
@@ -2928,7 +2936,7 @@ public final class VNCSession {
         }
         return normalizedSelectedDisplayRegion(
             remoteDisplayRegions,
-            displayCount: configuration.displayCount,
+            displayCount: shownDisplayCount,
             framebufferSize: CGSize(
                 width: framebufferWidth,
                 height: framebufferHeight))
@@ -2956,13 +2964,13 @@ public final class VNCSession {
         if configuration.displaySizingMode != .matchClient,
            remoteDisplayRegions.count >= count {
             if count == 1,
-               configuration.displayCount > 1,
-               remoteDisplayRegions.count >= configuration.displayCount {
+               shownDisplayCount > 1,
+               remoteDisplayRegions.count >= shownDisplayCount {
                 // Apple's physical "All Displays" mode is one HEVC stream
                 // whose format is the union of the selected monitor regions.
                 // Present that stream once at the composite aspect ratio.
                 let selected = Array(
-                    remoteDisplayRegions.prefix(configuration.displayCount))
+                    remoteDisplayRegions.prefix(shownDisplayCount))
                 guard let first = selected.first else { return [] }
                 let union = selected.dropFirst().reduce(first) { $0.union($1) }
                 return [CGRect(origin: .zero, size: union.size)]
@@ -3205,10 +3213,10 @@ public final class VNCSession {
                remoteDisplayRegions.indices.contains(index) {
                 if index == 0,
                    activeVideoDisplayCount == 1,
-                   configuration.displayCount > 1,
-                   remoteDisplayRegions.count >= configuration.displayCount {
+                   shownDisplayCount > 1,
+                   remoteDisplayRegions.count >= shownDisplayCount {
                     let selected = remoteDisplayRegions.prefix(
-                        configuration.displayCount)
+                        shownDisplayCount)
                     if let first = selected.first {
                         let union = selected.dropFirst().reduce(first) {
                             $0.union($1)
@@ -3347,14 +3355,14 @@ public final class VNCSession {
               geometry.height <= Int(UInt16.max) else { return }
         acceptsDeferredAppleDisplayGeometry = false
         if configuration.displaySizingMode != .matchClient,
-           configuration.displayCount > 1,
-           remoteDisplayRegions.count >= configuration.displayCount {
+           shownDisplayCount > 1,
+           remoteDisplayRegions.count >= shownDisplayCount {
             // In Apple's physical All Displays mode the codec raster can stay
             // at the primary encoder size. ScreenConfiguration is the native
             // authority for the combined canvas and pointer coordinates.
             guard let union = normalizedSelectedDisplayRegion(
                 remoteDisplayRegions,
-                displayCount: configuration.displayCount) else { return }
+                displayCount: shownDisplayCount) else { return }
             let width = Int(union.width)
             let height = Int(union.height)
             guard width > 0, height > 0,
@@ -5348,10 +5356,10 @@ public final class VNCSession {
             if index == 0,
                activeVideoDisplayCount == 1,
                configuration.displaySizingMode != .matchClient,
-               configuration.displayCount > 1,
-               remoteDisplayRegions.count >= configuration.displayCount {
+               shownDisplayCount > 1,
+               remoteDisplayRegions.count >= shownDisplayCount {
                 let selected = remoteDisplayRegions.prefix(
-                    configuration.displayCount)
+                    shownDisplayCount)
                 if let first = selected.first {
                     let union = selected.dropFirst().reduce(first) {
                         $0.union($1)
