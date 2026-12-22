@@ -556,6 +556,12 @@ public actor TransportSession {
     /// Set when an update finished reading while the pipeline was full; the
     /// deferred incremental request goes out on the next acknowledgement.
     private var deferredUpdateRequest = false
+    /// The update that came last, and how often it came again.
+    private var lastUpdate: [(FramebufferRect, Data)] = []
+    private var repeatsOfLastUpdate = 0
+    /// Asks for the next update a moment later, while they are all the same.
+    private var delayedUpdateRequest: Task<Void, Never>?
+    private var lastInputNanos: UInt64 = 0
     /// Whether this connection negotiated Apple's adaptive DCT encoding.
     private let appleDCTRequested: Bool
     private let appleClassicAutoUpdateRequested: Bool
@@ -1232,10 +1238,11 @@ public actor TransportSession {
         if let message = qemuKeyMessages(for: .key(downFlag: downFlag, key: key))
             ?? shiftedKeyMessages(for: .key(downFlag: downFlag, key: key)) {
             try await sendClientPayload(message)
-            return
+        } else {
+            try await sendClientPayload(
+                keyEventMessage(downFlag: downFlag, keysym: key, keyCode: nil))
         }
-        try await sendClientPayload(
-            keyEventMessage(downFlag: downFlag, keysym: key, keyCode: nil))
+        await noteInput()
     }
 
     /// QEMU's messages for a key event, or nil when the server is not QEMU
@@ -1309,6 +1316,7 @@ public actor TransportSession {
             }
         }
         try await sendClientPayload(payload)
+        await noteInput()
     }
 
     /// Serialize one key transition for this server.
@@ -1368,6 +1376,7 @@ public actor TransportSession {
             return
         }
         try await sendClientPayload(pointerMessage(buttonMask: buttonMask, x: x, y: y))
+        await noteInput()
     }
 
     /// Mac servers that take command 0x10 get the encrypted mouse event, which
@@ -1983,7 +1992,62 @@ public actor TransportSession {
 
         guard deferredUpdateRequest else { return }
         deferredUpdateRequest = false
+        if let delay = delayBeforeNextRequest {
+            delayedUpdateRequest = Task { [weak self] in
+                try? await Task.sleep(for: delay)
+                guard !Task.isCancelled else { return }
+                await self?.askForDelayedUpdate()
+            }
+            return
+        }
         try await requestFramebufferUpdate(incremental: true)
+    }
+
+    // MARK: - Updates with nothing new
+
+    /// How long to wait before asking for the next update, or nil to ask at
+    /// once.
+    ///
+    /// TurboVNC draws the pointer into the picture of a viewer that has not
+    /// moved it, and then answers every request with the part of the picture
+    /// under the pointer, whether or not anything has changed. Asked again at
+    /// once it sends three thousand updates a second, for as long as the
+    /// session is open. An update that differs from the one before it ends
+    /// the waiting, and what a key does is not to be waited for either.
+    private var delayBeforeNextRequest: Duration? {
+        guard repeatsOfLastUpdate >= 3,
+              stateMachine.negotiatedVersion?.isApple != true else { return nil }
+        let sinceInput = DispatchTime.now().uptimeNanoseconds &- lastInputNanos
+        return lastInputNanos != 0 && sinceInput < 500_000_000
+            ? .milliseconds(8) : .milliseconds(33)
+    }
+
+    private func noteRepeats(of update: [(FramebufferRect, Data)]) {
+        let isRepeated = update.count == lastUpdate.count
+            && zip(update, lastUpdate).allSatisfy { $0.0 == $1.0 && $0.1 == $1.1 }
+        repeatsOfLastUpdate = isRepeated ? repeatsOfLastUpdate + 1 : 0
+        guard !isRepeated else { return }
+        // Only something small is sent over and over. A whole screen is not
+        // kept for the comparison.
+        lastUpdate = update.reduce(0) { $0 + $1.1.count } <= 65_536 ? update : []
+    }
+
+    private func askForDelayedUpdate() async {
+        guard delayedUpdateRequest != nil,
+              !isDisconnecting, !terminalDisconnectHandled else { return }
+        delayedUpdateRequest = nil
+        do {
+            try await requestFramebufferUpdate(incremental: true)
+        } catch {
+            log.warning("Could not ask for the next update: \(error.localizedDescription)")
+        }
+    }
+
+    /// Whatever the person just did shows in the next update.
+    private func noteInput() async {
+        lastInputNanos = DispatchTime.now().uptimeNanoseconds
+        delayedUpdateRequest?.cancel()
+        await askForDelayedUpdate()
     }
 
     /// Dynamic Resolution belongs to High Performance. Standard sessions keep
@@ -2067,6 +2131,8 @@ public actor TransportSession {
         readTask = nil
         appleAutoUpdateRefreshTask?.cancel()
         appleAutoUpdateRefreshTask = nil
+        delayedUpdateRequest?.cancel()
+        delayedUpdateRequest = nil
         framebufferCreditWaiter?.resume()
         framebufferCreditWaiter = nil
         appleMediaGenerationSink = nil
@@ -2864,6 +2930,8 @@ public actor TransportSession {
         readTask?.cancel()
         appleAutoUpdateRefreshTask?.cancel()
         appleAutoUpdateRefreshTask = nil
+        delayedUpdateRequest?.cancel()
+        delayedUpdateRequest = nil
         framebufferCreditWaiter?.resume()
         framebufferCreditWaiter = nil
         _ = stateMachine.handle(event: .connectionLost(error))
@@ -3325,6 +3393,7 @@ public actor TransportSession {
             framebufferRequestSentNanos = 0
         }
 
+        noteRepeats(of: rectsWithData)
         continuation?.yield(.framebufferUpdate(rectsWithData))
 
         // Pipeline the next incremental request the moment this update is
