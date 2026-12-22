@@ -57,7 +57,7 @@ public actor SFTPClient {
     /// (`posix-rename@openssh.com`).
     private var supportsPOSIXRename = false
     /// Why the session is over, once it is. Every later request fails with it.
-    private var ending: SFTPError?
+    public private(set) var ending: SFTPError?
 
     /// How long the server may stay silent before the requests waiting on it
     /// are given up on. Set from the connection's timeout when the session

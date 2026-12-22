@@ -65,7 +65,7 @@ final class SFTPTestServer: Sendable {
     ///     ``posixRename``.
     ///   - script: Decides what happens to each request; by default they are
     ///     all served honestly.
-    static func run<Result>(
+    nonisolated(nonsending) static func run<Result>(
         extensions: [SFTPExtension] = [],
         script: @escaping Script = { _ in .serve },
         _ body: (SFTPTestServer) async throws -> Result
@@ -124,6 +124,18 @@ final class SFTPTestServer: Sendable {
         }
     }
 
+    /// How many connections have been made to the server so far.
+    var connectionCount: Int {
+        connections.values.count
+    }
+
+    /// Hangs up on everyone who is connected. The server goes on listening.
+    func dropConnections() async {
+        for connection in connections.values {
+            try? await connection.close()
+        }
+    }
+
     /// Connects and signs in. The server lets anyone in.
     ///
     /// - Parameter timeout: The client's allowance for the server's answers.
@@ -145,7 +157,7 @@ final class SFTPTestServer: Sendable {
 
     /// Waits until the requests received so far satisfy `condition`.
     /// - Returns: Whether they did before `timeout` ran out.
-    func waitForRequests(
+    nonisolated(nonsending) func waitForRequests(
         timeout: Duration = .seconds(5),
         where condition: ([SFTPPacket]) -> Bool
     ) async -> Bool {
