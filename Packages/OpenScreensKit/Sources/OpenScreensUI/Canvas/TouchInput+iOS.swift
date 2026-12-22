@@ -381,7 +381,10 @@ extension RemoteCanvasView: UIGestureRecognizerDelegate {
     }
 
     private func drag(_ recognizer: UILongPressGestureRecognizer, button: PointerButtons) {
-        guard session.canSendInput else { return }
+        // A drag can end while the connection is being made again, and is
+        // over then all the same. Its button would otherwise be held in
+        // everything the next touch does.
+        guard session.canSendInput || recognizer.state.isOver else { return }
         let viewPoint = recognizer.location(in: self)
         switch recognizer.state {
         case .began:
@@ -434,7 +437,7 @@ extension RemoteCanvasView: UIGestureRecognizerDelegate {
     private static let stragglerAllowance: TimeInterval = 0.3
 
     @objc private func handlePan(_ recognizer: UIPanGestureRecognizer) {
-        guard session.canSendInput, !touchState.isDragging else { return }
+        guard session.canSendInput || recognizer.state.isOver, !touchState.isDragging else { return }
         if recognizer.state == .began,
            CACurrentMediaTime() - touchState.multiFingerEnded < Self.stragglerAllowance {
             // The last finger of a scroll sliding off: it neither moves the
@@ -442,7 +445,7 @@ extension RemoteCanvasView: UIGestureRecognizerDelegate {
             touchState.ignoresStraggler = true
         }
         if touchState.ignoresStraggler {
-            if [.ended, .cancelled, .failed].contains(recognizer.state) {
+            if recognizer.state.isOver {
                 touchState.ignoresStraggler = false
             }
             return
@@ -492,11 +495,12 @@ extension RemoteCanvasView: UIGestureRecognizerDelegate {
     /// Holds or lets go of the button where the pointer is, so a deck's
     /// trackpad can drag.
     func setDragAtPointer(_ isDown: Bool) {
-        guard session.canSendInput else { return }
         if isDown {
+            guard session.canSendInput else { return }
             buttons.insert(.left)
             haptic(.medium)
         } else {
+            // Whether or not there is a connection to say so on.
             buttons.remove(.left)
         }
         session.pointer(buttons: buttons, at: pointerLocation)
@@ -505,7 +509,9 @@ extension RemoteCanvasView: UIGestureRecognizerDelegate {
     // MARK: Two fingers: scroll or zoom
 
     @objc private func handleTwoFingerPan(_ recognizer: UIPanGestureRecognizer) {
-        guard session.isConnected else { return }
+        // Fingers can be lifted while the connection is being made again, and
+        // are gone then all the same.
+        guard session.isConnected || recognizer.state.isOver else { return }
         let centroid = recognizer.location(in: self)
         switch recognizer.state {
         case .began:
@@ -554,7 +560,7 @@ extension RemoteCanvasView: UIGestureRecognizerDelegate {
     }
 
     @objc private func handlePinch(_ recognizer: UIPinchGestureRecognizer) {
-        guard session.isConnected else { return }
+        guard session.isConnected || recognizer.state.isOver else { return }
         let centroid = recognizer.location(in: self)
         if isTrackpadPinch {
             // A pinch on a trackpad is the Mac's, as on a Mac's own trackpad.
@@ -839,7 +845,7 @@ extension RemoteCanvasView: UIGestureRecognizerDelegate {
     }
 
     @objc private func handlePointerScroll(_ recognizer: UIPanGestureRecognizer) {
-        guard session.canSendInput else { return }
+        guard session.canSendInput || recognizer.state.isOver else { return }
         switch recognizer.state {
         case .began:
             stopMomentum()
@@ -1081,6 +1087,11 @@ extension RemoteCanvasView: UIPointerInteractionDelegate {
               session.engine.activeCursorRendering == .client else { return nil }
         return .hidden()
     }
+}
+
+private extension UIGestureRecognizer.State {
+    /// The gesture is over, whichever way it ended.
+    var isOver: Bool { self == .ended || self == .cancelled || self == .failed }
 }
 
 // MARK: - Files dropped on the picture
