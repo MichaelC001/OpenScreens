@@ -347,13 +347,16 @@ public actor RDPClient {
     }
 
     private func confirm(_ demand: SharePDU.DemandActive) async throws {
+        let width = max(1, demand.capabilities.desktopWidth), height = max(1, demand.capabilities.desktopHeight)
+        guard Framebuffer.canHold(width: width, height: height) else {
+            throw RDPError.malformed("a desktop of \(width) by \(height) pixels")
+        }
         shareID = demand.shareID
         server = demand.capabilities
         statistics.sessionBitsPerPixel = server.bitsPerPixel
         statistics.serverSurfaceCommands = server.surfaceCommands
         statistics.serverFrameAcknowledge = server.supportsFrameAcknowledge
         keyboard.takesUnicode = server.takesUnicode
-        let width = max(1, server.desktopWidth), height = max(1, server.desktopHeight)
         let capabilities = Capabilities.client(
             width: width, height: height, keyboardLayout: configuration.keyboardLayout)
         try await sendIO(SharePDU.confirmActive(shareID: shareID, source: userChannel, capabilities: capabilities))

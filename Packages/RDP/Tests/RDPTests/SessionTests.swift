@@ -24,4 +24,18 @@ struct SessionTests {
         // is still in memory.
         #expect(await session.client.inbound.startIndex < 100_000)
     }
+
+    // MARK: Sizes
+
+    @Test func aDesktopTooLargeToKeepIsRefused() async throws {
+        await #expect(throws: RDPError.malformed("a desktop of 40000 by 40000 pixels")) {
+            _ = try await TestSession.start(width: 40_000, height: 40_000)
+        }
+    }
+
+    @Test func severalScreensSideBySideAreNotTooLarge() {
+        #expect(Framebuffer.canHold(width: 3 * 5120, height: 2880))
+        #expect(Framebuffer.canHold(width: 8192, height: 8192))
+        #expect(!Framebuffer.canHold(width: 65_535, height: 65_535))
+    }
 }

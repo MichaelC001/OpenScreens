@@ -45,6 +45,12 @@ struct Framebuffer {
     private(set) var pixels: [UInt8]
     private var damage: [RDPRect] = []
 
+    /// Whether a desktop of this size is one to keep. The protocol lets a
+    /// server name any up to 65535 by 65535, which is 16 GB of pixels. As many
+    /// as 8192 by 8192 are kept, the most this client asks for, in whatever
+    /// shape: several screens side by side are wider than that.
+    static func canHold(width: Int, height: Int) -> Bool { width * height <= 8192 * 8192 }
+
     init(width: Int, height: Int) {
         self.width = width
         self.height = height
