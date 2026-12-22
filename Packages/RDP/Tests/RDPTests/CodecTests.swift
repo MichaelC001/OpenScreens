@@ -217,6 +217,14 @@ struct PointerTests {
         #expect(pointer.hotspotX == 1)
     }
 
+    @Test func aPointerPointsFromInsideItsPicture() throws {
+        let pointer = try Update.decodePointer(
+            width: 2, height: 2, hotX: 7, hotY: 2, bitsPerPixel: 32,
+            xor: Data(repeating: 0xFF, count: 16), and: Data(repeating: 0, count: 4))
+        #expect(pointer.hotspotX == 1)
+        #expect(pointer.hotspotY == 1)
+    }
+
     /// Which colours the sixteen are is not said. The first is black and the
     /// last white, and the shape is right.
     @Test func aPointerOfFourBitsHasTwoPixelsToAByte() throws {

@@ -346,6 +346,10 @@ enum Update {
                 bgra[out] = b; bgra[out + 1] = g; bgra[out + 2] = r; bgra[out + 3] = a
             }
         }
-        return RDPPointer(width: width, height: height, hotspotX: hotX, hotspotY: hotY, bgra: bgra)
+        // A point outside the picture is moved to its edge. GTK takes no
+        // such pointer, and the one before would stay up.
+        return RDPPointer(
+            width: width, height: height,
+            hotspotX: min(hotX, width - 1), hotspotY: min(hotY, height - 1), bgra: bgra)
     }
 }
