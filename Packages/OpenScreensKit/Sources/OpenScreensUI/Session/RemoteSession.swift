@@ -2248,7 +2248,8 @@ public final class RemoteSession: Identifiable {
     }
 
     private func savePreviewIfWanted() {
-        guard isSaved, appSettings.savesSessionPreviews else { return }
+        // It may have been deleted on another device with the session open.
+        guard isSaved, library.computer(computer.id) != nil, appSettings.savesSessionPreviews else { return }
         if engine.isHighPerformanceMode, engine.activeVideoDisplayCount == 1,
            let hdr = engine.videoBandRenderer.hdrPreviewImage() {
             previews.saveHDR(hdr, for: computer.id)

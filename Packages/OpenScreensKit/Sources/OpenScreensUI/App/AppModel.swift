@@ -129,6 +129,9 @@ public final class AppModel {
         library.onChange = { [sync] document in
             sync.libraryDidChange(document)
         }
+        library.onRemoval = { [previews] ids in
+            for id in ids { previews.remove(for: id) }
+        }
         sync.isEnabled = settings.syncsWithICloud
         library.writeAutomaticBackupIfNeeded()
         #if os(macOS)

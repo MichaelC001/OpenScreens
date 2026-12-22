@@ -18,6 +18,12 @@ public final class LibraryStore {
     @ObservationIgnored
     public var onChange: (@MainActor (LibraryDocument) -> Void)?
 
+    /// Called with the computers that another copy of the library took away:
+    /// they were deleted on another device. What this device keeps about
+    /// them outside the library has to go as well.
+    @ObservationIgnored
+    public var onRemoval: (@MainActor (Set<Computer.ID>) -> Void)?
+
     /// The most recent problem reading or writing the library file.
     public private(set) var lastError: String?
 
@@ -589,9 +595,13 @@ public final class LibraryStore {
     // MARK: - Persistence
 
     private func apply(_ document: LibraryDocument) {
+        let removed = Set(computers.map(\.id)).subtracting(document.computers.map(\.id))
         computers = document.computers.sorted(by: Computer.precedesInLibrary)
         groups = document.groups.sorted(by: ComputerGroup.precedesInLibrary)
         tombstones = document.tombstones
+        if !removed.isEmpty {
+            onRemoval?(removed)
+        }
     }
 
     private func load() {

@@ -81,4 +81,47 @@ struct SessionSettingsTests {
         #expect(model.library.computers.isEmpty)
         #expect(model.previews.image(for: computer.id) == nil)
     }
+
+    /// The library as another device has it after deleting a computer.
+    private func library(of model: AppModel, without id: Computer.ID) -> LibraryDocument {
+        var document = model.library.document
+        document.computers.removeAll { $0.id == id }
+        document.tombstones[id.uuidString] = Date.now.addingTimeInterval(1)
+        return document
+    }
+
+    /// A deletion that came through iCloud took the computer from the
+    /// library, and left the picture of its screen on this device for good.
+    @Test func aComputerDeletedOnAnotherDeviceTakesItsPictureAlong() throws {
+        let model = try SessionTesting.model()
+        let deleted = model.library.add(SessionTesting.computer(port: 5900))
+        let kept = model.library.add(SessionTesting.computer(port: 5901))
+        let image = try #require(DemoDesktop.testCard())
+        model.previews.save(image, for: deleted.id)
+        model.previews.save(image, for: kept.id)
+
+        #expect(model.library.merge(library(of: model, without: deleted.id)))
+
+        #expect(model.library.computers.map(\.id) == [kept.id])
+        #expect(model.previews.image(for: deleted.id) == nil)
+        #expect(model.previews.image(for: kept.id) != nil)
+    }
+
+    /// The session is left alone, and saves no picture when it is closed.
+    @Test func aSessionWithAComputerDeletedOnAnotherDeviceLeavesNoPicture() async throws {
+        let server = try SessionTesting.server()
+        let model = try SessionTesting.model()
+        let computer = model.library.add(SessionTesting.computer(port: try await server.start()))
+        let session = model.sessions.open(computer)
+        defer { server.stop() }
+        session.start()
+        try #require(await SessionTesting.waitUntil { session.phase == .connected })
+        try #require(await SessionTesting.waitUntil { session.screenshot() != nil })
+
+        #expect(model.library.merge(library(of: model, without: computer.id)))
+        #expect(session.phase == .connected)
+        model.sessions.close(session)
+
+        #expect(model.previews.image(for: computer.id) == nil)
+    }
 }
