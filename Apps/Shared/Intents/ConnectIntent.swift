@@ -1,29 +1,6 @@
 import AppIntents
 import OpenScreensCore
 import OpenScreensUI
-#if os(macOS)
-import AppKit
-#endif
-
-/// Hands a link to the app's interface.
-///
-/// On iPhone and iPad the library is always there to pick it up. On the Mac
-/// the library window may be closed, so the request goes through the URL
-/// handler, which opens a window when it needs one.
-@MainActor
-private func deliver(_ link: AppLink) {
-    #if os(macOS)
-    switch link {
-    case .computer(let id):
-        NSWorkspace.shared.open(AppLink.url(forComputer: id))
-    case .target:
-        AppModel.shared.pendingLink = link
-        NSApp.activate()
-    }
-    #else
-    AppModel.shared.pendingLink = link
-    #endif
-}
 
 /// A saved computer, as Shortcuts, Siri and Spotlight see it.
 struct ComputerEntity: AppEntity, IndexedEntity {
@@ -102,7 +79,7 @@ struct ConnectToComputerIntent: AppIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult {
-        deliver(.computer(computer.id))
+        AppModel.shared.deliver(.computer(computer.id))
         return .result()
     }
 }
@@ -134,7 +111,7 @@ struct QuickConnectIntent: AppIntent {
         guard let target = ConnectionTarget(text: address) else {
             throw QuickConnectError.invalidAddress
         }
-        deliver(.target(target))
+        AppModel.shared.deliver(.target(target))
         return .result()
     }
 }

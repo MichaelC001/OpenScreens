@@ -54,10 +54,9 @@ public final class AppModel {
     @ObservationIgnored private let mcpIsIsolated: Bool
     #endif
 
-    /// A link waiting to be opened. Set from wherever the request arrives —
-    /// a URL, a Shortcut, a widget — and consumed by the library, which is
-    /// the one place that knows how to present a session.
-    public var pendingLink: AppLink?
+    /// A link waiting to be opened. The library takes it in; on the Mac the
+    /// app's scenes see to one that finds the library's window closed.
+    public internal(set) var pendingLink: AppLink?
 
     /// The model used by the running app. App Intents and the app's scenes
     /// have to agree on one instance.
@@ -134,15 +133,7 @@ public final class AppModel {
         library.writeAutomaticBackupIfNeeded()
         #if os(macOS)
         checkLocked = { [weak self] in self?.isLocked ?? true }
-        deliverLink = { [weak self] link in
-            guard let self else { return }
-            self.pendingLink = link
-            if case .computer(let id) = link,
-               !NSApp.windows.contains(where: { $0.isVisible }) {
-                NSWorkspace.shared.open(AppLink.url(forComputer: id))
-            }
-            NSApp.activate()
-        }
+        deliverLink = { [weak self] in self?.deliver($0) }
         applyMCPServerSettings()
         #endif
         followSettings()
@@ -151,6 +142,18 @@ public final class AppModel {
         }
         #if os(macOS)
         updater = SparkleUpdater(model: updates, isIsolated: isIsolated)
+        #endif
+    }
+
+    // MARK: - Links
+
+    /// Opens what was asked for from outside the app's own windows, by a
+    /// Shortcut or over MCP, whichever of the windows are open.
+    public func deliver(_ link: AppLink) {
+        pendingLink = link
+        #if os(macOS)
+        NSApplication.shared.activate()
+        if isLocked { Task { await lock.unlock() } }
         #endif
     }
 

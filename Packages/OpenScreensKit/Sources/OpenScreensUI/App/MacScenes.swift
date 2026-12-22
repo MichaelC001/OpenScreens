@@ -13,6 +13,7 @@ public enum WindowID {
 /// Every scene of the Mac app: the library, one window per session, and
 /// Settings. The app target only has to create the model and return this.
 public struct OpenScreensScenes: Scene {
+    @Environment(\.openWindow) private var openWindow
     private let model: AppModel
 
     public init(model: AppModel) {
@@ -47,6 +48,15 @@ public struct OpenScreensScenes: Scene {
         .defaultLaunchBehavior(.presented)
         .commands {
             LibraryCommands(model: model)
+        }
+        .onChange(of: model.pendingLink) {
+            // The library takes a link in as soon as it sees it. One that is
+            // still there after a moment has found its window closed, or the
+            // app locked.
+            Task {
+                try? await Task.sleep(for: .milliseconds(50))
+                openWaitingLink()
+            }
         }
 
         WindowGroup(id: WindowID.session, for: RemoteSession.ID.self) { $sessionID in
@@ -88,6 +98,22 @@ public struct OpenScreensScenes: Scene {
         ) {
             MenuBarContent()
                 .environment(model)
+        }
+    }
+
+    private func openWaitingLink() {
+        switch model.pendingLink {
+        case .computer(let id) where !model.isLocked:
+            // As from the menu bar, where the library stays closed as well.
+            model.pendingLink = nil
+            guard let computer = model.library.computer(id) else { return }
+            openWindow(id: WindowID.session, value: model.sessions.open(computer).id)
+        case .some:
+            // Whether to connect to an address is the library's to ask, and
+            // it is where the app is unlocked.
+            openWindow(id: WindowID.library)
+        case nil:
+            break
         }
     }
 }
