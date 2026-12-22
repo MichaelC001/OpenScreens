@@ -166,6 +166,21 @@ struct LocalMCPServerTests {
         #expect(store.computers.count == 1)
     }
 
+    /// The answer repeats what the request calls itself. A number that is
+    /// too large reads as infinity, which cannot be written back.
+    @Test(arguments: ["-1e309", "[1]", "{}"])
+    func aRequestThatCannotBeAnsweredByNameIsRefused(id: String) throws {
+        let (_, handler) = try makeFixture(locked: { true })
+        for method in ["ping", "initialize", "nonsense"] {
+            let reply = try #require(handler.handleMessage(
+                Data("{\"jsonrpc\":\"2.0\",\"method\":\"\(method)\",\"id\":\(id)}".utf8)))
+            let object = try #require(try JSONSerialization.jsonObject(with: reply) as? [String: Any])
+            #expect((object["error"] as? [String: Any])?["code"] as? Int == -32600)
+            #expect(object["id"] is NSNull)
+        }
+        #expect(handler.handleMessage(Data("{\"id\":\(id)}".utf8)) != nil)
+    }
+
     @Test func lockedAppRefusesToolCallsWithoutLeakingData() throws {
         var locked = true
         let (store, handler) = try makeFixture(locked: { locked })

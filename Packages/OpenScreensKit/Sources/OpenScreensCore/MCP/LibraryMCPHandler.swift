@@ -36,13 +36,16 @@ public final class LibraryMCPHandler {
         guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
             return encodeJSON(errorResponse(id: NSNull(), code: -32700, message: "Parse error"))
         }
+        let id = object["id"]
+        guard id.map(Self.isRequestID) ?? true else {
+            return encodeJSON(errorResponse(id: NSNull(), code: -32600, message: "Invalid Request"))
+        }
         guard (object["jsonrpc"] as? String) == "2.0",
               let method = object["method"] as? String else {
             return encodeJSON(errorResponse(
-                id: object["id"] ?? NSNull(), code: -32600, message: "Invalid Request"))
+                id: id ?? NSNull(), code: -32600, message: "Invalid Request"))
         }
 
-        let id = object["id"]
         let params = object["params"] as? [String: Any] ?? [:]
 
         // Notifications carry no `id` and expect no response body.
@@ -82,6 +85,19 @@ public final class LibraryMCPHandler {
         default:
             return encodeJSON(errorResponse(
                 id: replyID, code: -32601, message: "Method not found: \(method)"))
+        }
+    }
+
+    /// What a request may call itself: a string, a number or nothing.
+    ///
+    /// The answer repeats it, and not all that can be read can be written.
+    /// A number too large to be one reads as infinity, and writing that ends
+    /// the app.
+    private static func isRequestID(_ value: Any) -> Bool {
+        switch value {
+        case is String, is NSNull: true
+        case let number as NSNumber: number.doubleValue.isFinite
+        default: false
         }
     }
 
@@ -469,7 +485,11 @@ public final class LibraryMCPHandler {
     }
 
     private func encodeJSON(_ object: [String: Any]) -> Data {
-        (try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys])) ?? Data()
+        // Asked for what cannot be written, it does not throw: it ends the app.
+        guard JSONSerialization.isValidJSONObject(object) else {
+            return Data(#"{"error":{"code":-32603,"message":"Internal error"},"id":null,"jsonrpc":"2.0"}"#.utf8)
+        }
+        return (try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys])) ?? Data()
     }
 
     // MARK: - Tool schemas
