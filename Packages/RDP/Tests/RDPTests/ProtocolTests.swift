@@ -97,6 +97,13 @@ struct ConnectionPDUTests {
         #expect(MCS.sendDataRequest(user: 1007, channel: 1003, [9]) == [0x64, 0x00, 0x06, 0x03, 0xEB, 0x70, 0x01, 9])
     }
 
+    /// Users count from 1001, which this one goes past the end of.
+    @Test func aUserWithTooHighANumberIsRefused() {
+        #expect(throws: RDPError.malformed("the user id 66536")) {
+            try MCS.parseDomainPDU(Data([0x2E, 0x00, 0xFF, 0xFF]))
+        }
+    }
+
     @Test func framesAreCutFromWhatHasArrived() throws {
         var buffer = Data([0x03, 0x00, 0x00, 0x07, 0x02, 0xF0, 0x80, 0x00, 0x05])
         #expect(try PDUFramer.nextFrame(in: &buffer) == .tpkt(Data([0x02, 0xF0, 0x80])))
@@ -361,5 +368,18 @@ struct DynamicChannelTests {
         #expect(try r.u32le() == 200)
         #expect(try r.u32le() == 180)
         #expect(channels.takeLayoutMessages().isEmpty, "the same layout is not sent twice")
+    }
+
+    @Test func aServerMaySayItTakesAnySize() throws {
+        var channels = DynamicChannels(channel: 1005)
+        _ = try channels.receive(Data([0x10, 0x03] + Array(DynamicChannels.displayControlName.utf8) + [0]))
+        var caps = WireWriter()
+        caps.u32le(5); caps.u32le(20); caps.u32le(.max); caps.u32le(.max); caps.u32le(.max)
+        _ = try channels.receive(Data([0x30, 0x03]) + caps.data)
+        channels.wantLayout(width: 8192, height: 8192, scalePercent: 100, deviceScale: 100)
+        var r = WireReader(Data(try #require(channels.takeLayoutMessages().first).dropFirst(2)))
+        try r.skip(28)
+        #expect(try r.u32le() == 8192)
+        #expect(try r.u32le() == 8192)
     }
 }

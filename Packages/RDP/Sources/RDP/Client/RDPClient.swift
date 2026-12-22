@@ -104,6 +104,12 @@ public actor RDPClient {
     /// active and the first picture is on its way.
     public func connect() async throws {
         do {
+            // A page pasted by mistake is no name or password, and is longer
+            // than the fields they are sent in.
+            let account = configuration.account
+            guard [account.domain, account.user, configuration.password].allSatisfy({ $0.utf16.count <= 4096 }) else {
+                throw RDPError.authenticationFailed(status: nil)
+            }
             try await negotiate()
             try await connectMCS()
             try await sendIO(ClientData.clientInfo(configuration: configuration, autoLogon: true))

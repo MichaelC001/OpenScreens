@@ -25,6 +25,20 @@ struct SessionTests {
         #expect(await session.client.inbound.startIndex < 100_000)
     }
 
+    /// Longer than its field in the protocol, so that it could not be sent.
+    @Test func aPagePastedForThePasswordIsNotOne() async throws {
+        let page = String(repeating: "All work and no play. ", count: 2000)
+        for configuration in [
+            RDPConfiguration(host: "openscreens-test", username: "someone", password: page),
+            RDPConfiguration(host: "openscreens-test", username: page, password: "secret"),
+        ] {
+            let client = RDPClient(
+                configuration: configuration,
+                dial: { throw RDPError.unsupported("this should not be dialled") }, trust: { _ in true })
+            await #expect(throws: RDPError.authenticationFailed(status: nil)) { try await client.connect() }
+        }
+    }
+
     // MARK: Sizes
 
     @Test func aDesktopTooLargeToKeepIsRefused() async throws {

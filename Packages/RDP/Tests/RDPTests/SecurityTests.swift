@@ -103,6 +103,32 @@ struct NTLMTests {
         let second = try client.seal(Array("one".utf8))
         #expect(first != second, "the keystream and the sequence number move on")
     }
+
+    /// What the server says of itself goes back in the answer, which is then
+    /// longer than its field can say.
+    @Test func aChallengeTooLongToAnswerIsRefused() {
+        let name = [UInt8](repeating: 0x41, count: 65_500)
+        var challenge = WireWriter()
+        challenge.bytes(NTLMClient.signature)
+        challenge.u32le(2)
+        challenge.u16le(0); challenge.u16le(0); challenge.u32le(56)
+        challenge.u32le(NTLMClient.Flags.requested.rawValue)
+        challenge.bytes(serverChallenge)
+        challenge.zeros(8)
+        let length = UInt16(name.count + 8)
+        challenge.u16le(length); challenge.u16le(length); challenge.u32le(56)
+        challenge.bytes(NTLMClient.version)
+        challenge.u16le(NTLMClient.AVPair.nbComputerName.rawValue); challenge.u16le(UInt16(name.count))
+        challenge.bytes(name)
+        challenge.u32le(0)
+
+        var client = NTLMClient(user: "User", domain: "", password: "Password", workstation: "MAC")
+        _ = client.negotiate()
+        #expect(throws: RDPError.self) {
+            try client.authenticate(
+                challenge: Array(challenge.data), channelBindings: nil, targetName: "TERMSRV/server")
+        }
+    }
 }
 
 @Suite("CredSSP")

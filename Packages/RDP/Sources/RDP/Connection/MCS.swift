@@ -102,7 +102,9 @@ enum MCS {
         switch type {
         case 11:
             let result = Int(try r.u8("the attach result"))
-            let user = first & 0x02 != 0 ? UInt16(Int(try r.u16be("the user id")) + userIDBase) : nil
+            guard first & 0x02 != 0 else { return .attachUserConfirm(result: result, user: nil) }
+            let id = Int(try r.u16be("the user id")) + userIDBase
+            guard let user = UInt16(exactly: id) else { throw RDPError.malformed("the user id \(id)") }
             return .attachUserConfirm(result: result, user: user)
         case 15:
             let result = Int(try r.u8("the join result"))

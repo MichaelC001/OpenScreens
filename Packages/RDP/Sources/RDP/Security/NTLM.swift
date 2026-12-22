@@ -237,21 +237,24 @@ struct NTLMClient {
         let workstationBytes = workstation.utf16LEBytes
         let headerLength = 88
         var payload: [UInt8] = []
-        func field(_ bytes: [UInt8], into w: inout WireWriter) {
-            w.u16le(UInt16(bytes.count))
-            w.u16le(UInt16(bytes.count))
+        func field(_ bytes: [UInt8], into w: inout WireWriter) throws {
+            guard let length = UInt16(exactly: bytes.count) else {
+                throw RDPError.malformed("an NTLM answer with a field of \(bytes.count) bytes")
+            }
+            w.u16le(length)
+            w.u16le(length)
             w.u32le(UInt32(headerLength + payload.count))
             payload += bytes
         }
         var w = WireWriter(capacity: 512)
         w.bytes(Self.signature)
         w.u32le(3)
-        field(lmResponse, into: &w)
-        field(ntResponse, into: &w)
-        field(domainBytes, into: &w)
-        field(userBytes, into: &w)
-        field(workstationBytes, into: &w)
-        field(encryptedSessionKey, into: &w)
+        try field(lmResponse, into: &w)
+        try field(ntResponse, into: &w)
+        try field(domainBytes, into: &w)
+        try field(userBytes, into: &w)
+        try field(workstationBytes, into: &w)
+        try field(encryptedSessionKey, into: &w)
         w.u32le(challenge.flags.rawValue)
         w.bytes(Self.version)
         let micOffset = w.count

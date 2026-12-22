@@ -104,10 +104,12 @@ struct DynamicChannels {
         let type = try r.u32le("a display control message")
         _ = try r.u32le()
         if type == 0x0000_0005 {
-            let monitors = Int(try r.u32le())
-            let factorA = Int(try r.u32le())
-            let factorB = Int(try r.u32le())
-            maximumArea = max(200 * 200, factorA * factorB * max(1, monitors))
+            let monitors = Double(try r.u32le())
+            let factorA = Double(try r.u32le())
+            let factorB = Double(try r.u32le())
+            // As large as a server may say they are, an Int does not hold
+            // all three multiplied.
+            maximumArea = Int(min(8192 * 8192, max(200 * 200, factorA * factorB * max(1, monitors))))
             displayCapsReceived = true
         }
         return []
