@@ -121,6 +121,23 @@ final class VNCFileTransferControllerTests: XCTestCase {
         XCTAssertTrue(controller.transfers.first?.isActive == true)
     }
 
+    /// What the session comes back to may take no files. An upload that waits
+    /// for it then has nowhere to go either.
+    func testAParkedUploadEndsWhenWhatCameBackTakesNoFiles() throws {
+        let session = VNCSession()
+        let controller = session.fileTransfers
+        controller.updateSupport(upload: true, download: false)
+        let file = try temporaryFile(named: "report.txt", bytes: 4096)
+        controller.startUploadForTesting([file], destination: "/Users/x/Desktop")
+        session.simulateReconnectingForTesting()
+        controller.transportDidEnd()
+
+        controller.updateSupport(upload: false, download: false)
+
+        XCTAssertEqual(controller.transfers.first?.state, .failed("The connection closed."))
+        XCTAssertFalse(controller.hasActiveTransfers)
+    }
+
     /// With no reconnect coming, an upload has nowhere to go and must say so
     /// rather than hang.
     func testUploadFailsWhenNoReconnectIsComing() throws {

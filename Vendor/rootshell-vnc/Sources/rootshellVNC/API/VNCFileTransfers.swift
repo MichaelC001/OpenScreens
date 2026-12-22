@@ -174,10 +174,14 @@ public final class VNCFileTransferController {
         canUpload = upload
         canDownload = download
         // A reconnect's ServerInit is the first moment an upload parked by
-        // `transportDidEnd` has somewhere to go again.
-        if upload {
-            for job in uploads.values where job.awaitingReconnect {
+        // `transportDidEnd` has somewhere to go again, or is known to have
+        // nowhere.
+        for job in uploads.values where job.awaitingReconnect {
+            if upload {
                 startUploadIfReady(job)
+            } else {
+                finishUpload(job.id, state: .failed(String(
+                    localized: "The connection closed.", bundle: .module)))
             }
         }
     }
