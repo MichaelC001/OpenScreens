@@ -15,6 +15,18 @@ public protocol RDPByteStream: Sendable {
     func close() async
 }
 
+extension Data {
+    /// Adds what has just arrived to what is still to be read.
+    ///
+    /// Taking bytes off the front of a `Data` only moves where it begins. They
+    /// stay in memory before it, and a session would keep all it had ever
+    /// received. They are dropped once there are more of them than are left.
+    package mutating func append(arrived bytes: some Sequence<UInt8>) {
+        if startIndex > count { self = Data(self) }
+        append(contentsOf: bytes)
+    }
+}
+
 /// TLS over another byte stream.
 ///
 /// RDP starts TLS in the middle of a connection, after a first exchange in
@@ -47,7 +59,7 @@ actor TLSStream: RDPByteStream {
     private let events = TLSEventRecorder()
     private let context: NIOSSLContext
     private let serverName: String?
-    private var plaintext = Data()
+    private(set) var plaintext = Data()
     private var lastSend: Task<Void, any Error>?
     private var isClosed = false
     /// TLS state is touched by one operation at a time, so what it writes
@@ -161,7 +173,7 @@ actor TLSStream: RDPByteStream {
         }
         try check()
         while let decrypted = try await channel.readInbound(as: ByteBuffer.self) {
-            plaintext.append(contentsOf: decrypted.readableBytesView)
+            plaintext.append(arrived: decrypted.readableBytesView)
         }
         try await drainOutbound()
     }

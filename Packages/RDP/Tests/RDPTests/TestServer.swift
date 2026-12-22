@@ -1,0 +1,391 @@
+import Foundation
+import NIOCore
+import NIOEmbedded
+import NIOSSL
+@testable import RDP
+
+/// One direction of a connection kept in memory, which a test can hold up.
+actor TestLane {
+    private var chunks: [Data] = []
+    private var reader: CheckedContinuation<Void, Never>?
+    private var writers: [CheckedContinuation<Void, Never>] = []
+    private var isHeldUp = false
+    private(set) var isClosed = false
+    /// How much has been written to it.
+    private(set) var byteCount = 0
+
+    func write(_ data: Data) async throws {
+        while isHeldUp, !isClosed {
+            await withCheckedContinuation { writers.append($0) }
+        }
+        guard !isClosed else { throw RDPError.connectionClosed }
+        byteCount += data.count
+        chunks.append(data)
+        wakeReader()
+    }
+
+    func read(upTo maxCount: Int) async throws -> Data {
+        while chunks.isEmpty {
+            guard !isClosed else { throw RDPError.connectionClosed }
+            await withCheckedContinuation { reader = $0 }
+        }
+        let first = chunks.removeFirst()
+        guard first.count > maxCount else { return first }
+        chunks.insert(Data(first.dropFirst(maxCount)), at: 0)
+        return Data(first.prefix(maxCount))
+    }
+
+    /// From now on nothing written gets through, as when the other side has
+    /// stopped reading.
+    func holdUp() { isHeldUp = true }
+
+    func letThrough() {
+        isHeldUp = false
+        wakeWriters()
+    }
+
+    func close() {
+        isClosed = true
+        wakeReader()
+        wakeWriters()
+    }
+
+    private func wakeReader() {
+        reader?.resume()
+        reader = nil
+    }
+
+    private func wakeWriters() {
+        let waiting = writers
+        writers.removeAll()
+        for writer in waiting { writer.resume() }
+    }
+}
+
+/// One end of a connection kept in memory.
+final class TestStream: RDPByteStream {
+    let incoming: TestLane
+    let outgoing: TestLane
+
+    init(incoming: TestLane, outgoing: TestLane) {
+        self.incoming = incoming
+        self.outgoing = outgoing
+    }
+
+    static func pair() -> (client: TestStream, server: TestStream) {
+        let up = TestLane(), down = TestLane()
+        return (TestStream(incoming: down, outgoing: up), TestStream(incoming: up, outgoing: down))
+    }
+
+    func read(upTo maxCount: Int) async throws -> Data { try await incoming.read(upTo: maxCount) }
+    func send(_ data: Data) async throws { try await outgoing.write(data) }
+    func close() async {
+        await incoming.close()
+        await outgoing.close()
+    }
+}
+
+/// A Remote Desktop server kept in memory. It has TLS, but no Network Level
+/// Authentication, takes in whoever connects, and then sends what a test
+/// tells it to.
+actor TestServer {
+
+    /// Something the client sent once TLS was up.
+    enum Received {
+        /// Fast-path input: how many events, and their bytes.
+        case input(count: Int, events: [UInt8])
+        /// Part of a message on a static virtual channel.
+        case chunk(channel: UInt16, total: Int, flags: UInt32, bytes: [UInt8])
+        case shareData(type: UInt8, body: [UInt8])
+        case other([UInt8])
+    }
+
+    static let ioChannel: UInt16 = 1003
+    static let clipboardChannel: UInt16 = 1004
+    static let dynamicChannel: UInt16 = 1005
+    private static let shareID: UInt32 = 0x0001_03EA
+
+    let stream: TestStream
+    private let channel = NIOAsyncTestingChannel()
+    private var plaintext = Data()
+    /// The chunk size its virtual channel capability announces.
+    private let chunkSize: UInt32
+    /// The client info, which carries the password.
+    private(set) var clientInfo: [UInt8] = []
+    private var lastTurn: Task<Void, Never>?
+
+    init(_ stream: TestStream, chunkSize: UInt32 = 1600) {
+        self.stream = stream
+        self.chunkSize = chunkSize
+    }
+
+    // MARK: Taking a client in
+
+    /// Everything from the client's first packet to the active session.
+    func accept(width: Int = 640, height: Int = 480) async throws {
+        try await acceptConnectionRequest()
+        try await startTLS()
+        _ = try await next()                                    // MCS Connect Initial
+        try await sendX224(Self.connectResponse)
+        _ = try await next()                                    // Erect Domain Request
+        _ = try await next()                                    // Attach User Request
+        try await sendX224([0x2E, 0, 0, 6])
+        guard case .other(let info) = try await next() else { throw RDPError.malformed("no client info") }
+        clientInfo = info
+        // Licensing: STATUS_VALID_CLIENT.
+        try await sendIO([0x80, 0, 0, 0, 0xFF, 3, 16, 0, 7, 0, 0, 0, 2, 0, 0, 0, 4, 0, 0, 0])
+        try await activate(width: width, height: height)
+        _ = try await next()                                    // the first Synchronize event
+    }
+
+    /// Reads the X.224 connection request and answers that it is to be TLS.
+    func acceptConnectionRequest() async throws {
+        var request = Data()
+        while try PDUFramer.nextFrame(in: &request) == nil {
+            request.append(try await stream.read(upTo: 4096))
+        }
+        try await stream.send(Data([3, 0, 0, 19, 14, 0xD0, 0, 0, 0, 0, 0, 2, 0, 8, 0, 1, 0, 0, 0]))
+    }
+
+    func startTLS() async throws {
+        let certificate = try NIOSSLCertificate(bytes: Array(TestCertificate.certificatePEM.utf8), format: .pem)
+        let key = try NIOSSLPrivateKey(bytes: Array(TestCertificate.privateKeyPEM.utf8), format: .pem)
+        let context = try NIOSSLContext(configuration: .makeServerConfiguration(
+            certificateChain: [.certificate(certificate)], privateKey: .privateKey(key)))
+        let channel = self.channel
+        try await channel.testingEventLoop.executeInContext {
+            try channel.pipeline.syncOperations.addHandler(NIOSSLServerHandler(context: context))
+            channel.connect(to: try SocketAddress(ipAddress: "127.0.0.1", port: 3389), promise: nil)
+        }
+        await channel.testingEventLoop.run()
+    }
+
+    /// The exchange that makes a session active: at its start, and again when
+    /// the desktop has been given another size.
+    func activate(width: Int, height: Int) async throws {
+        try await sendDemandActive(width: width, height: height)
+        // Confirm Active, Synchronize, Control twice, Font List.
+        for _ in 0..<5 { _ = try await next() }
+        try await sendShareData(.fontMap, [0, 0, 0, 0, 3, 0, 4, 0])
+    }
+
+    func sendDemandActive(width: Int, height: Int) async throws {
+        var sets = WireWriter()
+        sets.u16le(0x0001); sets.u16le(24)       // general: fast-path output
+        sets.zeros(10); sets.u16le(0x0001); sets.zeros(6); sets.u8(1); sets.u8(1)
+        sets.u16le(0x0002); sets.u16le(28)       // bitmap
+        sets.u16le(32); sets.zeros(6); sets.u16le(UInt16(width)); sets.u16le(UInt16(height)); sets.zeros(12)
+        sets.u16le(0x000D); sets.u16le(8)        // input: scan codes, Unicode, fast path
+        sets.u16le(0x0035); sets.u16le(0)
+        sets.u16le(0x0014); sets.u16le(12)       // virtual channel
+        sets.u32le(0); sets.u32le(chunkSize)
+        sets.u16le(0x001E); sets.u16le(8)        // frame acknowledge
+        sets.u32le(2)
+        var body = WireWriter()
+        body.u32le(Self.shareID)
+        body.u16le(4); body.u16le(UInt16(sets.count + 4))
+        body.bytes(Array("RDP\0".utf8))
+        body.u16le(5); body.u16le(0)
+        body.bytes(sets.data)
+        try await sendIO(SharePDU.control(.demandActive, source: SharePDU.serverChannel, Array(body.data)))
+    }
+
+    func sendDeactivateAll() async throws {
+        try await sendIO(SharePDU.control(.deactivateAll, source: SharePDU.serverChannel, [0xEA, 3, 1, 0, 0, 0]))
+    }
+
+    // MARK: Sending
+
+    func sendShareData(_ type: SharePDU.DataType, _ body: [UInt8]) async throws {
+        try await sendIO(SharePDU.data(type, shareID: Self.shareID, source: SharePDU.serverChannel, body))
+    }
+
+    func sendIO(_ payload: [UInt8]) async throws { try await sendX224(Self.indication(Self.ioChannel, payload)) }
+
+    /// A message on a static virtual channel, in one chunk.
+    func sendMessage(on channel: UInt16, _ message: [UInt8]) async throws {
+        try await sendChunk(on: channel, total: message.count, flags: 0x03, message)
+    }
+
+    func sendChunk(on channel: UInt16, total: Int, flags: UInt32, _ bytes: [UInt8]) async throws {
+        var w = WireWriter()
+        w.u32le(UInt32(total)); w.u32le(flags); w.bytes(bytes)
+        try await sendX224(Self.indication(channel, Array(w.data)))
+    }
+
+    /// Fast-path output holding the updates given, each by its code.
+    func sendUpdates(_ updates: [(code: UInt8, body: [UInt8])]) async throws {
+        var body = WireWriter()
+        for update in updates {
+            body.u8(update.code); body.u16le(UInt16(update.body.count)); body.bytes(update.body)
+        }
+        let length = body.count + 3
+        try await send([0x00, 0x80 | UInt8(length >> 8), UInt8(length & 0xFF)] + body.data)
+    }
+
+    func sendX224(_ payload: [UInt8]) async throws { try await send(Array(X224.data(payload))) }
+
+    func send(_ bytes: [UInt8]) async throws {
+        try await inTurn { [channel] in
+            try await channel.writeOutbound(ByteBuffer(bytes: bytes))
+            await channel.testingEventLoop.run()
+            try await self.drain()
+        }
+    }
+
+    // MARK: Receiving
+
+    /// The next thing the client sent.
+    func next() async throws -> Received {
+        while true {
+            if let frame = try PDUFramer.nextFrame(in: &plaintext) { return try Self.read(frame) }
+            let chunk = try await stream.read(upTo: 1 << 20)
+            try await inTurn { [channel] in
+                try await channel.writeInbound(ByteBuffer(bytes: chunk))
+                await channel.testingEventLoop.run()
+                while let decrypted = try await channel.readInbound(as: ByteBuffer.self) {
+                    await self.append(decrypted)
+                }
+                try await self.drain()
+            }
+        }
+    }
+
+    private func append(_ decrypted: ByteBuffer) { plaintext.append(contentsOf: decrypted.readableBytesView) }
+
+    private static func read(_ frame: PDUFramer.Frame) throws -> Received {
+        switch frame {
+        case .fastPath(let header, let body):
+            var r = WireReader(body)
+            let inHeader = Int(header >> 2) & 0x0F
+            let count = inHeader == 0 ? Int(try r.u8()) : inHeader
+            return .input(count: count, events: Array(r.rest()))
+        case .tpkt(let packet):
+            let payload = try X224.parseData(packet)
+            var r = WireReader(payload)
+            guard try r.u8() == 0x64 else { return .other(Array(payload)) }   // Send Data Request
+            _ = try r.u16be()
+            let channel = try r.u16be()
+            _ = try r.u8()
+            var length = Int(try r.u8())
+            if length & 0x80 != 0 { length = (length & 0x7F) << 8 | Int(try r.u8()) }
+            let data = try r.bytes(length)
+            guard channel == ioChannel else {
+                var chunk = WireReader(data)
+                let total = Int(try chunk.u32le()), flags = try chunk.u32le()
+                return .chunk(channel: channel, total: total, flags: flags, bytes: Array(chunk.rest()))
+            }
+            if case .data(let type, let body)? = try? SharePDU.parse(data).first {
+                return .shareData(type: type, body: Array(body))
+            }
+            return .other(Array(data))
+        }
+    }
+
+    // MARK: TLS
+
+    /// One thing at a time touches TLS, so that what it writes goes out in
+    /// the order it was written.
+    private func inTurn(_ work: @escaping @Sendable () async throws -> Void) async throws {
+        let before = lastTurn
+        let turn = Task {
+            await before?.value
+            try await work()
+        }
+        lastTurn = Task { _ = await turn.result }
+        try await turn.value
+    }
+
+    private func drain() async throws {
+        while let buffer = try await channel.readOutbound(as: ByteBuffer.self) {
+            try await stream.send(Data(buffer.readableBytesView))
+        }
+    }
+
+    // MARK: PDUs
+
+    static func indication(_ channel: UInt16, _ payload: [UInt8]) -> [UInt8] {
+        [0x68, 0, 1, UInt8(channel >> 8), UInt8(channel & 0xFF), 0x70] + PER.length(payload.count) + payload
+    }
+
+    /// No encryption, no channel joins, the I/O channel and two others.
+    private static let connectResponse: [UInt8] = {
+        var blocks = WireWriter()
+        blocks.u16le(0x0C01); blocks.u16le(16); blocks.u32le(0x0008_0004); blocks.u32le(1); blocks.u32le(8)
+        blocks.u16le(0x0C02); blocks.u16le(12); blocks.u32le(0); blocks.u32le(0)
+        blocks.u16le(0x0C03); blocks.u16le(12); blocks.u16le(ioChannel); blocks.u16le(2)
+        blocks.u16le(clipboardChannel); blocks.u16le(dynamicChannel)
+        let conference: [UInt8] = [0x14, 0x76, 0x0A, 0x01, 0x01, 0x00, 0x01, 0xC0, 0x00] + Array("McDn".utf8)
+            + PER.length(blocks.count) + blocks.data
+        let parameters = ASN1.sequence([34, 3, 0, 1, 0, 1, 65528, 2].map(ASN1.integer))
+        return ASN1.element(
+            .application(102),
+            ASN1.enumerated(0) + ASN1.integer(0) + parameters
+                + ASN1.octetString([0x00] + PER.objectIdentifier(PER.t124Identifier)
+                    + PER.length(conference.count) + conference))
+    }()
+}
+
+/// Follows a client's events, which only one loop can.
+actor TestEvents {
+    private(set) var all: [RDPEvent] = []
+    private(set) var haveEnded = false
+
+    init(of client: RDPClient) {
+        Task {
+            for await event in client.events { await self.note(event) }
+            await self.finish()
+        }
+    }
+
+    private func note(_ event: RDPEvent) { all.append(event) }
+    private func finish() { haveEnded = true }
+
+    /// Whether an event that `match` takes has come, waiting for it.
+    func include(within limit: Duration = .seconds(10), _ match: @Sendable (RDPEvent) -> Bool) async -> Bool {
+        await comesTrue(within: limit) { await self.all.contains(where: match) }
+    }
+
+    /// Why the session ended, once it has.
+    func end(within limit: Duration = .seconds(10)) async -> RDPError? {
+        _ = await include(within: limit) { if case .ended = $0 { true } else { false } }
+        guard case .ended(let error)? = all.last else { return nil }
+        return error
+    }
+}
+
+/// Waits for something to be so, and says whether it came to be.
+func comesTrue(
+    within limit: Duration = .seconds(10), _ condition: @Sendable () async -> Bool
+) async -> Bool {
+    let deadline = ContinuousClock.now + limit
+    while true {
+        if await condition() { return true }
+        guard ContinuousClock.now < deadline else { return false }
+        try? await Task.sleep(for: .milliseconds(2))
+    }
+}
+
+/// A session that is up: a client, and the server it is connected to.
+struct TestSession {
+    let client: RDPClient
+    let server: TestServer
+    let events: TestEvents
+    /// The client's end of the connection.
+    let stream: TestStream
+
+    static func start(
+        width: Int = 640, height: Int = 480, chunkSize: UInt32 = 1600
+    ) async throws -> TestSession {
+        let (clientEnd, serverEnd) = TestStream.pair()
+        let server = TestServer(serverEnd, chunkSize: chunkSize)
+        let client = RDPClient(
+            configuration: RDPConfiguration(host: "openscreens-test", username: "someone", password: ""),
+            dial: { clientEnd }, trust: { _ in true })
+        let events = TestEvents(of: client)
+        async let accepted: Void = server.accept(width: width, height: height)
+        try await client.connect()
+        try await accepted
+        return TestSession(client: client, server: server, events: events, stream: clientEnd)
+    }
+}

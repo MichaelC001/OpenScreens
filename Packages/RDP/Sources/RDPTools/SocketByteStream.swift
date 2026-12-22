@@ -61,7 +61,7 @@ public final class SocketByteStream: RDPByteStream, @unchecked Sendable {
             var buffer = unwrapInboundIn(data)
             guard let bytes = buffer.readBytes(length: buffer.readableBytes), !bytes.isEmpty else { return }
             let delivery: (CheckedContinuation<Data, any Error>, Data)? = state.withLockedValue { state in
-                state.buffer.append(contentsOf: bytes)
+                state.buffer.append(arrived: bytes)
                 guard let waiter = state.waiter else { return nil }
                 state.waiter = nil
                 let count = min(waiter.maxCount, state.buffer.count)

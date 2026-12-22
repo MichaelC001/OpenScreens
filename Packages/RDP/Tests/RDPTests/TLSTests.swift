@@ -75,4 +75,22 @@ struct TLSStreamTests {
         #expect(try await tls.read(upTo: 3) == Data([1, 2, 3]))
         await tls.close()
     }
+
+    @Test func whatHasBeenReadIsNotKept() async throws {
+        let server = try await startServer()
+        defer { server.close(promise: nil) }
+        let port = try #require(server.localAddress?.port)
+        let tls = try TLSStream(over: try await SocketByteStream.connect(host: "127.0.0.1", port: port), serverName: nil)
+        try await tls.handshake()
+        let message = Data(repeating: 7, count: 50_000)
+        for _ in 0..<20 {
+            try await tls.send(message)
+            var count = 0
+            while count < message.count { count += try await tls.read(upTo: 4096).count }
+        }
+        // `Data` counts from where it began, and what was before its start
+        // is still in memory.
+        #expect(await tls.plaintext.startIndex < 100_000)
+        await tls.close()
+    }
 }

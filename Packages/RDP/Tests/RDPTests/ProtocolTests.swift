@@ -110,6 +110,19 @@ struct ConnectionPDUTests {
         #expect(try PDUFramer.nextFrame(in: &buffer) == .fastPath(header: 0x00, body: Data([1, 2])))
     }
 
+    @Test func whatHasBeenTakenIsDroppedThoughSomethingIsAlwaysLeft() {
+        let sent = (0..<200_000).map { UInt8(truncatingIfNeeded: $0 &* 31) }
+        var waiting = Data(), taken: [UInt8] = []
+        for start in stride(from: 0, to: sent.count, by: 1000) {
+            waiting.append(arrived: sent[start..<(start + 1000)])
+            let count = waiting.count - 300
+            taken += waiting.prefix(count)
+            waiting.removeFirst(count)
+        }
+        #expect(waiting.startIndex < 3000)
+        #expect(taken + waiting == sent)
+    }
+
     @Test func licensingIsToldFromADemandActive() throws {
         // A licensing error alert: SEC_LICENSE_PKT, then the preamble.
         #expect(Licensing.isLicensing(Data([0x80, 0x00, 0x00, 0x00, 0xFF, 0x03, 0x10, 0x00])))

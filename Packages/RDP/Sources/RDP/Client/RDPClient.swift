@@ -22,7 +22,7 @@ public actor RDPClient {
     private var configuration: RDPConfiguration
     private let dial: @Sendable () async throws -> any RDPByteStream
     private var stream: any RDPByteStream = ClosedStream()
-    private var inbound = Data()
+    private(set) var inbound = Data()
     private let trust: @Sendable (RDPServerCertificate) async -> Bool
 
     /// The key exchange that last worked with each server, so a server that
@@ -726,13 +726,13 @@ public actor RDPClient {
             if state == .active, !insideFrame { announcePicture() }
             let chunk = try await stream.read(upTo: 256 * 1024)
             statistics.bytesReceived += chunk.count
-            inbound.append(chunk)
+            inbound.append(arrived: chunk)
         }
     }
 
     private func readExactly(_ count: Int) async throws -> Data {
         while inbound.count < count {
-            inbound.append(try await stream.read(upTo: max(4096, count - inbound.count)))
+            inbound.append(arrived: try await stream.read(upTo: max(4096, count - inbound.count)))
         }
         let result = Data(inbound.prefix(count))
         inbound.removeFirst(count)
@@ -756,7 +756,7 @@ public actor RDPClient {
             }
             let chunk = try await stream.read(upTo: 16 * 1024)
             log?("CredSSP read \(chunk.count) bytes: \(chunk.prefix(8).hex)")
-            inbound.append(chunk)
+            inbound.append(arrived: chunk)
         }
     }
 
