@@ -132,8 +132,9 @@ public actor RDPClient {
         /// channels there are.
         var answer = Duration.seconds(20)
         /// For what takes it work: checking an account, which it may have to
-        /// ask another computer about, and starting the session.
-        var work = Duration.seconds(60)
+        /// ask another computer about, or somebody on their phone, and
+        /// starting the session.
+        var work = Duration.seconds(120)
     }
     private var patience = Patience()
     private var hasGivenUp = false
