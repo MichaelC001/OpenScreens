@@ -136,6 +136,10 @@ macOS.</sub>
   again. The picture before a lost one stands in for it, and the pictures
   after it are not held up:
   [what that mends, and what it does not](docs/PERFORMANCE.md#a-network-that-loses-packets).
+- **A Linux computer keeps up from far away.** With a tenth of a second
+  there and back, text that keeps changing on a TigerVNC desktop arrives 50
+  times a second. In 1.7 it came 9 times:
+  [how that was measured](docs/PERFORMANCE.md#linux-and-virtual-machines-over-vnc).
 
 Measured on the glass: a program reads, off the display itself, which of
 the other screen's frames a session showed, and how many refreshes late. A
@@ -345,6 +349,9 @@ to the same Macs. What OpenScreens adds:
   own, which share the window: beside each other when it is wide, one above
   the other on a phone held upright. In Standard and Full Quality, One
   Display shows whichever of the Mac's displays you pick.
+- **HDR** in High Performance, for one display made at the size of your
+  window: what is brighter than white on the Mac is so here, on a display
+  that can show it. It is off until you turn it on in a computer's settings.
 - **Standard and Full Quality** modes for every Mac, and for Windows, Linux
   and Raspberry Pi computers running a VNC server. A VNC server with a
   desktop of its own, such as TigerVNC, makes it the size of your window
@@ -614,8 +621,10 @@ No computer to connect to? `swift run --package-path Packages/OpenScreensKit
 openscreens-demo-server` shows a drawn desktop on port 5900.
 
 To try a change against real servers, `scripts/compat-lab/lab.sh test` starts
-TigerVNC, x11vnc, wayvnc and TurboVNC in a container and runs a session against each.
-It needs Docker, and [its own page](scripts/compat-lab/README.md) says more.
+TigerVNC, x11vnc, wayvnc, TurboVNC and KDE's Desktop Sharing in a container
+and runs a session against each. `lab.sh speed` counts how often a change
+arrives from one that is far away. It needs Docker, and
+[its own page](scripts/compat-lab/README.md) says more.
 
 To see what a change does to the picture, `scripts/glass-bench/bench.sh`
 measures a session on the display itself: frames shown, refreshes late and

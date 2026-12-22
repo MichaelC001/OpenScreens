@@ -3,6 +3,130 @@
 Notable changes to OpenScreens. Versions follow
 [Semantic Versioning](https://semver.org).
 
+## 1.8.0
+
+- **HDR for High Performance sessions with a Mac.** With HDR turned on in a
+  computer's settings, a High Performance session that uses Fit This Display
+  and One Display asks the Mac for a ten-bit HDR picture. What is brighter
+  than white is shown that way where your display can, in the session, on
+  the computer's card and in screenshots. Picture in Picture shows an
+  ordinary picture, and a darker one while you are in another app, which was
+  not tried on a device. HDR is off until you turn it on. Contributed by
+  MohammadAG in #46, who tried it on an iPhone Duo with a Mac. In a window
+  on a Mac its brightness was set right with pictures made for that, 100
+  nits coming out as white; no Mac that sends HDR was at hand here.
+- **High Performance keeps its picture through a bad network.** The picture
+  could stop for good, with the session looking well, after more than about
+  four seconds of lost pictures, after a gap of some four thousand packets,
+  or when the video decoder failed more than once. It is now asked for
+  again, and if that does not help the session reconnects. A picture that
+  came late can no longer take the place of a newer one, and lost pictures
+  are now covered for on Macs whose encoder weighs its predictions, as an M5
+  Max's does. From Kh05ifr4nD: a session that had fallen back to Standard
+  once can do so again after a reconnect (#43), the picture has the right
+  shape when a session goes from Standard to High Performance (#44), packets
+  wait for a missing one without being copied (#45), and a loss is reported
+  for the frame it was in (#48), which GuiNah had worked out in #37. Tried
+  with streams made and recorded for it, not on a network that really fails.
+- **Linux and virtual machines over VNC, faster.** TigerVNC, TurboVNC and
+  wayvnc, which Raspberry Pi OS uses, are now told once to send what changes
+  as it changes, where the app asked for every update and waited for the
+  answer. With a computer a tenth of a second away, text that keeps changing
+  came 9 times a second from TigerVNC and comes 50 times. A 4K screen in
+  full colour is drawn in 3 ms instead of 336, and a busy 4K desktop takes
+  18% of a processor core instead of 46%. A session with an idle TurboVNC
+  desktop kept a core busy and now takes 2% of one. docs/PERFORMANCE.md says
+  how all of this was measured.
+- **More VNC servers shown and signed in to as they should be.** wayvnc
+  started so that it does not change its size, as with a real display, had
+  its picture laid out for a size it had only been asked for. QEMU with
+  `lossy=on` came out in wrong colours. A server that offers plain VNC
+  authentication inside VeNCrypt was turned away. Each was tried with the
+  server itself, except for QEMU's pictures, which were made here.
+- **Remote Desktop for long sessions.** A session kept all it had received
+  in memory: 892 MB after 400 MB of pictures, where it now holds 2. Windows'
+  pictures are decoded in up to 40% less time. A PC that stops answering
+  while you connect is given up on instead of being waited for without end,
+  Cancel no longer sends the password, and when a PC ends a session you are
+  told why. When the window changes size, a text being typed waits and goes
+  on, and Caps Lock and held keys are as you left them. A long text pasted
+  on the PC no longer stops the picture, and of two texts copied quickly on
+  the PC the second arrives. The Linux app, which uses the same client,
+  gives back what a session took once its window is closed: after five short
+  ones it held 630 MB, and now holds 167. Tried with FreeRDP's own server
+  and one made for the tests, not with a real PC.
+- **All of a Mac's displays, and clicks where the pointer is.** All Displays
+  cut the picture off after the second of three displays. In High
+  Performance with Remote Display, a Mac whose main display has another one
+  to its left or above it was clicked beside the pointer. Both were found by
+  the people behind rootshell-vnc, Kit Knox and Luis Fernandes, and taken
+  over from there; Macs arranged like that were not at hand. A button let go
+  of after the desktop has shrunk is now let go of inside it, from
+  Kh05ifr4nD in #47.
+- **Try Again tries again.** After a computer in the library could not be
+  reached, Try Again did nothing, and neither did Wake. Both now connect
+  afresh, with the address, the settings and the password as they are by
+  then, and ask for the password if it has changed.
+- **No more keys that stay down.** What you hold is let go of on the other
+  computer when a session ends, when the connection is lost and when you
+  press Command on top of it. A finger lifted while the session reconnects
+  ends its drag, and Shift let go of then is noticed. The app's own
+  shortcuts with Control, Option and Command work over a remote screen and
+  in full screen again.
+- **The Files window copies again.** Upload and Download asked for files and
+  then did nothing; only dropping files on the window worked. It also
+  connects again after the connection was lost, says which copies failed,
+  and copies eight files of a folder at once where the computer allows it:
+  200 small files took 7 seconds and take less than one. Closing the window
+  or quitting the app in the middle of a copy leaves no partial files
+  behind. A file from a Mac that arrives only in part no longer counts as
+  downloaded.
+- **Your library, safer.** Group tags and Native Touch are no longer lost on
+  all your devices when one that still has an older version is updated.
+  Putting computers in another order no longer undoes what was changed on
+  another device. A setting changed in the library while a session is open
+  stays changed. A library that is damaged or cannot be saved is now spoken
+  of, one that an iPhone cannot open yet after a restart is left as it is,
+  and the daily backup is written every day the app is used. Delete takes
+  only the selected computers you can see. Erase All Content and Settings
+  takes the automatic backups along.
+- **The app's lock covers everything.** With the lock turned on, the app
+  switcher of an iPhone or iPad went on showing your library, with the
+  names, the addresses and the screens of your computers. Coming back to the
+  app with Quick Connect, the settings or a computer's files open showed
+  them in front of the lock, ready to be used. Opening a second window on an
+  iPad no longer locks the app. Quick Connect reads the clipboard only when
+  you press Paste, and the picture of a deleted computer's screen is deleted
+  on all your devices.
+- **On a Mac.** Keep This Device Awake While Connected, which is on unless
+  you turned it off, now keeps a Mac's display awake too, for as long as a
+  remote screen can be seen on it. Quitting locks a Mac that is to be locked
+  on disconnecting. A Mac's curtain is drawn again after a reconnect. What
+  Shortcuts and the MCP server ask for opens with the library's window
+  closed.
+- **A stricter MCP server.** The address of a computer with a saved password
+  can only be changed in the app, so that no program can have the password
+  sent elsewhere. Arguments that make no sense are refused with a reason,
+  null means the same as leaving a field out, and one request can no longer
+  end the app or be waited for without end.
+- **Safer with a server that means harm.** Weak numbers in a Mac's key
+  exchange are refused, and so is anything sent ahead of the encryption. A
+  link in a downloaded folder cannot point out of it. A desktop, a picture,
+  a pointer or a clipboard far too large is turned down instead of filling
+  the memory, and several numbers that ended the app no longer do. The
+  checks of the key exchange and of links come from Kit Knox's
+  rootshell-vnc.
+- **Connections that end when they should.** A server that says nothing is
+  given 20 seconds, one that keeps hanging up is not dialled for ever, and a
+  sign-in that failed no longer leaves its connection open. A Mac that ends
+  the session is not connected to again. On iPhone and iPad, a link opened
+  during a session asks in front of it, and no longer leaves that session
+  running out of sight.
+- **Less work for your device.** Large libraries, their tags and their
+  pictures are drawn with far less work, and Tailscale is asked for its
+  devices only while the library can be seen. Cards with tags and cards
+  without stand in line.
+
 ## 1.7.1
 
 - **High Performance with Fit This Display connects reliably on Macs again.**
