@@ -280,6 +280,66 @@ final class SessionEndingTests: XCTestCase {
         session.disconnect()
     }
 
+    // MARK: Leaving High Performance
+
+    /// With automatic reconnection off, a session whose video never came was
+    /// called connected for as long as it was open, and stayed blank.
+    func testVideoThatCannotStartLeavesForStandardWithoutAutomaticReconnection() async throws {
+        let (session, dialled) = makeSession(mode: .adaptive)
+        try await session.connect(credentials: credentials)
+        await assertEventually { session.connectionState.isConnected }
+        XCTAssertEqual(session.configuration.videoQualityMode, .adaptive)
+
+        session.forceMediaBootstrapReconnect(reason: "a test")
+        XCTAssertEqual(session.configuration.videoQualityMode, .standard)
+        XCTAssertNotNil(session.highPerformanceFallbackReason)
+        await assertEventually { dialled.servers.count == 2 && session.connectionState.isConnected }
+
+        // High Performance chosen again is a new try, which can end the same
+        // way: it used to be left for Standard once and never again.
+        var again = session.configuration
+        again.videoQualityMode = .adaptive
+        XCTAssertTrue(session.reconnect(with: again))
+        XCTAssertNil(session.highPerformanceFallbackReason)
+        await assertEventually { dialled.servers.count == 3 && session.connectionState.isConnected }
+        session.forceMediaBootstrapReconnect(reason: "a test")
+        XCTAssertEqual(session.configuration.videoQualityMode, .standard)
+        XCTAssertNotNil(session.highPerformanceFallbackReason)
+        session.disconnect()
+    }
+
+    func testVideoThatCannotStartInStandardEndsWithAWayToTryAgain() async throws {
+        let (session, dialled) = makeSession(mode: .fullQuality)
+        try await session.connect(credentials: credentials)
+        await assertEventually { session.connectionState.isConnected }
+        session.forceMediaBootstrapReconnect(reason: "a test")
+        guard case .failed = session.connectionState else { return XCTFail("\(session.connectionState)") }
+        await assertEventually { await dialled.servers[0].isClosed }
+    }
+
+    /// The first stream was replaced before it showed anything. What waits
+    /// for its pictures would never see those of the second, and acted on
+    /// that when the second had only begun.
+    func testAStreamThatWasReplacedIsNoLongerWaitedFor() async throws {
+        let (session, _) = makeSession(mode: .adaptive)
+        session.videoStartCheckInterval = .milliseconds(100)
+        try await session.connect(credentials: credentials)
+        await assertEventually { session.connectionState.isConnected }
+        func offer(_ id: UInt32) -> AppleMediaStreamOffer {
+            AppleMediaStreamOffer(streamID: id, codecType: 0, width: 64, height: 48, frameRate: 60)
+        }
+        await session.startVideoStream(offer: offer(1))
+        try await Task.sleep(for: .milliseconds(200))
+        await session.startVideoStream(offer: offer(2))
+        let replaced = ContinuousClock.now
+
+        // No video comes at all, so in the end Standard is left for. The
+        // second stream is looked at three times before that, like any other.
+        await assertEventually { session.highPerformanceFallbackReason != nil }
+        XCTAssertGreaterThanOrEqual(ContinuousClock.now - replaced, .milliseconds(300))
+        session.disconnect()
+    }
+
     private func assertEventually(
         within limit: Duration = .seconds(5), line: UInt = #line, _ condition: @MainActor () async -> Bool
     ) async {

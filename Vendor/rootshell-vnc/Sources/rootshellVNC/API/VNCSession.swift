@@ -1385,6 +1385,10 @@ public final class VNCSession {
     /// dialled for ever, since each success began the count anew.
     @ObservationIgnored
     var settledConnectionNanos: UInt64 = 10_000_000_000
+    /// How often the start of a video stream is looked at. Only tests change
+    /// it, which have less time.
+    @ObservationIgnored
+    var videoStartCheckInterval: Duration = .seconds(1)
     @ObservationIgnored
     private var intentionallyDisconnected = false
     @ObservationIgnored
@@ -1731,6 +1735,9 @@ public final class VNCSession {
         automaticRecoveryDeclined = false
         endedByRemoteUser = false
         remoteEndReason = nil
+        // High Performance may be what was chosen again, and it may leave
+        // for Standard again.
+        highPerformanceFallbackReason = nil
 
         // Mirror the proven media-bootstrap recovery path: close the old
         // transport while the reconnect task performs ordered cleanup and
@@ -4436,18 +4443,21 @@ public final class VNCSession {
             bundle: .module))
     }
 
-    private func forceMediaBootstrapReconnect(
+    func forceMediaBootstrapReconnect(
         reason: String,
         retryTilesPerFrame: UInt64? = nil
     ) {
         guard connectionState.isConnected,
               reconnectTask == nil,
-              activeCredentials != nil,
-              configuration.reconnectionPolicy.isEnabled,
+              activeCredentials != nil else { return }
+        guard configuration.reconnectionPolicy.isEnabled,
               configuration.reconnectionPolicy.maximumAttempts > 0 else {
-            logger.error(
-                "Video bootstrap failed (\(reason)) but automatic reconnection "
-                    + "is unavailable; leaving the session as-is")
+            // Not to be reconnected on its own. Left as it was it would be
+            // called connected and stay blank. Standard is tried in the same
+            // session, and without that it ends, with a way to try again.
+            if !fallBackToStandard(reason: "video could not start (\(reason))") {
+                failAfterMediaBootstrapExhausted(reason: reason)
+            }
             return
         }
 
@@ -5283,7 +5293,7 @@ public final class VNCSession {
         configuration.enableProtocolTrace
     }
 
-    private func startVideoStream(offer: AppleMediaStreamOffer) async {
+    func startVideoStream(offer: AppleMediaStreamOffer) async {
         let manager = videoStreamManager ?? VideoStreamManager()
         videoStreamManager = manager
         videoBandRenderer.reset()
@@ -5462,6 +5472,7 @@ public final class VNCSession {
         if let transport = transportSession {
             let watchdogManager = manager
             let log = logger
+            let checkInterval = videoStartCheckInterval
             Task { [weak self, weak transport, weak watchdogManager, recoveryCoordinator] in
                 // Do not spend the post-answer video arrival budget while the
                 // remote Mac is still configuring its AVC audio/video streams
@@ -5480,8 +5491,12 @@ public final class VNCSession {
                 var firAttempts = 0
                 var lastStatus = (decoded: 0, sources: 0)
                 for tick in 1...14 {
-                    try? await Task.sleep(for: .seconds(1))
-                    guard let transport, let m = watchdogManager, m.isStreamActive else { return }
+                    try? await Task.sleep(for: checkInterval)
+                    // A stream that took the place of this one has a watchdog
+                    // of its own, and pictures this one does not see.
+                    guard let transport, let m = watchdogManager, m.isStreamActive,
+                          m.decodeProgress.streamGeneration == streamGeneration,
+                          m.currentMediaGeneration == startingMediaGeneration else { return }
                     // This watchdog owns display zero's decoder. The transport
                     // source count includes every negotiated display, so use
                     // this display's negotiated band count here.
