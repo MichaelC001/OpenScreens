@@ -238,6 +238,48 @@ final class SessionEndingTests: XCTestCase {
         XCTAssertEqual(session.connectionState, .disconnected)
     }
 
+    // MARK: Reconnecting
+
+    func testAServerThatKeepsHangingUpIsGivenUpOn() async throws {
+        let (session, dialled) = makeSession(
+            policy: VNCReconnectionPolicy(maximumAttempts: 3, initialDelay: 0.001, jitter: 0))
+        var seen = 0
+        let observer = session.addConnectionStateObserver { state in
+            guard state.isConnected else { return }
+            seen += 1
+            let server = dialled.servers.last
+            Task { await server?.leave() }
+        }
+        try await session.connect(credentials: credentials)
+        await assertEventually {
+            if case .failed = session.connectionState { true } else { false }
+        }
+        XCTAssertEqual(seen, 4, "the connection, and the three attempts allowed")
+
+        // Asked to, it tries as often again.
+        session.retryConnection()
+        await assertEventually { seen == 5 }
+        session.removeConnectionStateObserver(observer)
+        session.disconnect()
+    }
+
+    func testAConnectionThatLastedStartsTheCountAgain() async throws {
+        let (session, dialled) = makeSession(
+            policy: VNCReconnectionPolicy(maximumAttempts: 3, initialDelay: 0.001, jitter: 0))
+        session.settledConnectionNanos = 0
+        var seen = 0
+        let observer = session.addConnectionStateObserver { state in
+            guard state.isConnected else { return }
+            seen += 1
+            let server = dialled.servers.last
+            Task { await server?.leave() }
+        }
+        try await session.connect(credentials: credentials)
+        await assertEventually { seen >= 10 }
+        session.removeConnectionStateObserver(observer)
+        session.disconnect()
+    }
+
     private func assertEventually(
         within limit: Duration = .seconds(5), line: UInt = #line, _ condition: @MainActor () async -> Bool
     ) async {

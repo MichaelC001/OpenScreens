@@ -1373,6 +1373,18 @@ public final class VNCSession {
     /// matters.
     @ObservationIgnored
     private var connectionAttempt: UInt64 = 0
+    /// How far into the attempts the policy allows the connection that is up
+    /// came. It counts on from there if it is lost again before it settled.
+    @ObservationIgnored
+    private var reconnectAttemptsUsed = 0
+    /// When the connection came up, on the uptime clock.
+    @ObservationIgnored
+    private var connectedSinceNanos: UInt64 = 0
+    /// How long a connection has to last to count as one that came back. A
+    /// server that takes a connection and drops it at once would otherwise be
+    /// dialled for ever, since each success began the count anew.
+    @ObservationIgnored
+    var settledConnectionNanos: UInt64 = 10_000_000_000
     @ObservationIgnored
     private var intentionallyDisconnected = false
     @ObservationIgnored
@@ -1524,6 +1536,7 @@ public final class VNCSession {
         reconnectTask = nil
         connectionAttempt &+= 1
         let attempt = connectionAttempt
+        reconnectAttemptsUsed = 0
         heldInputWhenLost = HeldInput()
         intentionallyDisconnected = false
         hasEstablishedConnection = false
@@ -2685,6 +2698,7 @@ public final class VNCSession {
 
         hasEstablishedConnection = true
         lastError = nil
+        connectedSinceNanos = DispatchTime.now().uptimeNanoseconds
         connectionState = .connected
         releaseWhatWasHeldWhenLost()
         // A fold or rotation during authentication may have superseded the
@@ -3376,6 +3390,8 @@ public final class VNCSession {
             connectionState = .reconnecting(attempt: 1, delay: 0)
         }
         if !heldInput.isEmpty { heldInputWhenLost = heldInput }
+        let lastedNanos = DispatchTime.now().uptimeNanoseconds &- connectedSinceNanos
+        if lastedNanos >= settledConnectionNanos { reconnectAttemptsUsed = 0 }
         cleanupTransport(clearCredentials: intentionallyDisconnected)
 
         // A manual configuration restart or media-bootstrap recovery already
@@ -4658,6 +4674,9 @@ public final class VNCSession {
         guard reconnectTask == nil, let credentials = activeCredentials else { return }
         let policy = configuration.reconnectionPolicy
         let maximumAttempts = max(policy.maximumAttempts, minimumAttempts)
+        // Asked for, or explained by the app having been suspended: it says
+        // nothing about the server.
+        if immediate { reconnectAttemptsUsed = 0 }
         guard maximumAttempts > 0 else {
             automaticRecoveryDeclined = true
             connectionState = .failed(String(
@@ -4666,14 +4685,16 @@ public final class VNCSession {
             return
         }
 
-        // Attempt 0 is the uncounted one; the policy's own budget is 1...max.
-        let firstAttempt = freeLeadingAttempt ? 0 : 1
+        // Attempt 0 is the uncounted one; the policy's own budget is 1...max,
+        // less what connections that did not last have used of it.
+        let countedAttempts = (1...maximumAttempts).dropFirst(reconnectAttemptsUsed)
+        let attempts = (freeLeadingAttempt ? [0] : []) + countedAttempts
 
         reconnectTask = Task { [weak self] in
             guard let self else { return }
             defer { self.reconnectTask = nil }
 
-            for attempt in firstAttempt...maximumAttempts {
+            for attempt in attempts {
                 guard !Task.isCancelled, !self.intentionallyDisconnected else { return }
                 let isUncountedAttempt = attempt == 0
                 let delay = isUncountedAttempt || (immediate && attempt == 1)
@@ -4708,6 +4729,7 @@ public final class VNCSession {
                     try Task.checkCancellation()
                     self.cleanupTransport(clearCredentials: false)
                     self.connectionAttempt &+= 1
+                    self.reconnectAttemptsUsed = max(self.reconnectAttemptsUsed, attempt)
                     try await self.establishTransport(credentials: credentials)
                     // A connection that came back is not a declined one,
                     // whatever gave up before it.
