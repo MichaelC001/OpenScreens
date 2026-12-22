@@ -21,7 +21,7 @@ public struct LibraryView: View {
     @State private var pendingDeletion: Set<Computer.ID> = []
     @State private var showsDeleteConfirmation = false
     #if os(iOS)
-    @State private var presentedSession: RemoteSession?
+    @State private var presented: PresentedSession?
     @State private var showsSettings = false
     @State private var filesComputer: Computer?
     #endif
@@ -78,26 +78,8 @@ public struct LibraryView: View {
             Text("Saved passwords for the deleted computers are removed from the keychain too.")
         }
         .environment(\.libraryActions, actions)
-        .alert(
-            "Connect to \(pendingExternalTarget?.host ?? "")?",
-            isPresented: Binding(
-                get: { pendingExternalTarget != nil },
-                set: { if !$0 { pendingExternalTarget = nil } }),
-            presenting: pendingExternalTarget
-        ) { target in
-            Button("Connect") {
-                pendingExternalTarget = nil
-                connect(to: target)
-            }
-            Button("Cancel", role: .cancel) {
-                pendingExternalTarget = nil
-            }
-        } message: { target in
-            if model.library.existingComputer(host: target.host, port: target.port) != nil {
-                Text("A link asked to connect to \(target.address), which is in your library. The settings and password saved for it are used.")
-            } else {
-                Text("A link asked to connect to \(target.address). Connect only to a computer you trust.")
-            }
+        .asksToConnect(to: $pendingExternalTarget, isInFront: !showsSession) {
+            connect(to: $0)
         }
         .onOpenURL { url in
             if let link = AppLink(url: url) {
@@ -147,10 +129,18 @@ public struct LibraryView: View {
         }
         #endif
         #if os(iOS)
-        .fullScreenCover(item: $presentedSession) { session in
+        .fullScreenCover(item: $presented) { presented in
+            let session = presented.session
             SessionScreen(session: session) {
                 model.sessions.close(session)
-                presentedSession = nil
+                // One that was ended for another says so too.
+                if self.presented?.session === session {
+                    self.presented = nil
+                }
+            }
+            .id(session.id)
+            .asksToConnect(to: $pendingExternalTarget, isInFront: true) {
+                connect(to: $0)
             }
             .environment(model)
         }
@@ -592,8 +582,76 @@ public struct LibraryView: View {
         #if os(macOS)
         openWindow(id: WindowID.session, value: session.id)
         #else
-        presentedSession = session
+        // The one on screen would run on with nowhere to see it or end it.
+        if let current = presented?.session, current !== session {
+            model.sessions.close(current)
+        }
+        presented = PresentedSession(session: session)
         #endif
+    }
+
+    /// Whether a session is on screen in place of the library.
+    private var showsSession: Bool {
+        #if os(iOS)
+        presented != nil
+        #else
+        false
+        #endif
+    }
+}
+
+#if os(iOS)
+/// The session on screen. Every one has the same identity, so that another
+/// takes its place on the screen that is up. A screen brought up while the
+/// one before it was going stayed black, its controls at the very top.
+private struct PresentedSession: Identifiable {
+    let id = 0
+    let session: RemoteSession
+}
+#endif
+
+// MARK: - Links
+
+/// Asks whether to connect to the address a link came with.
+private struct LinkQuestion: ViewModifier {
+    @Environment(AppModel.self) private var model
+    @Binding var target: ConnectionTarget?
+    let isInFront: Bool
+    let connect: (ConnectionTarget) -> Void
+
+    func body(content: Content) -> some View {
+        content.alert(
+            "Connect to \(target?.host ?? "")?",
+            isPresented: Binding(
+                get: { isInFront && target != nil },
+                set: { if !$0 { target = nil } }),
+            presenting: target
+        ) { target in
+            Button("Connect") {
+                self.target = nil
+                connect(target)
+            }
+            Button("Cancel", role: .cancel) {
+                self.target = nil
+            }
+        } message: { target in
+            if model.library.existingComputer(host: target.host, port: target.port) != nil {
+                Text("A link asked to connect to \(target.address), which is in your library. The settings and password saved for it are used.")
+            } else {
+                Text("A link asked to connect to \(target.address). Connect only to a computer you trust.")
+            }
+        }
+    }
+}
+
+extension View {
+    /// - Parameter isInFront: Whether this is what is on screen. A question
+    ///   from a view behind has what is in front of it put away.
+    fileprivate func asksToConnect(
+        to target: Binding<ConnectionTarget?>, isInFront: Bool,
+        connect: @escaping (ConnectionTarget) -> Void
+    ) -> some View {
+        modifier(LinkQuestion(target: target, isInFront: isInFront, connect: connect))
     }
 }
 
