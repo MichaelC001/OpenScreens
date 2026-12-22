@@ -64,6 +64,11 @@ extension SSHTests {
             }
         }
 
+        /// How often the server was asked what is in a folder.
+        private func listings(by server: SFTPTestServer) -> Int {
+            server.requests.count { if case .opendir = $0 { true } else { false } }
+        }
+
         /// Everything asked of the window after that failed, Refresh as well,
         /// until it was closed and opened again.
         @Test func aConnectionThatIsLostIsMadeAgain() async throws {
@@ -129,6 +134,68 @@ extension SSHTests {
                 }
                 #expect(browser.transfers.dropFirst().map(\.state) == [.finished, .finished])
                 #expect(server.volume.contents(of: "/three.txt") == Data("three.txt".utf8))
+            }
+        }
+
+        /// It was, and small files took twice as long for it.
+        @Test func theFolderIsNotListedAgainForEachOfManyFiles() async throws {
+            let local = try TemporaryDirectory()
+            let picked = try files((1...20).map { "\($0).txt" }, in: local)
+            try await SFTPTestServer.run { server in
+                let browser = try await open(server)
+                defer { browser.close() }
+                browser.listingInterval = .seconds(60)
+                try #require(await waitUntil { isIdle(browser) })
+                let before = listings(by: server)
+
+                browser.upload(picked)
+
+                #expect(await waitUntil { isIdle(browser) && browser.items.count == 20 })
+                #expect(listings(by: server) == before + 1)
+            }
+        }
+
+        /// What has arrived is not kept back until everything has.
+        @Test func aFolderBeingFilledIsListedFromTimeToTime() async throws {
+            let local = try TemporaryDirectory()
+            let picked = try files(["one.txt", "two.txt", "three.txt"], in: local)
+            let creations = Tally()
+            try await SFTPTestServer.run(script: { request in
+                guard case .open(_, _, let flags, _) = request, flags.contains(.create) else { return .serve }
+                return creations.next() == 3 ? .ignore : .serve
+            }) { server in
+                let browser = try await open(server)
+                defer { browser.close() }
+                browser.listingInterval = .zero
+                try #require(await waitUntil { isIdle(browser) })
+
+                browser.upload(picked)
+
+                #expect(await waitUntil { creations.value == 3 && !browser.isLoading })
+                #expect(browser.items.map(\.name) == ["one.txt", "two.txt"])
+            }
+        }
+
+        @Test func whatArrivedBeforeACopyWasCancelledIsShown() async throws {
+            let local = try TemporaryDirectory()
+            let picked = try files(["one.txt", "two.txt", "three.txt"], in: local)
+            let creations = Tally()
+            try await SFTPTestServer.run(script: { request in
+                guard case .open(_, _, let flags, _) = request, flags.contains(.create) else { return .serve }
+                return creations.next() == 3 ? .ignore : .serve
+            }) { server in
+                let browser = try await open(server)
+                defer { browser.close() }
+                browser.listingInterval = .seconds(60)
+                try #require(await waitUntil { isIdle(browser) })
+                browser.upload(picked)
+                try #require(await waitUntil { creations.value == 3 })
+                #expect(browser.items.isEmpty)
+
+                browser.cancel(browser.transfers[2].id)
+
+                #expect(await waitUntil { browser.items.count == 2 && isIdle(browser) })
+                #expect(browser.transfers.map(\.state) == [.finished, .finished, .cancelled])
             }
         }
 

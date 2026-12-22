@@ -99,6 +99,10 @@ public final class FileBrowser: Identifiable {
     /// before it was is not made again by itself, or a server that hangs up
     /// on everyone would be called over and over.
     @ObservationIgnored private var connectionHasWorked = false
+    @ObservationIgnored private var lastListed: ContinuousClock.Instant?
+    /// How long the folder shown is left as it was listed while more files
+    /// are on their way into it.
+    @ObservationIgnored var listingInterval = Duration.seconds(2)
 
     private struct Job {
         let id: Transfer.ID
@@ -421,6 +425,7 @@ public final class FileBrowser: Identifiable {
             listing = listed.items
             unlistedCount = listed.unusableNameCount
             connectionHasWorked = true
+            lastListed = .now
             applyListing()
             return true
         } catch {
@@ -668,11 +673,23 @@ public final class FileBrowser: Identifiable {
                 // Those still waiting go on once there is a connection.
                 return
             }
-            if case .upload(_, let directory) = job.work, directory == self.path {
-                await self.load(self.path)
+            if case .upload(_, let directory) = job.work, directory == self.path, self.isListingDue {
+                // In a task of its own: this one is cancelled if the copy
+                // was, and what was copied before it may still have to be
+                // shown.
+                await Task { await self.load(self.path) }.value
             }
             self.runNext()
         }
+    }
+
+    /// Whether what was just copied into the folder shown is to be shown now.
+    /// That waits a little while the next copy goes there too: listing the
+    /// folder takes about as long as copying a small file, and longer the
+    /// more there is in it.
+    private var isListingDue: Bool {
+        guard case .upload(_, path)? = queue.first?.work, let lastListed else { return true }
+        return lastListed.duration(to: .now) >= listingInterval
     }
 
     /// - Returns: How many files and folders were left out because their
