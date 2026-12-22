@@ -377,6 +377,12 @@ struct StandardInitialFramePresentationTracker {
     private var completedInitialFrame = false
     private var trackedSize: CGSize = .zero
 
+    /// Every rectangle is looked at against every area still uncovered. A
+    /// picture is made of rectangles side by side, which leave a few. One of
+    /// thousands with gaps between them would take seconds here, and is shown
+    /// as it is.
+    private static let maximumUncoveredRegions = 4_096
+
     var suppressesPresentation: Bool {
         detectedDCTBootstrap && !completedInitialFrame
     }
@@ -451,6 +457,11 @@ struct StandardInitialFramePresentationTracker {
             guard !coverage.isNull, !coverage.isEmpty else { continue }
             uncoveredRegions = uncoveredRegions.flatMap {
                 Self.subtract(coverage, from: $0)
+            }
+            guard uncoveredRegions.count <= Self.maximumUncoveredRegions else {
+                uncoveredRegions.removeAll()
+                completedInitialFrame = true
+                return true
             }
         }
 
