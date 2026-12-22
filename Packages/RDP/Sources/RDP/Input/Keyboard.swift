@@ -209,10 +209,19 @@ public struct RDPKeyboard: Sendable {
 
     private var holdsBackCharacterModifiers: Bool { !byPosition && takesUnicode }
 
-    /// The lock keys' state as the server is told it: Num Lock on, so the
-    /// keypad types numbers as a Mac's does, and Caps Lock as it is here.
     public static let numLock: UInt32 = 0x02
     public static let capsLock: UInt32 = 0x04
+    private var capsLockIsOn = false
+
+    /// The lock keys' state as the server is told it: Num Lock on, so the
+    /// keypad types numbers as a Mac's does, and Caps Lock as it is here.
+    var locks: UInt32 { Self.numLock | (capsLockIsOn ? Self.capsLock : 0) }
+
+    /// The modifier keys that are down, pressed again, for a server that has
+    /// forgotten them. Any other key would do again what it did.
+    var pressedModifiers: [RDPInputEvent] {
+        down.keys.sorted().filter(Self.modifierKeysyms.contains).flatMap { down[$0] ?? [] }
+    }
 
     /// The events for one key going down or up.
     ///
@@ -221,7 +230,8 @@ public struct RDPKeyboard: Sendable {
     /// which a scan code would toggle instead.
     public mutating func key(_ keysym: UInt32, down isDown: Bool, macKeyCode: UInt16? = nil) -> [RDPInputEvent] {
         if keysym == 0xFFE5 {
-            return [.synchronize(toggles: Self.numLock | (isDown ? Self.capsLock : 0))]
+            capsLockIsOn = isDown
+            return [.synchronize(toggles: locks)]
         }
         guard isDown else {
             if Self.modifierKeysyms.contains(keysym) { heldModifiers.remove(keysym) }

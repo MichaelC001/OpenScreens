@@ -454,7 +454,11 @@ public actor RDPClient {
         guard state != .active, let framebuffer else { return }
         state = .active
         continuation.yield(.desktop(width: framebuffer.width, height: framebuffer.height))
-        try await sendInput([.synchronize(toggles: RDPKeyboard.numLock)])
+        // A synchronize event also lets go of every key on the server, so
+        // what is still held is pressed again.
+        let events = [.synchronize(toggles: keyboard.locks)] + missedReleases + keyboard.pressedModifiers
+        missedReleases.removeAll()
+        try await sendInput(events)
         if let waiter = waitingForActivation {
             waitingForActivation = nil
             waiter.resume()
@@ -670,13 +674,20 @@ public actor RDPClient {
     public static let unicodeInterval: Duration = .milliseconds(30)
 
     private var lastKeyDown: (at: ContinuousClock.Instant, unicode: Bool)?
+    /// What was let go of while the server made its desktop again and took no
+    /// input. A press is dropped then: what it was meant for may have moved.
+    private var missedReleases: [RDPInputEvent] = []
     private var inputBusy = false
     private var inputWaiting: [CheckedContinuation<Void, Never>] = []
 
     /// Sends input events, in order, as few PDUs as keep them apart where
     /// they must be.
     public func sendInput(_ events: [RDPInputEvent]) async throws {
-        guard !events.isEmpty, state == .active else { return }
+        guard state == .active else {
+            missedReleases += events.filter(\.isRelease)
+            return
+        }
+        guard !events.isEmpty else { return }
         if inputBusy {
             await withCheckedContinuation { inputWaiting.append($0) }
         } else {

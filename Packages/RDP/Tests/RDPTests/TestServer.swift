@@ -174,7 +174,7 @@ actor TestServer {
     func activate(width: Int, height: Int) async throws {
         try await sendDemandActive(width: width, height: height)
         // Confirm Active, Synchronize, Control twice, Font List.
-        for _ in 0..<5 { _ = try await next() }
+        for _ in 0..<5 { while case .input = try await next() {} }
         try await sendShareData(.fontMap, [0, 0, 0, 0, 3, 0, 4, 0])
     }
 

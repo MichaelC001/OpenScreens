@@ -16,6 +16,23 @@ public enum RDPInputEvent: Equatable, Sendable {
     case synchronize(toggles: UInt32)
 }
 
+extension RDPInputEvent {
+    /// A key or a button let go of.
+    var isRelease: Bool {
+        switch self {
+        case .scancode(_, _, let released), .scancodeExtended1(_, let released), .unicode(_, let released):
+            return released
+        case .mouse(let flags, _, _):
+            let buttons = PointerFlags.button1 | PointerFlags.button2 | PointerFlags.button3
+            return flags & buttons != 0 && flags & PointerFlags.down == 0
+        case .extendedMouse(let flags, _, _):
+            return flags & PointerFlags.xDown == 0
+        case .synchronize:
+            return false
+        }
+    }
+}
+
 public enum PointerFlags {
     public static let horizontalWheel: UInt16 = 0x0400
     public static let wheel: UInt16 = 0x0200

@@ -253,6 +253,47 @@ struct SessionTests {
         await session.client.disconnect()
     }
 
+    // MARK: Input
+
+    /// The next input the client sends, as the events of a fast-path PDU.
+    private func input(_ server: TestServer) async throws -> [UInt8] {
+        while true {
+            if case .input(_, let events) = try await server.next() { return events }
+        }
+    }
+
+    /// Takes the session to where the server has said that its desktop is
+    /// being made again, and the client has heard.
+    private func deactivate(_ session: TestSession) async throws {
+        try await session.server.sendDeactivateAll()
+        try await session.server.sendShareData(.playSound, [UInt8](repeating: 0, count: 8))
+        #expect(await session.events.include { if case .bell = $0 { true } else { false } })
+    }
+
+    /// For a new size, a PC makes its desktop again. It then starts with no
+    /// key down, and with the lock keys as it is told.
+    @Test func afterAResizeThePCKnowsWhichKeysAreDown() async throws {
+        let session = try await TestSession.start()
+        try await session.client.send([
+            .key(keysym: 0xFFE5, down: true, macKeyCode: nil),      // Caps Lock
+            .key(keysym: 0xFFE1, down: true, macKeyCode: nil),      // Shift
+            .key(keysym: 0xFF53, down: true, macKeyCode: nil),      // Right
+            .pointer(buttonMask: 1, x: 10, y: 20),
+        ], keysByPosition: true)
+        #expect(try await input(session.server) == [
+            0x66, 0x00, 0x2A, 0x02, 0x4D, 0x20, 0x00, 0x90, 10, 0, 20, 0,
+        ])
+
+        try await deactivate(session)
+        // Let go of the button while the PC does not listen.
+        try await session.client.send([.pointer(buttonMask: 0, x: 11, y: 20)], keysByPosition: true)
+        try await session.server.activate(width: 800, height: 600)
+        // The locks, the button up, and Shift down. Right again would be as
+        // if it had been pressed twice.
+        #expect(try await input(session.server) == [0x66, 0x20, 0x00, 0x10, 11, 0, 20, 0, 0x00, 0x2A])
+        await session.client.disconnect()
+    }
+
     // MARK: The clipboard
 
     /// A session whose PC may ask for this text.
