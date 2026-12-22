@@ -165,7 +165,7 @@ struct ScalingMenuItems: View {
                 session.viewport.reset()
             }
         }
-        .disabled(!session.viewport.isTransformed)
+        .disabled(!session.isZoomed)
     }
 }
 

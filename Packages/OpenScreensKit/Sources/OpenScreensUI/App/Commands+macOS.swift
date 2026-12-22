@@ -76,7 +76,7 @@ struct SessionCommands: Commands {
                     live?.viewport.reset()
                 }
                 .keyboardShortcut("0", modifiers: Self.local)
-                .disabled(!(live?.viewport.isTransformed ?? false))
+                .disabled(!(live?.isZoomed ?? false))
                 Button("Fit Window to Remote Screen") {
                     if let live {
                         SessionActions.fitWindow(to: live, window: NSApp.keyWindow)

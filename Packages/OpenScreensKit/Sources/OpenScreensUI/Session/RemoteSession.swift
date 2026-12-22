@@ -102,7 +102,18 @@ public final class RemoteSession: Identifiable {
     public let clipboard: VNCClipboardSynchronizer
 
     /// Zoom and pan state, shared between the canvas and the toolbar.
-    public var viewport = Viewport()
+    public var viewport = Viewport() {
+        didSet {
+            if isZoomed != viewport.isTransformed {
+                isZoomed = viewport.isTransformed
+            }
+        }
+    }
+
+    /// Whether the picture is zoomed or moved. The viewport says so too, but
+    /// changes with every step of a pan, and with it whatever reads it: for
+    /// the menus that is all of them.
+    public private(set) var isZoomed = false
 
     #if os(iOS)
     /// Connects this session's SwiftUI chrome with its UIKit canvas.
