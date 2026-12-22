@@ -136,9 +136,10 @@ final class AuthenticatorScriptedTests: XCTestCase {
 
     func testVeNCryptTakesVNCAuthenticationWhereTheOnlyTLSHasNoCertificate() async throws {
         // What TigerVNC lists as installed: anonymous TLS and plain VncAuth.
+        // Only a type inside TLS is acknowledged, so the challenge follows.
         let connection = ScriptedRFBConnection()
         await connection.enqueueServerBytes(
-            Self.veNCryptOffer([258, 2]) + Data([1]) + Self.challenge)
+            Self.veNCryptOffer([258, 2]) + Self.challenge)
 
         let result = try await VeNCryptAuthenticator(
             host: "linux.example", port: 5900, username: nil, password: "password"
@@ -184,7 +185,7 @@ final class AuthenticatorScriptedTests: XCTestCase {
         // are. A server that offers it beside VNC authentication gets that.
         let connection = ScriptedRFBConnection()
         await connection.enqueueServerBytes(
-            Self.veNCryptOffer([256, 2]) + Data([1]) + Self.challenge)
+            Self.veNCryptOffer([256, 2]) + Self.challenge)
         _ = try await VeNCryptAuthenticator(
             host: "linux.example", port: 5900, username: "alice", password: "password"
         ).authenticate(connection: connection)
