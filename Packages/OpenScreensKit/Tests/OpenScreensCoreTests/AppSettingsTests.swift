@@ -426,6 +426,23 @@ struct LibraryPresentationTests {
         #expect(sections[3].title == "Untagged")
     }
 
+    /// Every computer that came under a tag had all those before it copied
+    /// again. The library is grouped anew with each letter typed into its
+    /// search.
+    @Test func groupingManyComputersUnderOneTagIsQuick() {
+        let computers = (0..<4000).map { computer("Computer \($0)", tags: ["Office"]) }
+
+        // The processor time of this thread, which other tests running at
+        // the same moment do not add to.
+        let start = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
+        let sections = LibraryTagSection.group(computers)
+        let used = Duration.nanoseconds(clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) - start)
+
+        #expect(sections.map(\.computers.count) == [4000])
+        // Some 5 ms on an M5 Max. With the copying it was half a second.
+        #expect(used < .milliseconds(100))
+    }
+
     @Test func sortingDoesNotAddOrDropComputers() {
         let computers = (0..<20).map { index in
             computer("Computer \(index % 7)", host: "host-\(index).local",

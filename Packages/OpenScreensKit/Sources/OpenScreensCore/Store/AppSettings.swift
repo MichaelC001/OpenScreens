@@ -413,12 +413,9 @@ public struct LibraryTagSection: Identifiable, Equatable, Sendable {
             for tag in clean {
                 let key = tag.lowercased()
                 guard seenForComputer.insert(key).inserted else { continue }
-                if var bucket = byKey[key] {
-                    bucket.computers.append(computer)
-                    byKey[key] = bucket
-                } else {
-                    byKey[key] = (name: tag, computers: [computer])
-                }
+                // Added to in place: taken out and put back, the list would
+                // be copied for every computer in it.
+                byKey[key, default: (name: tag, computers: [])].computers.append(computer)
             }
         }
         var sections = byKey.values
