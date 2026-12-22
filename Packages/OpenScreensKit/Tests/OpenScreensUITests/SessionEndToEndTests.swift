@@ -382,6 +382,29 @@ struct SessionEndToEndTests {
         #expect(!FileManager.default.fileExists(atPath: onDisk.path))
     }
 
+    @Test func aButtonReleasedAfterTheDesktopShrinksStaysInsideIt() async throws {
+        let (session, server, model) = try await makeSession()
+        defer {
+            model.sessions.close(session)
+            server.stop()
+        }
+        session.start()
+        try #require(await waitUntil { session.phase == .connected })
+
+        // Losing focus releases the button at the last point the canvas saw.
+        let point = CGPoint(x: 300, y: 180)
+        session.pointer(buttons: .left, at: point)
+        try #require(await server.waitForEvents { $0.contains(.pointer(x: 300, y: 180, buttons: 1)) })
+        session.engine.framebufferWidth = 160
+        session.engine.framebufferHeight = 100
+        session.pointer(buttons: [], at: point)
+
+        try #require(await server.waitForEvents { events in
+            events.contains { if case .pointer(_, _, 0) = $0 { true } else { false } }
+        })
+        #expect(server.events.contains(.pointer(x: 159, y: 99, buttons: 0)))
+    }
+
     @Test func pointerEventsArriveAtTheSamePixel() async throws {
         let (session, server, model) = try await makeSession()
         defer {

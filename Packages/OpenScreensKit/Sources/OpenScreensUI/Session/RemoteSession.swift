@@ -1608,7 +1608,12 @@ public final class RemoteSession: Identifiable {
     /// A point of the picture as the server counts it: in the display it is
     /// in, then from the corner of the server's whole desktop.
     private func wirePoint(_ point: CGPoint) -> (x: UInt16, y: UInt16) {
-        let remote = arrangement.remotePoint(for: point)
+        // A button release can reuse a point from before the desktop shrank.
+        // Keep it on a pixel of the current picture before adding any display offset.
+        let layout = arrangement
+        let remote = layout.remotePoint(for: CGPoint(
+            x: max(0, min(point.x, layout.size.width - 1)),
+            y: max(0, min(point.y, layout.size.height - 1))))
         let origin = remoteOrigin
         return (
             UInt16(clamping: Int((remote.x + origin.x).rounded(.down))),
