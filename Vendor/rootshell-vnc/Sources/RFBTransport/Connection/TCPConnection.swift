@@ -216,35 +216,43 @@ public actor TCPConnection: RFBConnection {
             }
 
         log.info("Connecting to \(host):\(port)")
+        let connectedChannel: any Channel
         do {
-            let connectedChannel = try await bootstrap
+            connectedChannel = try await bootstrap
                 .connect(host: host, port: Int(port))
                 .get()
-            channel = connectedChannel
-            inboundHandler = handler
-            inboundQueue = handler.queue
-            connected = true
-            // Both of these populate the caches above as a side effect, which
-            // is the point: the teardown summary runs after the channel is
-            // dead and needs a value captured while it was not.
-            let pathDescription = await pathCharacteristics()
-                .map { String(describing: $0.interface) } ?? "unknown"
-            let peerDescription = await remoteEndpointHost() ?? "unknown"
-            log.info(
-                "Connected to \(host):\(port) "
-                    + "(keepalive idle=\(keepalive.idleSeconds)s "
-                    + "interval=\(keepalive.intervalSeconds)s "
-                    + "count=\(keepalive.probeCount), "
-                    + "dead-peer verdict after ~\(keepalive.deadPeerDetectionSeconds)s of silence)")
-            // Peer and interface on the record at connect time. Which of the
-            // server's addresses Happy Eyeballs picked for a Bonjour name is
-            // otherwise only inferable from the media path's own log line.
-            log.info("Selected peer \(peerDescription) over \(pathDescription)")
         } catch {
             let protocolError = Self.dialError(error, refused: refusal.wasRefused)
             handler.finish(throwing: protocolError)
             throw protocolError
         }
+        guard !isClosing else {
+            // Closed while the dial was under way, when there was nothing
+            // here yet to close. Nobody else knows of this channel.
+            try? await connectedChannel.close().get()
+            handler.finish()
+            throw VNCProtocolError.connectionClosed
+        }
+        channel = connectedChannel
+        inboundHandler = handler
+        inboundQueue = handler.queue
+        connected = true
+        // Both of these populate the caches above as a side effect, which
+        // is the point: the teardown summary runs after the channel is
+        // dead and needs a value captured while it was not.
+        let pathDescription = await pathCharacteristics()
+            .map { String(describing: $0.interface) } ?? "unknown"
+        let peerDescription = await remoteEndpointHost() ?? "unknown"
+        log.info(
+            "Connected to \(host):\(port) "
+                + "(keepalive idle=\(keepalive.idleSeconds)s "
+                + "interval=\(keepalive.intervalSeconds)s "
+                + "count=\(keepalive.probeCount), "
+                + "dead-peer verdict after ~\(keepalive.deadPeerDetectionSeconds)s of silence)")
+        // Peer and interface on the record at connect time. Which of the
+        // server's addresses Happy Eyeballs picked for a Bonjour name is
+        // otherwise only inferable from the media path's own log line.
+        log.info("Selected peer \(peerDescription) over \(pathDescription)")
     }
 
     /// What a dial that failed is reported as.

@@ -1368,6 +1368,11 @@ public final class VNCSession {
     private var appliedMediaGeometryGeneration: UInt64 = 0
     @ObservationIgnored
     private var reconnectTask: Task<Void, Never>?
+    /// Counts the connections made or tried, and the closing of them. What
+    /// was begun for one and comes back late can tell that it no longer
+    /// matters.
+    @ObservationIgnored
+    private var connectionAttempt: UInt64 = 0
     @ObservationIgnored
     private var intentionallyDisconnected = false
     @ObservationIgnored
@@ -1517,6 +1522,8 @@ public final class VNCSession {
         invalidateInputQueue()
         reconnectTask?.cancel()
         reconnectTask = nil
+        connectionAttempt &+= 1
+        let attempt = connectionAttempt
         heldInputWhenLost = HeldInput()
         intentionallyDisconnected = false
         hasEstablishedConnection = false
@@ -1577,27 +1584,24 @@ public final class VNCSession {
         do {
             try await establishTransport(credentials: credentials)
             logger.info("Connection initiated to \(credentials.host):\(credentials.port)")
-        } catch let error as VNCProtocolError {
-            if intentionallyDisconnected {
+        } catch {
+            // Closed in the meantime, and perhaps begun again. The state is
+            // that of whatever came after.
+            guard attempt == connectionAttempt else { throw CancellationError() }
+            // A sign-in that failed leaves a connection open that nothing
+            // will be sent over.
+            closeTransport()
+            guard let error = error as? VNCProtocolError else {
+                let message = error.localizedDescription
+                connectionState = .failed(message)
                 cleanupTransport(clearCredentials: true)
-                connectionState = .disconnected
-                throw CancellationError()
+                throw VNCError.connectionFailed(message)
             }
             connectionState = .failed(error.localizedDescription)
             lastError = error
             diagnostics.lastError = error
             cleanupTransport(clearCredentials: true)
             throw mapProtocolError(error)
-        } catch {
-            if intentionallyDisconnected {
-                cleanupTransport(clearCredentials: true)
-                connectionState = .disconnected
-                throw CancellationError()
-            }
-            let message = error.localizedDescription
-            connectionState = .failed(message)
-            cleanupTransport(clearCredentials: true)
-            throw VNCError.connectionFailed(message)
         }
     }
 
@@ -1608,6 +1612,7 @@ public final class VNCSession {
     public func disconnect() {
         guard connectionState != .idle && connectionState != .disconnected else { return }
 
+        connectionAttempt &+= 1
         intentionallyDisconnected = true
         reconnectTask?.cancel()
         reconnectTask = nil
@@ -2443,6 +2448,7 @@ public final class VNCSession {
             fileTransfers.updateSupport(
                 upload: await transport.supportsAppleFileUpload,
                 download: await transport.supportsAppleFileDownload)
+            guard transportSession === transport else { return }
             await handleServerInit(serverInit)
 
         case .framebufferUpdateDelivery(let delivery):
@@ -2664,9 +2670,13 @@ public final class VNCSession {
         framebuffer = nil
         renderer = nil
         if framebufferWidth > 0, framebufferHeight > 0 {
+            let transport = transportSession
             _ = await applyStandardFramebufferGeometry(
                 width: serverInit.framebufferWidth,
                 height: serverInit.framebufferHeight)
+            // Closed while the picture was being made room for, it is not to
+            // come back to life as connected.
+            guard transportSession === transport else { return }
         } else {
             logger.warning(
                 "ServerInit has deferred framebuffer geometry "
@@ -4511,9 +4521,17 @@ public final class VNCSession {
         // A custom transport is built fresh here for every attempt: the
         // reconnect loop lands on this path per retry, and the provider
         // contract requires a usable tunnel each time.
+        let attempt = connectionAttempt
         let customConnection: (any RFBConnection)?
         if let provider = configuration.transportProvider {
-            customConnection = try await provider(credentials.host, credentials.port)
+            let connection = try await provider(credentials.host, credentials.port)
+            guard attempt == connectionAttempt else {
+                // Closed while the tunnel was being built, when there was
+                // nothing here yet to close.
+                await connection.close()
+                throw CancellationError()
+            }
+            customConnection = connection
         } else {
             customConnection = nil
         }
@@ -4688,6 +4706,7 @@ public final class VNCSession {
                     }
                     try Task.checkCancellation()
                     self.cleanupTransport(clearCredentials: false)
+                    self.connectionAttempt &+= 1
                     try await self.establishTransport(credentials: credentials)
                     // A connection that came back is not a declined one,
                     // whatever gave up before it.

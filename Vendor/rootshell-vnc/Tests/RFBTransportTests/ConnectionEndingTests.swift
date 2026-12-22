@@ -1,0 +1,149 @@
+import Darwin
+import Synchronization
+import XCTest
+@testable import RFBProtocol
+@testable import RFBTransport
+
+/// Connections that come to nothing.
+final class ConnectionEndingTests: XCTestCase {
+    private func makeSession(_ connection: any RFBConnection) -> TransportSession {
+        TransportSession(host: "test", port: 5900, password: "", connection: connection)
+    }
+
+    // MARK: Given up before it was made
+
+    /// A connection of which the test says when it has been made.
+    private actor SlowConnection: RFBConnection {
+        private var isMade = false
+        private var making: CheckedContinuation<Void, Never>?
+        private(set) var isDialling = false
+        private(set) var isClosed = false
+        private(set) var wasReadOrSentTo = false
+
+        func finishDialling() {
+            isMade = true
+            making?.resume()
+            making = nil
+        }
+
+        func connect() async throws {
+            isDialling = true
+            if !isMade { await withCheckedContinuation { making = $0 } }
+            // Like a socket that was closed before there was one.
+            isClosed = false
+        }
+        func read(exactly count: Int) async throws -> Data {
+            wasReadOrSentTo = true
+            throw VNCProtocolError.connectionClosed
+        }
+        func read(upTo maxCount: Int) async throws -> Data { try await read(exactly: 1) }
+        func send(_ data: Data) async throws { wasReadOrSentTo = true }
+        func close() { isClosed = true }
+        func setDisconnectHandler(_ handler: (@Sendable (VNCProtocolError) -> Void)?) {}
+    }
+
+    func testAConnectionMadeAfterItWasGivenUpIsClosedUnused() async throws {
+        let connection = SlowConnection()
+        let session = makeSession(connection)
+        let connecting = Task { try await session.connect() }
+        while await !connection.isDialling { try await Task.sleep(for: .milliseconds(1)) }
+        await session.disconnect()
+        await connection.finishDialling()
+
+        let result = await connecting.result
+        XCTAssertThrowsError(try result.get())
+        let (isClosed, wasUsed) = await (connection.isClosed, connection.wasReadOrSentTo)
+        XCTAssertTrue(isClosed)
+        XCTAssertFalse(wasUsed)
+    }
+
+    func testASessionClosedBeforeItStartedDoesNotStart() async throws {
+        let connection = SlowConnection()
+        await connection.finishDialling()
+        let session = makeSession(connection)
+        await session.disconnect()
+        do {
+            try await session.connect()
+            XCTFail("It was closed")
+        } catch {}
+        let isDialling = await connection.isDialling
+        XCTAssertFalse(isDialling)
+    }
+
+    /// The socket itself, held back by a listener that is full: its next
+    /// caller waits until there is room.
+    func testASocketThatConnectsAfterItWasClosedIsClosedAgain() async throws {
+        let listener = try FullListener()
+        defer { listener.close() }
+        let connection = TCPConnection(host: "127.0.0.1", port: listener.port)
+        let connecting = Task { try await connection.connect() }
+        try await Task.sleep(for: .milliseconds(200))
+        await connection.close()
+        listener.makeRoom()
+
+        let result = await connecting.result
+        XCTAssertThrowsError(try result.get())
+        let isConnected = await connection.isConnected
+        XCTAssertFalse(isConnected)
+    }
+
+    private final class FullListener: @unchecked Sendable {
+        private let listener: Int32
+        private var callers: [Int32] = []
+        private let accepting = Mutex(true)
+        private let accepted = DispatchGroup()
+        let port: UInt16
+
+        init() throws {
+            listener = socket(AF_INET, SOCK_STREAM, 0)
+            var address = sockaddr_in()
+            address.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+            address.sin_family = sa_family_t(AF_INET)
+            address.sin_addr = in_addr(s_addr: in_addr_t(INADDR_LOOPBACK).bigEndian)
+            var length = socklen_t(MemoryLayout<sockaddr_in>.size)
+            let listener = listener
+            let bound = withUnsafeMutablePointer(to: &address) {
+                $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                    Darwin.bind(listener, $0, length) == 0 && Darwin.listen(listener, 1) == 0
+                        && getsockname(listener, $0, &length) == 0
+                }
+            }
+            port = UInt16(bigEndian: address.sin_port)
+            guard bound else { throw POSIXError(.init(rawValue: errno) ?? .EIO) }
+            // More callers than it keeps waiting. Those it has no room for
+            // hear nothing and ask again.
+            for _ in 0..<8 {
+                let caller = socket(AF_INET, SOCK_STREAM, 0)
+                _ = fcntl(caller, F_SETFL, O_NONBLOCK)
+                withUnsafePointer(to: &address) {
+                    $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { _ = Darwin.connect(caller, $0, length) }
+                }
+                callers.append(caller)
+            }
+        }
+
+        func makeRoom() {
+            for caller in callers { Darwin.close(caller) }
+            callers = []
+            _ = fcntl(listener, F_SETFL, O_NONBLOCK)
+            DispatchQueue.global().async(group: accepted) { [self] in
+                var taken: [Int32] = []
+                while accepting.withLock({ $0 }) {
+                    let caller = accept(listener, nil, nil)
+                    if caller >= 0 { taken.append(caller) } else { usleep(10_000) }
+                }
+                for caller in taken { Darwin.close(caller) }
+            }
+        }
+
+        /// Stops accepting before the socket is closed. The next test may be
+        /// given the same number for a socket of its own, and would find its
+        /// callers taken.
+        func close() {
+            accepting.withLock { $0 = false }
+            accepted.wait()
+            for caller in callers { Darwin.close(caller) }
+            Darwin.close(listener)
+        }
+    }
+}

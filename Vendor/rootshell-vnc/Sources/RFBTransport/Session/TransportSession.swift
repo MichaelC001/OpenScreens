@@ -1093,13 +1093,18 @@ public actor TransportSession {
     /// After a successful handshake, a background read loop is started that
     /// processes incoming server messages and emits events.
     public func connect() async throws {
+        // Closed before it got as far as this, it stays closed.
+        guard !isDisconnecting else { throw VNCProtocolError.connectionClosed }
         if let foreign {
-            isDisconnecting = false
             terminalDisconnectHandled = false
             let continuation = self.continuation
             try await foreign.start { event in
                 continuation?.yield(event)
                 if case .disconnected = event { continuation?.finish() }
+            }
+            guard !isDisconnecting else {
+                await foreign.stop()
+                throw VNCProtocolError.connectionClosed
             }
             handshakeComplete = true
             connectionEstablishedNanos = DispatchTime.now().uptimeNanoseconds
@@ -1107,7 +1112,6 @@ public actor TransportSession {
         }
         log.info("Starting connection")
 
-        isDisconnecting = false
         terminalDisconnectHandled = false
         handshakeComplete = false
         joinedOwnSession = false
@@ -1132,6 +1136,12 @@ public actor TransportSession {
 
         // Establish TCP
         try await tcp.connect()
+        guard !isDisconnecting else {
+            // Closed while it was being dialled. Whatever answered would
+            // otherwise be signed in to, and kept.
+            await tcp.close()
+            throw VNCProtocolError.connectionClosed
+        }
         stateMachine.transportSupportsTLS = await tcp.supportsTLSUpgrade()
         stateMachine.requiresServerIdentity = requiresServerIdentity
         if let connectedPeer = await tcp.remoteEndpointHost() {

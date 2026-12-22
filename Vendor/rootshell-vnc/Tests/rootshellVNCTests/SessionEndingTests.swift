@@ -153,6 +153,91 @@ final class SessionEndingTests: XCTestCase {
         XCTAssertTrue(held.isEmpty)
     }
 
+    // MARK: Connections
+
+    func testASignInThatFailedLeavesNoConnectionOpen() async throws {
+        let server = ScriptedServer(ScriptedServer.refusal())
+        let (session, _) = makeSession(server)
+        do {
+            try await session.connect(credentials: credentials)
+            XCTFail("It was turned away")
+        } catch let error as VNCError {
+            guard case .authenticationFailed = error else { return XCTFail("\(error)") }
+        }
+        guard case .failed = session.connectionState else { return XCTFail("\(session.connectionState)") }
+        await assertEventually { await server.isClosed }
+    }
+
+    /// Building an SSH tunnel takes a while, and can be given up meanwhile.
+    func testATunnelThatIsReadyTooLateIsClosed() async throws {
+        let server = ScriptedServer()
+        let (isBuilding, building) = AsyncStream<Void>.makeStream()
+        let (isBuilt, built) = AsyncStream<Void>.makeStream()
+        let session = VNCSession(configuration: VNCConfiguration(
+            videoQualityMode: .standard,
+            transportProvider: { _, _ in
+                building.finish()
+                for await _ in isBuilt {}
+                return server
+            }))
+        let credentials = credentials
+        let connecting = Task { try await session.connect(credentials: credentials) }
+        for await _ in isBuilding {}
+        session.disconnect()
+        built.finish()
+
+        let result = await connecting.result
+        XCTAssertThrowsError(try result.get()) { XCTAssertTrue($0 is CancellationError, "\($0)") }
+        XCTAssertEqual(session.connectionState, .disconnected)
+        await assertEventually { await server.isClosed }
+        let sent = await server.sent
+        XCTAssertEqual(sent, Data(), "nothing was said to it")
+    }
+
+    /// One that failed late has nothing to say about the one made since.
+    func testAnAttemptGivenUpDoesNotEndTheOneAfterIt() async throws {
+        let (late, server) = (ScriptedServer(), ScriptedServer())
+        let (isBuilding, building) = AsyncStream<Void>.makeStream()
+        let (isBuilt, built) = AsyncStream<Void>.makeStream()
+        let dialled = Dialled([late, server])
+        let session = VNCSession(configuration: VNCConfiguration(
+            videoQualityMode: .standard,
+            transportProvider: { _, _ in
+                let next = dialled.next()
+                guard next === late else { return next }
+                building.finish()
+                for await _ in isBuilt {}
+                throw VNCProtocolError.timeout
+            }))
+        let credentials = credentials
+        let first = Task { try await session.connect(credentials: credentials) }
+        for await _ in isBuilding {}
+        session.disconnect()
+        try await session.connect(credentials: credentials)
+        await assertEventually { session.connectionState.isConnected }
+
+        built.finish()
+        _ = await first.result
+        XCTAssertEqual(session.connectionState, .connected)
+        let isClosed = await server.isClosed
+        XCTAssertFalse(isClosed)
+        session.disconnect()
+    }
+
+    func testASessionClosedWhileItWasStartingStaysClosed() async throws {
+        let (session, _) = makeSession()
+        try await session.connect(credentials: credentials)
+        await assertEventually { session.connectionState.isConnected }
+        // Making room for a large picture is what takes the time.
+        let large = ServerInit(
+            framebufferWidth: 8000, framebufferHeight: 8000, pixelFormat: .bgra8888, name: "large")
+        let starting = Task { await session.handleServerInit(large) }
+        await Task.yield()
+        session.disconnect()
+        await starting.value
+        XCTAssertEqual(session.connectionState, .disconnected)
+    }
+
     private func assertEventually(
         within limit: Duration = .seconds(5), line: UInt = #line, _ condition: @MainActor () async -> Bool
     ) async {
