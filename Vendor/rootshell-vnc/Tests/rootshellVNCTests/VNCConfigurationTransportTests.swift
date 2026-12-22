@@ -1,5 +1,6 @@
 import XCTest
 import CoreGraphics
+import Darwin
 import RFBProtocol
 import RFBTransport
 @testable import rootshellVNC
@@ -1755,6 +1756,53 @@ extension VNCConfigurationTransportTests {
         XCTAssertEqual(greyOnScreen(session), 0x30)
 
         session.disconnect()
+    }
+
+    @MainActor
+    func testVideoUsesTheNewDesktopSizeWhileTheStandardLayerHoldsTheOldPicture() async throws {
+        let first = SuccessfulRFBConnection(name: "Standard", width: 32, height: 8)
+        let second = SuccessfulRFBConnection(name: "Video", width: 16, height: 8)
+        let session = makeLayerSession(first)
+        defer { session.disconnect() }
+        try await session.connect(credentials: VNCCredentials(
+            host: "shape.test", port: 5900, password: ""))
+        await first.enqueueServerBytes(Self.rawFramebufferUpdate(
+            x: 0, y: 0, width: 32, height: 8, byte: 0x40))
+        let oldSize = CGSize(width: 32, height: 8)
+        let shown = await waitUntil { session.framebufferPresenter.presentedPixelSize == oldSize }
+        XCTAssertTrue(shown)
+
+        var fds: [Int32] = [-1, -1]
+        guard socketpair(AF_UNIX, SOCK_DGRAM, 0, &fds) == 0 else { return XCTFail("socketpair") }
+        defer {
+            close(fds[0])
+            close(fds[1])
+        }
+        let media = fds[0]
+        var video = session.configuration
+        video.transportProvider = { _, _ in second }
+        video.datagramProvider = { _, _, _ in dup(media) }
+        video.videoQualityMode = .adaptive
+        XCTAssertTrue(session.reconnect(with: video))
+        let connected = await waitUntil {
+            session.serverName == "Video" && session.connectionState.isConnected
+        }
+        XCTAssertTrue(connected)
+        XCTAssertEqual(session.presentedFramebufferSize, oldSize)
+
+        var offer = Data([0, 0, 0, 1])
+        offer.append(Self.rectangleHeader(
+            x: 0, y: 0, width: 0, height: 0, encoding: Encoding.mediaStreamOffer.rawValue))
+        var payload = Data(repeating: 0, count: AppleMediaStreamOffer.wirePayloadSize)
+        payload[3] = 1
+        payload[14] = 0x17
+        payload[15] = 0x0d
+        offer.append(payload)
+        await second.enqueueServerBytes(offer)
+        let started = await waitUntil { session.isHighPerformanceMode }
+        XCTAssertTrue(started)
+        XCTAssertEqual(session.framebufferPresenter.presentedPixelSize, oldSize)
+        XCTAssertEqual(session.presentedFramebufferSize, CGSize(width: 16, height: 8))
     }
 
     /// With a connection goes what was known of the displays. The picture
