@@ -1711,10 +1711,16 @@ public final class VNCSession {
     }
 
     /// Immediately retry after automatic recovery has exhausted its attempts.
-    public func retryConnection() {
+    ///
+    /// - Returns: `true` when the retry was started. What to sign in with is
+    ///   only kept once a connection was established, so a session whose
+    ///   first attempt failed has to be given it again, with
+    ///   ``connect(credentials:)``.
+    @discardableResult
+    public func retryConnection() -> Bool {
         guard reconnectTask == nil,
               activeCredentials != nil,
-              connectionState.canConnect else { return }
+              connectionState.canConnect else { return false }
         intentionallyDisconnected = false
         // A deliberate retry earns a fresh media-recovery budget; otherwise a
         // session parked by `failAfterMediaBootstrapExhausted` would re-trip
@@ -1727,6 +1733,7 @@ public final class VNCSession {
         endedByRemoteUser = false
         remoteEndReason = nil
         scheduleReconnect(immediate: true)
+        return true
     }
 
     /// Reconnect an active session using a replacement configuration while

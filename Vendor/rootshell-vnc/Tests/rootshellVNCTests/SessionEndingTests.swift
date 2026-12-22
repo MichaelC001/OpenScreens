@@ -263,6 +263,28 @@ final class SessionEndingTests: XCTestCase {
         session.disconnect()
     }
 
+    /// What to sign in with is kept once a connection was made. A first
+    /// attempt that failed leaves nothing to try again with, and whoever
+    /// asks for it is told, to go about it another way.
+    func testARetrySaysWhetherThereIsAnythingToTryAgainWith() async throws {
+        let (session, dialled) = makeSession(ScriptedServer(ScriptedServer.refusal()))
+        do {
+            try await session.connect(credentials: credentials)
+            XCTFail("the server turned the viewer away")
+        } catch {}
+        XCTAssertFalse(session.retryConnection())
+        XCTAssertEqual(dialled.servers.count, 1)
+
+        try await session.connect(credentials: credentials)
+        await assertEventually { session.connectionState.isConnected }
+        XCTAssertFalse(session.retryConnection(), "there is a connection")
+        await dialled.servers.last?.leave()
+        await assertEventually { session.connectionState == .disconnected }
+        XCTAssertTrue(session.retryConnection())
+        await assertEventually { dialled.servers.count == 3 && session.connectionState.isConnected }
+        session.disconnect()
+    }
+
     func testAConnectionThatLastedStartsTheCountAgain() async throws {
         let (session, dialled) = makeSession(
             policy: VNCReconnectionPolicy(maximumAttempts: 3, initialDelay: 0.001, jitter: 0))
