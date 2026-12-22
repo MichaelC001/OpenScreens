@@ -331,6 +331,30 @@ final class VNCClipboardSynchronizerTests: XCTestCase {
         XCTAssertEqual(sent, ["copied while reconnecting"])
     }
 
+    /// The usual way to it on a phone: copy something in another app and come
+    /// back, by when the connection has gone and is on its way back too.
+    func testWhatWasCopiedInAnotherAppIsSentOnceTheConnectionIsBack() {
+        let clipboard = FakeClipboard()
+        var connected = true
+        var sent: [String] = []
+        let synchronizer = makeSynchronizer(clipboard: clipboard, connected: { connected }) { sent.append($0) }
+        synchronizer.sharedClipboardEnabled = true
+
+        synchronizer.applicationWillResignActive()
+        clipboard.copyOnDevice("copied in another app")
+        synchronizer.localClipboardDidChange()
+        connected = false
+        synchronizer.connectionStateDidChange(.reconnecting(attempt: 1, delay: 0))
+        synchronizer.applicationDidBecomeActive()
+        XCTAssertEqual(sent, [])
+
+        connected = true
+        synchronizer.connectionStateDidChange(.connected)
+        XCTAssertEqual(sent, ["copied in another app"])
+        synchronizer.localClipboardDidChange()
+        XCTAssertEqual(sent.count, 1)
+    }
+
     func testConnectionBoundaryClearsCachedRemoteClipboard() {
         let clipboard = FakeClipboard()
         let synchronizer = makeSynchronizer(clipboard: clipboard) { _ in }

@@ -746,7 +746,13 @@ public final class VNCClipboardSynchronizer {
         let localChanged = clipboard.changeCount != backgroundLocalChangeCount
         let remoteChanged = remoteGeneration != backgroundRemoteGeneration
         if localChanged {
-            if canSend() { flushLocalClipboard() }
+            if canSend() {
+                flushLocalClipboard()
+            } else {
+                // The connection is on its way back. What was copied is sent
+                // when it is, which it can only be if it still counts as new.
+                observedLocalChangeCount = backgroundLocalChangeCount
+            }
         } else if remoteChanged, let latestRemoteContent {
             applyRemoteContent(latestRemoteContent, automatic: true)
         } else {
