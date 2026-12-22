@@ -432,6 +432,7 @@ public final class SessionManager {
     }
 
     /// Opens a session to a saved computer, reusing one that is already open.
+    /// One that has failed tries again.
     ///
     /// - Parameter configure: Adjusts the settings for this session only, for
     ///   "connect using…" actions. The computer's saved settings are untouched.
@@ -443,6 +444,9 @@ public final class SessionManager {
         if let existing = session(for: computer.id) {
             if let configure {
                 existing.update(keepsChange: false, configure)
+            }
+            if case .failed = existing.phase {
+                existing.retry()
             }
             return existing
         }

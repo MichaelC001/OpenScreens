@@ -91,6 +91,11 @@ public final class RemoteSession: Identifiable {
     /// Whether settings changed during the session are written back to the
     /// library. False for sessions opened with one-off overrides.
     @ObservationIgnored private let persistsSettings: Bool
+    /// The computer's settings as the library had them when the session last
+    /// looked, to tell what was changed there since.
+    @ObservationIgnored private var librarySettings: ConnectionSettings
+    /// The settings the engine's configuration was made from.
+    @ObservationIgnored private var configuredSettings: ConnectionSettings
 
     /// The engine session. Canvases read its layers and frames directly.
     public let engine: VNCSession
@@ -247,6 +252,8 @@ public final class RemoteSession: Identifiable {
         self.computer = computer
         self.isSaved = isSaved
         self.persistsSettings = persistsSettings
+        self.librarySettings = library.computer(computer.id)?.settings ?? computer.settings
+        self.configuredSettings = computer.settings
         self.library = library
         self.credentials = credentials
         self.appSettings = settings
@@ -745,6 +752,7 @@ public final class RemoteSession: Identifiable {
 
         isStarting = true
         engine.configuration = configuration
+        configuredSettings = computer.settings
         requestDisplaySize()
         let request = VNCCredentials(
             host: computer.host,
@@ -1184,19 +1192,70 @@ public final class RemoteSession: Identifiable {
         }
     }
 
-    /// Tries again after a failure, reusing the last credentials.
+    /// Tries again after a failure, with the computer as the library has it
+    /// by now, and with what was last signed in with where that will do.
     public func retry() {
         guard !hasEnded else { return }
         failureMessage = nil
         chosenSession = nil
         consoleUserBeingAsked = nil
-        if engine.connectionState.canConnect, connectTask == nil {
-            if case .failed = engine.connectionState, pendingCredentials == nil, quickCredentials == nil {
-                engine.retryConnection()
-            } else {
-                start()
+        guard engine.connectionState.canConnect, connectTask == nil else { return }
+        let isReachedAsBefore = takeOverChangesFromLibrary()
+        // A session that was connected is taken up again by the engine, which
+        // still has what the user signed in with.
+        if case .failed = engine.connectionState, pendingCredentials == nil, quickCredentials == nil,
+           isReachedAsBefore, !signInWasRefused {
+            if computer.settings != configuredSettings {
+                configureForReconnecting()
             }
+            if engine.retryConnection() { return }
         }
+        start()
+    }
+
+    /// Whether the last attempt ended over the name or the password, which
+    /// are then not to be tried again as they are.
+    private var signInWasRefused: Bool {
+        guard case .authenticationFailed(let reason) = engine.lastError else { return false }
+        let saysNothingOfThePassword = [
+            VNCProtocolError.serverIdentityRejectedReason, VNCProtocolError.serverIdentityMissingReason,
+            VNCProtocolError.sessionChoiceDeclinedReason, VNCProtocolError.consoleShareDeclinedReason,
+        ].contains(reason) || reason.hasPrefix("TLS handshake failed")
+        return !saysNothingOfThePassword
+    }
+
+    /// Takes over what was changed in the library since the session last
+    /// looked: an address or a mode that did not work is put right there,
+    /// with the session that failed still open. What was chosen for this
+    /// session only stays.
+    ///
+    /// - Returns: Whether the computer is still reached and signed in to the
+    ///   same way.
+    private func takeOverChangesFromLibrary() -> Bool {
+        guard isSaved, let current = library.computer(computer.id) else { return true }
+        let before = computer
+        let settings = before.settings.changed(from: librarySettings, to: current.settings)
+        librarySettings = current.settings
+        computer = current
+        computer.settings = before.settings
+        apply(settings, keepsChange: false)
+        return before.host == current.host && before.port == current.port
+            && before.username == current.username && before.ssh == current.ssh
+            && before.kind == current.kind && before.remoteProtocol == current.remoteProtocol
+    }
+
+    /// Gives the engine the settings as they are now, for a connection it
+    /// makes by itself with what it kept from the last one.
+    private func configureForReconnecting() {
+        engine.configuration = configurationForReconnecting()
+        configuredSettings = computer.settings
+    }
+
+    private func configurationForReconnecting() -> VNCConfiguration {
+        var configuration = sessionConfiguration()
+        // The tunnel, if there is one, carries the new connection too.
+        configuration.transportProvider = engine.configuration.transportProvider
+        return configuration
     }
 
     /// Closes the connection. The session cannot be reused afterwards.
@@ -1335,7 +1394,7 @@ public final class RemoteSession: Identifiable {
     /// the computer may have been edited there with the session open.
     ///
     /// - Parameter keepsChange: False for a change that is for this session
-    ///   only.
+    ///   only, or that comes from the library.
     public func apply(_ newSettings: ConnectionSettings, keepsChange: Bool = true) {
         let old = computer.settings
         guard newSettings != old else { return }
@@ -1350,6 +1409,7 @@ public final class RemoteSession: Identifiable {
         computer.settings = newSettings
         if keepsChange, isSaved, persistsSettings {
             library.update(computer.id) { $0.settings = $0.settings.changed(from: old, to: newSettings) }
+            librarySettings = librarySettings.changed(from: old, to: newSettings)
         }
         viewport.scaling = newSettings.scaling
         requestedQuality = newSettings.quality
@@ -1381,10 +1441,8 @@ public final class RemoteSession: Identifiable {
             || newSettings.syncVideoToAudio != old.syncVideoToAudio
             || newSettings.frameRate != old.frameRate
         if needsReconnect, isConnected {
-            var configuration = sessionConfiguration()
-            // The tunnel, if there is one, carries the new connection too.
-            configuration.transportProvider = engine.configuration.transportProvider
-            engine.reconnect(with: configuration)
+            engine.reconnect(with: configurationForReconnecting())
+            configuredSettings = newSettings
             requestDisplaySize()
         } else {
             engine.configuration.promptForLoginPasswordAtLoginWindow =
@@ -1444,6 +1502,7 @@ public final class RemoteSession: Identifiable {
     public func saveToLibrary() {
         guard !isSaved else { return }
         computer = library.add(computer)
+        librarySettings = computer.settings
         isSaved = true
         library.markConnected(computer.id)
         if let quickCredentials {
