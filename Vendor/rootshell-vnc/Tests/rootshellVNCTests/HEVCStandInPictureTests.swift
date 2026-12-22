@@ -3,6 +3,7 @@ import CoreVideo
 import VideoToolbox
 import XCTest
 @testable import RFBRendering
+@testable import rootshellVNC
 
 /// A Mac never sends a lost packet again and never answers a request for a
 /// key frame, so a picture lost on Wi-Fi is gone, and so is every picture
@@ -305,6 +306,54 @@ final class HEVCStandInPictureTests: XCTestCase {
         XCTAssertEqual(manager.lossStatsSnapshot.picturesWithheld, 0)
     }
 
+    // MARK: - A decoder that fails
+
+    /// A decoder can fail to be made: an iPhone keeps its decoder from an app
+    /// that is not in front. The one before was given up by then, and without
+    /// it there was taken to be nothing to rebuild, however often it was
+    /// asked for.
+    func testADecoderThatCouldNotBeMadeIsMadeLater() throws {
+        let stream = try encodedStream(pictures: 2, width: 192, height: 128)
+        let receiver = StreamReceiver(width: 192, height: 128)
+        defer { receiver.manager.stopStream() }
+        receiver.send(stream.parameterSets, endsThePicture: false)
+        receiver.manager.simulateDecoderFailureForTesting(status: -12903, ssrc: 7)
+        // No decoder can be made from this.
+        receiver.send([Data([0x42, 0x01, 0xff])], endsThePicture: false)
+        XCTAssertFalse(receiver.manager.recoverDecoderInSession())
+
+        receiver.send(stream.parameterSets, endsThePicture: false)
+        Thread.sleep(forTimeInterval: 0.3)
+        XCTAssertTrue(receiver.manager.recoverDecoderInSession())
+        XCTAssertFalse(receiver.manager.hasLatchedDecoderFailure)
+        receiver.send(stream.pictures[0])
+        receiver.waitForPictures(1)
+        XCTAssertEqual(receiver.shown, 1)
+    }
+
+    /// The decoder made after a failure can fail as well, with the very next
+    /// picture. The manager turns down another so soon, a failure is reported
+    /// once, and the second of two displays, which was rebuilt only when one
+    /// was, showed nothing from then on.
+    func testADecoderThatFailsAgainAtOnceIsMadeAgainInTheEnd() async throws {
+        let stream = try encodedStream(pictures: 1, width: 192, height: 128)
+        let receiver = StreamReceiver(width: 192, height: 128)
+        defer { receiver.manager.stopStream() }
+        receiver.send(stream.parameterSets, endsThePicture: false)
+        let queue = DispatchQueue(label: "media")
+
+        receiver.manager.simulateDecoderFailureForTesting(status: -12903, ssrc: 7)
+        let first = await VideoStreamRecovery.rebuildFailedDecoder(
+            of: receiver.manager, on: queue, pause: .milliseconds(60))
+        XCTAssertTrue(first)
+        receiver.manager.simulateDecoderFailureForTesting(status: -12903, ssrc: 7)
+        XCTAssertFalse(receiver.manager.recoverDecoderInSession(), "it is too soon for another")
+        let second = await VideoStreamRecovery.rebuildFailedDecoder(
+            of: receiver.manager, on: queue, pause: .milliseconds(60))
+        XCTAssertTrue(second)
+        XCTAssertFalse(receiver.manager.hasLatchedDecoderFailure)
+    }
+
     // MARK: - Helpers
 
     private func macTracker() -> HEVCReferenceTracker {
@@ -506,6 +555,47 @@ final class HEVCStandInPictureTests: XCTestCase {
             }
         }
         return true
+    }
+}
+
+/// Takes a stream of one source as it comes over the network, and counts what
+/// is shown of it.
+private final class StreamReceiver: @unchecked Sendable {
+    let manager = VideoStreamManager()
+    private let lock = NSLock()
+    private var shownCount = 0
+    private var sequence: UInt16 = 0
+
+    init(width: Int, height: Int) {
+        manager.startStream(
+            streamID: 1, width: width, height: height,
+            usesDecodingOrderNumbers: false, numberOfTiles: 1
+        ) { [weak self] _, _ in
+            guard let self else { return }
+            lock.withLock { self.shownCount += 1 }
+        }
+    }
+
+    var shown: Int { lock.withLock { shownCount } }
+
+    func send(_ units: [Data], endsThePicture: Bool = true) {
+        for (index, unit) in units.enumerated() {
+            let isLast = endsThePicture && index == units.count - 1
+            var packet = Data([
+                0x80, (isLast ? 0x80 : 0) | 100,
+                UInt8(sequence >> 8), UInt8(sequence & 0xff),
+                0, 0, 0, 1,
+                0, 0, 0, 7,
+            ])
+            packet.append(unit)
+            sequence &+= 1
+            manager.feedRTPData(packet)
+        }
+    }
+
+    func waitForPictures(_ count: Int) {
+        let deadline = Date(timeIntervalSinceNow: 5)
+        while shown < count, Date() < deadline { Thread.sleep(forTimeInterval: 0.005) }
     }
 }
 

@@ -5565,39 +5565,24 @@ public final class VNCSession {
         // VideoToolbox can accept a damaged sample synchronously and report its
         // missing-reference failure later. Rebuild it on the serial media queue,
         // retain the last rendered surface, and use native FIR to refresh it.
-        if let transport = transportSession {
-            let recoveryQueue = mediaQueue
-            let recoveryManager = manager
-            manager.onDecoderFailure = { [weak transport, weak recoveryManager] failure in
-                guard let transport, let recoveryManager else { return }
-                // The rebuild is paced by VideoStreamManager's cooldown: a
-                // session rebuilt mid-reference-loss fails every dependent
-                // picture until intra refresh completes, so hammering rebuilds
-                // per failure churned 30+ VT sessions a second. Retry on a
-                // timer instead until either the rebuild lands or the latch
-                // clears with the stream still healthy.
-                Task { [weak transport, weak recoveryManager] in
-                    for attempt in 1...8 {
-                        guard let transport,
-                              let recoveryManager,
-                              recoveryManager.isStreamActive,
-                              recoveryManager.hasLatchedDecoderFailure else { return }
-                        let rebuilt = await withCheckedContinuation { continuation in
-                            recoveryQueue.async {
-                                continuation.resume(
-                                    returning: recoveryManager.recoverDecoderInSession())
-                            }
-                        }
-                        if rebuilt {
-                            await transport.requestVideoKeyframe(ssrc: failure.ssrc)
-                            return
-                        }
-                        try? await Task.sleep(for: .milliseconds(150 * attempt))
-                    }
+        // The rebuild is paced by VideoStreamManager's cooldown: a session
+        // rebuilt mid-reference-loss fails every dependent picture until intra
+        // refresh completes, so hammering rebuilds per failure churned 30+ VT
+        // sessions a second.
+        let decoderQueue = mediaQueue
+        for watched in [manager, secondaryManager].compactMap({ $0 }) {
+            guard let transport = transportSession else {
+                watched.onDecoderFailure = nil
+                continue
+            }
+            watched.onDecoderFailure = { [weak transport, weak watched] failure in
+                Task { [weak transport, weak watched] in
+                    guard let watched,
+                          await VideoStreamRecovery.rebuildFailedDecoder(
+                            of: watched, on: decoderQueue) else { return }
+                    await transport?.requestVideoKeyframe(ssrc: failure.ssrc)
                 }
             }
-        } else {
-            manager.onDecoderFailure = nil
         }
 
         // Fast path for the high-rate video RTP: deliver decrypted packets
@@ -5660,13 +5645,6 @@ public final class VNCSession {
                         manager: secondaryManager,
                         lossNanos: lossNanos) else { return }
                     await transport.requestVideoKeyframe(ssrc: ssrc)
-                }
-            }
-            secondaryManager?.onDecoderFailure = { [weak transport, weak secondaryManager] failure in
-                guard let transport, let secondaryManager else { return }
-                queue.async {
-                    _ = secondaryManager.recoverDecoderInSession()
-                    Task { await transport.requestVideoKeyframe(ssrc: failure.ssrc) }
                 }
             }
             let generationTransitionKick: @Sendable () -> Void = {

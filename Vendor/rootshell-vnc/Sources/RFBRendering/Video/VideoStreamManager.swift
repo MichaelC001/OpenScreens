@@ -1161,7 +1161,7 @@ public final class VideoStreamManager: @unchecked Sendable {
     }
 
     private func rebuildDecoderInSession(requireLatchedFailure: Bool) -> Bool {
-        let oldDecoder: HEVCDecoder
+        let oldDecoder: HEVCDecoder?
         let replacement: HEVCDecoder
         let generation: UInt64
         let currentMediaGeneration: UInt64
@@ -1172,7 +1172,6 @@ public final class VideoStreamManager: @unchecked Sendable {
         lock.lock()
         guard _isActive,
               (!requireLatchedFailure || decoderFailureLatch.hasFailed),
-              let currentDecoder = decoder,
               let callback = frameCallback,
               let configuredSPS = pendingSPS,
               let configuredPPS = pendingPPS else {
@@ -1189,7 +1188,9 @@ public final class VideoStreamManager: @unchecked Sendable {
         referenceTracker.reset()
         generation = streamGeneration
         currentMediaGeneration = mediaGeneration
-        oldDecoder = currentDecoder
+        // There is none when the last rebuild did not come about. Taken for a
+        // stream with nothing to rebuild, it was never tried again.
+        oldDecoder = decoder
         replacement = makeDecoder(
             streamGeneration: generation,
             mediaGeneration: currentMediaGeneration,
@@ -1207,7 +1208,7 @@ public final class VideoStreamManager: @unchecked Sendable {
         // VideoToolbox callback thread. It drains late callbacks before the
         // failure latch is cleared, preventing an old generation from poisoning
         // the replacement session.
-        oldDecoder.reset()
+        oldDecoder?.reset()
         do {
             try replacement.updateFormatDescription(sps: sps, pps: pps, vps: vps)
         } catch {
