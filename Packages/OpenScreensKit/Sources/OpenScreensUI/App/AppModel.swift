@@ -244,9 +244,10 @@ public final class AppModel {
     /// and catching up with iCloud. Safe to call again.
     public func becomeActive() {
         applyDiscoverySettings()
-        sync.syncNow()
-        // The disk may have room again, for one.
+        // The disk may have room again, or the phone may have been unlocked
+        // for the first time since it was restarted.
         if library.problem != nil { library.saveNow() }
+        sync.syncNow()
     }
 
     /// Stops looking and writes out anything unsaved, for when the app

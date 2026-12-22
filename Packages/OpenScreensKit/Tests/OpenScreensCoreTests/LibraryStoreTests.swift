@@ -703,6 +703,91 @@ struct LibraryStoreTests {
         #expect(LibraryStore(fileURL: file, backupsDirectory: nil).damagedFile == nil)
     }
 
+    /// The file is as good as ever. It cannot be opened just now, as on an
+    /// iPhone that has not been unlocked since it was restarted.
+    @Test func aFileThatCannotBeOpenedIsLeftAloneAndTakenInLater() throws {
+        let scratch = try ScratchDirectory()
+        let file = scratch.file("Library.json")
+        let earlier = LibraryStore(fileURL: file, backupsDirectory: nil)
+        let studio = earlier.add(Computer(name: "Studio", host: "studio.local"))
+        earlier.saveNow()
+        let saved = try Data(contentsOf: file)
+        try setPermissions(0o000, of: file)
+
+        let store = LibraryStore(fileURL: file, backupsDirectory: nil)
+        var announced: LibraryDocument?
+        store.onChange = { announced = $0 }
+
+        #expect(store.computers.isEmpty)
+        #expect(store.damagedFile == nil)
+        guard case .cannotBeOpened(let reason) = store.problem else {
+            Issue.record("the problem is \(String(describing: store.problem))")
+            return
+        }
+        #expect(!reason.isEmpty)
+
+        // What is added meanwhile is not written over what is not known.
+        let laptop = store.add(Computer(name: "Laptop", host: "laptop.local"))
+        store.saveNow()
+        #expect(store.problem == .cannotBeOpened(reason))
+        #expect(scratch.contents.map(\.lastPathComponent) == ["Library.json"])
+        try setPermissions(0o600, of: file)
+        #expect(try Data(contentsOf: file) == saved)
+
+        store.saveNow()
+        #expect(store.problem == nil)
+        #expect(Set(store.computers.map(\.id)) == [studio.id, laptop.id])
+        #expect(announced == store.document, "sync was not told of what was in the file")
+        #expect(try LibraryDocument.decode(Data(contentsOf: file)) == store.document)
+        #expect(LibraryStore(fileURL: file, backupsDirectory: nil).document == store.document)
+    }
+
+    @Test func erasingIsNotUndoneByAFileThatCouldNotBeOpened() throws {
+        for erase in [LibraryStore.eraseAll, LibraryStore.eraseThisDeviceOnly] {
+            let scratch = try ScratchDirectory()
+            let file = scratch.file("Library.json")
+            let earlier = LibraryStore(fileURL: file, backupsDirectory: nil)
+            earlier.add(Computer(name: "Studio", host: "studio.local"))
+            earlier.saveNow()
+            try setPermissions(0o000, of: file)
+            let store = LibraryStore(fileURL: file, backupsDirectory: nil)
+            #expect(store.problem != nil)
+
+            erase(store)()
+            store.saveNow()
+
+            #expect(store.problem == nil)
+            #expect(LibraryStore(fileURL: file, backupsDirectory: nil).computers.isEmpty)
+        }
+    }
+
+    @Test func aDamagedFileThatCannotBePutAsideIsNotWrittenOver() throws {
+        let scratch = try ScratchDirectory()
+        let folder = try scratch.directory("Locked")
+        let file = folder.appending(path: "Library.json")
+        let damaged = Data("damaged".utf8)
+        try damaged.write(to: file)
+        try setPermissions(0o500, of: folder)
+        defer { try? setPermissions(0o700, of: folder) }
+
+        let store = LibraryStore(fileURL: file, backupsDirectory: nil)
+        store.add(Computer(name: "Studio", host: "studio.local"))
+        store.saveNow()
+        #expect(store.damagedFile == nil, "it was not put anywhere")
+        #expect(store.problem != nil)
+        #expect(try Data(contentsOf: file) == damaged)
+
+        try setPermissions(0o700, of: folder)
+        store.saveNow()
+        #expect(store.problem == nil)
+        #expect(try Data(contentsOf: #require(store.damagedFile)) == damaged)
+        #expect(try LibraryDocument.decode(Data(contentsOf: file)).computers.count == 1)
+    }
+
+    private func setPermissions(_ permissions: Int, of url: URL) throws {
+        try FileManager.default.setAttributes([.posixPermissions: permissions], ofItemAtPath: url.path)
+    }
+
     @Test func aSaveThatFailsIsReportedAndRetried() throws {
         let scratch = try ScratchDirectory()
         let file = scratch.file("Not Created Yet/Library.json")

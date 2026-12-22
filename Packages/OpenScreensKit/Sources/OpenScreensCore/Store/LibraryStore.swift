@@ -26,6 +26,9 @@ public final class LibraryStore {
 
     /// What keeps the library from being saved.
     public enum Problem: Equatable, Sendable {
+        /// The file is there and cannot be opened, for this reason. What is
+        /// in it is not known, and it is left as it is.
+        case cannotBeOpened(String)
         /// The file could not be written, for this reason.
         case cannotBeSaved(String)
     }
@@ -46,6 +49,9 @@ public final class LibraryStore {
     @ObservationIgnored private let fileURL: URL?
     @ObservationIgnored private let backupsDirectory: URL?
     @ObservationIgnored private var saveTask: Task<Void, Never>?
+    /// Whether the file may be written over: what it held when the app
+    /// started has been taken in, or put aside, or is not wanted.
+    @ObservationIgnored private var hasTakenInFile = false
 
     /// Creates a store backed by a file. Pass `nil` for an in-memory store.
     public init(
@@ -54,7 +60,7 @@ public final class LibraryStore {
     ) {
         self.fileURL = fileURL
         self.backupsDirectory = backupsDirectory
-        load()
+        takeInFile()
     }
 
     // MARK: - Reading
@@ -533,6 +539,7 @@ public final class LibraryStore {
         }
         computers = []
         groups = []
+        hasTakenInFile = true
         didChange()
     }
 
@@ -543,6 +550,7 @@ public final class LibraryStore {
         computers = []
         groups = []
         tombstones = [:]
+        hasTakenInFile = true
         saveNow()
     }
 
@@ -620,18 +628,51 @@ public final class LibraryStore {
         }
     }
 
-    private func load() {
-        guard let fileURL, FileManager.default.fileExists(atPath: fileURL.path) else { return }
+    /// Takes in what the file holds, along with what has been changed here
+    /// in the meantime, if this is not the first attempt.
+    ///
+    /// A file we could not read is never written over. A damaged one is put
+    /// aside, so that what is in it can still be recovered by hand. One that
+    /// cannot be opened may be as good as ever, and stays where it is until
+    /// it can be: an iPhone keeps its files shut after a restart until it is
+    /// unlocked, and may have started the app before that.
+    private func takeInFile() {
+        guard !hasTakenInFile, let fileURL else { return }
+        let data: Data
         do {
-            apply(try LibraryDocument.decode(Data(contentsOf: fileURL)))
+            data = try Data(contentsOf: fileURL)
+        } catch let error as CocoaError where error.code == .fileReadNoSuchFile {
+            // Nothing has been saved yet.
+            hasTakenInFile = true
+            return
         } catch {
-            // Never overwrite a file we could not read: keep it aside so the
-            // data can still be recovered by hand.
+            note(.cannotBeOpened(error.localizedDescription))
+            return
+        }
+        guard let saved = try? LibraryDocument.decode(data) else {
             let aside = fileURL.deletingPathExtension()
                 .appendingPathExtension("unreadable-\(Int(Date.now.timeIntervalSince1970)).json")
-            try? FileManager.default.moveItem(at: fileURL, to: aside)
-            damagedFile = aside
+            do {
+                try FileManager.default.moveItem(at: fileURL, to: aside)
+                damagedFile = aside
+                hasTakenInFile = true
+            } catch {
+                note(.cannotBeSaved(error.localizedDescription))
+            }
+            return
         }
+        hasTakenInFile = true
+        if document == LibraryDocument() {
+            apply(saved)
+        } else {
+            apply(LibraryDocument.merge(saved, document))
+        }
+    }
+
+    /// Set only when it was not so before: whoever shows this is told of
+    /// every value it is given, and most saves change nothing about it.
+    private func note(_ problem: Problem?) {
+        if self.problem != problem { self.problem = problem }
     }
 
     /// The user has been told that the library's file was damaged.
@@ -659,14 +700,16 @@ public final class LibraryStore {
         saveTask?.cancel()
         saveTask = nil
         guard let fileURL else { return }
+        if !hasTakenInFile {
+            takeInFile()
+            guard hasTakenInFile else { return }
+            onChange?(document)
+        }
         do {
             try document.encoded().write(to: fileURL, options: .atomic)
-            // Set only when it was not so before: whoever shows this is told
-            // of every value it is given, and most saves change nothing here.
-            if problem != nil { problem = nil }
+            note(nil)
         } catch {
-            let problem = Problem.cannotBeSaved(error.localizedDescription)
-            if self.problem != problem { self.problem = problem }
+            note(.cannotBeSaved(error.localizedDescription))
         }
     }
 }

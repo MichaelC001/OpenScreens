@@ -39,4 +39,25 @@ struct LibraryFileTests {
         #expect(model.library.problem == nil)
         #expect(LibraryStore(fileURL: file, backupsDirectory: nil).computers.count == 1)
     }
+
+    /// The app was started before its files could be opened, and is brought
+    /// to the front when they can be.
+    @Test func whatCouldNotBeOpenedIsThereWhenTheAppComesBack() throws {
+        let directory = try scratchDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let file = directory.appending(path: "Library.json")
+        let earlier = LibraryStore(fileURL: file, backupsDirectory: nil)
+        let computer = earlier.add(SessionTesting.computer(port: 5900))
+        earlier.saveNow()
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: file.path)
+        let model = try model(library: LibraryStore(fileURL: file, backupsDirectory: nil))
+        defer { model.resignActive() }
+        #expect(model.library.computers.isEmpty)
+
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
+        model.becomeActive()
+
+        #expect(model.library.computer(computer.id) != nil)
+        #expect(model.library.problem == nil)
+    }
 }

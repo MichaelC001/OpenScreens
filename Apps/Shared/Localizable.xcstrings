@@ -74,6 +74,17 @@
         }
       }
     },
+    "%@ Nothing is saved until it can be opened." : {
+      "comment" : "What the system says went wrong with the file of the library, and what follows from it.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@在能够打开之前，不会保存任何内容。"
+          }
+        }
+      }
+    },
     "%@ Tags" : {
       "localizations" : {
         "zh-Hans" : {
@@ -9256,6 +9267,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "无法从钥匙串读取你的密钥。%@"
+          }
+        }
+      }
+    },
+    "Your library could not be opened" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法打开你的资料库"
           }
         }
       }

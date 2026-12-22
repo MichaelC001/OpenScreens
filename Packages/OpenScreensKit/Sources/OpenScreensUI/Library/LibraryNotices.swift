@@ -33,11 +33,8 @@ private struct LibraryNotices: ViewModifier {
                         .glassProminentButtonStyle()
                     }
                 }
-                if case .cannotBeSaved(let reason) = library.problem {
-                    LibraryNotice(
-                        title: "Changes to your library are not being saved",
-                        detail: Text(verbatim: reason)
-                    ) {
+                if let problem = library.problem {
+                    LibraryNotice(title: title(for: problem), detail: detail(for: problem)) {
                         Button("Try Again") {
                             library.saveNow()
                         }
@@ -47,6 +44,20 @@ private struct LibraryNotices: ViewModifier {
             }
             .animation(.snappy, value: library.damagedFile)
             .animation(.snappy, value: library.problem)
+        }
+    }
+
+    private func title(for problem: LibraryStore.Problem) -> LocalizedStringKey {
+        switch problem {
+        case .cannotBeOpened: "Your library could not be opened"
+        case .cannotBeSaved: "Changes to your library are not being saved"
+        }
+    }
+
+    private func detail(for problem: LibraryStore.Problem) -> Text {
+        switch problem {
+        case .cannotBeOpened(let reason): Text("\(reason) Nothing is saved until it can be opened.")
+        case .cannotBeSaved(let reason): Text(verbatim: reason)
         }
     }
 
