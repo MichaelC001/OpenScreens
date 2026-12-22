@@ -45,11 +45,21 @@ enum PlanarCodec {
                 return plane
             }
 
-            let alpha = hasAlpha ? try plane(width: width, height: height) : nil
+            let alpha = hasAlpha
+                ? try plane(width: width, height: height) : [UInt8](repeating: 0xFF, count: planeSize)
             let first = try plane(width: width, height: height)
             let second = try plane(width: chromaWidth, height: chromaHeight)
             let third = try plane(width: chromaWidth, height: chromaHeight)
 
+            if colourLossLevel == 0 {
+                return join(
+                    blue: third, green: second, red: first, alpha: alpha,
+                    width: width, height: height, bottomUp: bottomUp)
+            }
+
+            // YCoCg, with the chroma halved and shifted by the colour loss
+            // level when it was stored.
+            let shift = colourLossLevel - 1
             var output = [UInt8](repeating: 0, count: planeSize * 4)
             output.withUnsafeMutableBufferPointer { out in
                 for storedRow in 0..<height {
@@ -59,32 +69,46 @@ enum PlanarCodec {
                     let chromaRow = (subsampled ? storedRow / 2 : storedRow) * chromaWidth
                     for x in 0..<width {
                         let chromaIndex = chromaRow + (subsampled ? x / 2 : x)
-                        let r: Int, g: Int, b: Int
-                        if colourLossLevel == 0 {
-                            r = Int(first[rowStart + x])
-                            g = Int(second[chromaIndex])
-                            b = Int(third[chromaIndex])
-                        } else {
-                            // YCoCg, with the chroma halved and shifted by the
-                            // colour loss level when it was stored.
-                            let shift = colourLossLevel - 1
-                            let y = Int(first[rowStart + x])
-                            let co = Int(Int8(truncatingIfNeeded: Int(second[chromaIndex]) << shift))
-                            let cg = Int(Int8(truncatingIfNeeded: Int(third[chromaIndex]) << shift))
-                            r = y + co - cg
-                            g = y + cg
-                            b = y - co - cg
-                        }
-                        out[o] = UInt8(clamping: b)
-                        out[o + 1] = UInt8(clamping: g)
-                        out[o + 2] = UInt8(clamping: r)
-                        out[o + 3] = alpha?[rowStart + x] ?? 0xFF
+                        let y = Int(first[rowStart + x])
+                        let co = Int(Int8(truncatingIfNeeded: Int(second[chromaIndex]) << shift))
+                        let cg = Int(Int8(truncatingIfNeeded: Int(third[chromaIndex]) << shift))
+                        out[o] = UInt8(clamping: y - co - cg)
+                        out[o + 1] = UInt8(clamping: y + cg)
+                        out[o + 2] = UInt8(clamping: y + co - cg)
+                        out[o + 3] = alpha[rowStart + x]
                         o += 4
                     }
                 }
             }
             return output
         }
+    }
+
+    /// The picture whose planes these are. Each pixel is written whole, in a
+    /// loop with nothing to decide in it, so that the compiler can have
+    /// several done at a time.
+    private static func join(
+        blue: [UInt8], green: [UInt8], red: [UInt8], alpha: [UInt8],
+        width: Int, height: Int, bottomUp: Bool
+    ) -> [UInt8] {
+        var output = [UInt8](repeating: 0, count: width * height * 4)
+        output.withUnsafeMutableBytes { output in
+            let pixels = output.bindMemory(to: UInt32.self)
+            blue.withUnsafeBufferPointer { b in green.withUnsafeBufferPointer { g in
+                red.withUnsafeBufferPointer { r in alpha.withUnsafeBufferPointer { a in
+                    for row in 0..<height {
+                        let from = row * width
+                        let to = (bottomUp ? height - 1 - row : row) * width
+                        for x in 0..<width {
+                            let pixel = UInt32(b[from + x]) | UInt32(g[from + x]) << 8
+                                | UInt32(r[from + x]) << 16 | UInt32(a[from + x]) << 24
+                            pixels[to + x] = pixel.littleEndian
+                        }
+                    }
+                } }
+            } }
+        }
+        return output
     }
 
     /// One plane: each row a run of segments, each segment some literal
@@ -100,7 +124,7 @@ enum PlanarCodec {
                 let base = row * width
                 let previous = base - width
                 var x = 0
-                var value = 0
+                var value: UInt8 = 0
                 while x < width {
                     guard p < src.count else { throw RDPError.truncated("a planar run-length plane") }
                     let control = src[p]
@@ -119,29 +143,27 @@ enum PlanarCodec {
                     }
                     guard src.count - p >= raw else { throw RDPError.truncated("a planar run-length plane") }
                     if row == 0 {
-                        for _ in 0..<raw {
-                            value = Int(src[p])
-                            p += 1
-                            out[base + x] = UInt8(value)
-                            x += 1
+                        for i in 0..<raw {
+                            value = src[p + i]
+                            out[base + x + i] = value
                         }
-                        for _ in 0..<run {
-                            out[base + x] = UInt8(value)
-                            x += 1
-                        }
+                        for i in raw..<raw + run { out[base + x + i] = value }
                     } else {
-                        for _ in 0..<raw {
-                            let delta = Int(src[p])
-                            p += 1
-                            value = delta & 1 != 0 ? -((delta >> 1) + 1) : delta >> 1
-                            out[base + x] = UInt8(truncatingIfNeeded: Int(out[previous + x]) + value)
-                            x += 1
+                        for i in 0..<raw {
+                            let coded = src[p + i]
+                            value = coded & 1 != 0 ? ~(coded >> 1) : coded >> 1
+                            out[base + x + i] = out[previous + x + i] &+ value
                         }
-                        for _ in 0..<run {
-                            out[base + x] = UInt8(truncatingIfNeeded: Int(out[previous + x]) + value)
-                            x += 1
+                        // With no difference it is the row above again.
+                        if value == 0, run > 0 {
+                            (out.baseAddress! + base + x + raw)
+                                .update(from: out.baseAddress! + previous + x + raw, count: run)
+                        } else {
+                            for i in raw..<raw + run { out[base + x + i] = out[previous + x + i] &+ value }
                         }
                     }
+                    p += raw
+                    x += raw + run
                 }
             }
         }

@@ -52,6 +52,25 @@ struct PlanarTests {
         #expect(Array(decoded[8..<16]) == [9, 5, 1, 0xFF, 10, 6, 2, 0xFF])
     }
 
+    @Test func aPictureWithAlphaKeepsIt() throws {
+        // RLE, with alpha, 40 pixels by 2: the planes of alpha, red, green
+        // and blue. A low half of 1 or 2 is a long run, of 16 or 32 more than
+        // the high half says; it goes on with the last byte before it in the
+        // row, or 0. In the second row the bytes are differences.
+        let data = Data([
+            0x10,
+            0x13, 0x80, 0x42, /**/ 0x13, 3, 0x42,               // 128, then 2 less
+            0x13, 10, 0x42, /**/ 0x82,                          // 10, then the same
+            0x13, 20, 0x42, /**/ 0x10, 2, 0x71, 0x01,           // 20, then 1 more
+            0x82, /**/ 0x13, 1, 0x42,                           // 0, then 1 less
+        ])
+        let rows: [[UInt8]] = [[0, 20, 10, 128], [255, 21, 10, 126]].map { pixel in
+            (0..<40).flatMap { _ in pixel }
+        }
+        #expect(try PlanarCodec.decode(data, width: 40, height: 2, bottomUp: false) == rows[0] + rows[1])
+        #expect(try PlanarCodec.decode(data, width: 40, height: 2, bottomUp: true) == rows[1] + rows[0])
+    }
+
     @Test func colourLossLevelIsYCoCg() throws {
         // CLL 1, raw planes, no alpha, one pixel: Y 100, Co 20, Cg -10.
         let data = Data([0x21, 100, 20, UInt8(bitPattern: -10), 0])
