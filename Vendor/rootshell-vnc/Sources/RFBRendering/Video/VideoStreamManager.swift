@@ -1528,6 +1528,12 @@ public final class VideoStreamManager: @unchecked Sendable {
         private let maxHoldNanos: UInt64 = 100_000_000
         private var gapTimerGeneration: UInt64 = 0
         private var gapTimerScheduled = false
+        /// Pictures released and not handed over yet, and whether a thread is
+        /// at it. Pictures are released on more than one thread. Each handing
+        /// over its own let a picture overtake the one before it, and the
+        /// older of the two then stayed on the screen until the next.
+        private var released: [(CVPixelBuffer, UInt32, Int64)] = []
+        private var isHandingOver = false
 
         /// - Parameter firstIndex: The ordinal of the first frame this
         ///   decoder is given. A decoder made again in the middle of a stream
@@ -1542,7 +1548,6 @@ public final class VideoStreamManager: @unchecked Sendable {
         func skip(pts: CMTime) {
             guard pts.isValid else { return }
             let index = Int64(pts.value) / Int64(HEVCPresentationTimeline.step)
-            var ready: [(CVPixelBuffer, UInt32, Int64)] = []
 
             lock.lock()
             guard index >= nextIndex else {
@@ -1550,18 +1555,13 @@ public final class VideoStreamManager: @unchecked Sendable {
                 return
             }
             skipped.insert(index)
-            drainLocked(allowGapSkip: false, into: &ready)
+            drainLocked(allowGapSkip: false)
             scheduleGapTimerLockedIfNeeded()
-            lock.unlock()
-
-            for (buffer, source, ordinal) in ready {
-                callback(buffer, source, ordinal)
-            }
+            handOverReleasedAndUnlock()
         }
 
         func submit(pixelBuffer: CVPixelBuffer, pts: CMTime, ssrc: UInt32) {
             let index = Int64(pts.value) / Int64(HEVCPresentationTimeline.step)
-            var ready: [(CVPixelBuffer, UInt32, Int64)] = []
 
             lock.lock()
             if index < nextIndex {
@@ -1569,13 +1569,31 @@ public final class VideoStreamManager: @unchecked Sendable {
                 return
             }
             pending[index] = (pixelBuffer, ssrc)
-            drainLocked(allowGapSkip: pending.count > maxHeld, into: &ready)
+            drainLocked(allowGapSkip: pending.count > maxHeld)
             scheduleGapTimerLockedIfNeeded()
-            lock.unlock()
+            handOverReleasedAndUnlock()
+        }
 
-            for (buffer, source, ordinal) in ready {
-                callback(buffer, source, ordinal)
+        /// Hands the released pictures over in order. A thread that finds
+        /// another at it leaves its pictures to that one. Called with `lock`
+        /// held, which it lets go of: the callback runs outside it.
+        private func handOverReleasedAndUnlock() {
+            guard !isHandingOver else {
+                lock.unlock()
+                return
             }
+            isHandingOver = true
+            while !released.isEmpty {
+                let batch = released
+                released.removeAll()
+                lock.unlock()
+                for (buffer, source, ordinal) in batch {
+                    callback(buffer, source, ordinal)
+                }
+                lock.lock()
+            }
+            isHandingOver = false
+            lock.unlock()
         }
 
         private func scheduleGapTimerLockedIfNeeded() {
@@ -1597,29 +1615,21 @@ public final class VideoStreamManager: @unchecked Sendable {
         }
 
         private func expireGap(generation: UInt64) {
-            var ready: [(CVPixelBuffer, UInt32, Int64)] = []
             lock.lock()
             guard gapTimerScheduled, gapTimerGeneration == generation else {
                 lock.unlock()
                 return
             }
             gapTimerScheduled = false
-            drainLocked(allowGapSkip: true, into: &ready)
+            drainLocked(allowGapSkip: true)
             scheduleGapTimerLockedIfNeeded()
-            lock.unlock()
-
-            for (buffer, source, ordinal) in ready {
-                callback(buffer, source, ordinal)
-            }
+            handOverReleasedAndUnlock()
         }
 
-        private func drainLocked(
-            allowGapSkip: Bool,
-            into ready: inout [(CVPixelBuffer, UInt32, Int64)]
-        ) {
+        private func drainLocked(allowGapSkip: Bool) {
             while true {
                 if let frame = pending.removeValue(forKey: nextIndex) {
-                    ready.append((frame.0, frame.1, nextIndex))
+                    released.append((frame.0, frame.1, nextIndex))
                     nextIndex += 1
                 } else if skipped.remove(nextIndex) != nil {
                     nextIndex += 1

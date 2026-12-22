@@ -93,6 +93,40 @@ final class DecodedFrameOrdererTests: XCTestCase {
         XCTAssertEqual(ordinals.values, [40, 41])
     }
 
+    /// VideoToolbox hands pictures over on its own threads, and a picture
+    /// waited for too long is given up on by a timer on another. A picture
+    /// released while the one before it was still being handed over got to
+    /// the screen first, and the older one then replaced it.
+    func testAPictureIsNotHandedOverWhileTheOneBeforeItStillIs() throws {
+        let received = LockedSources()
+        let firstIsBeingHandedOver = DispatchSemaphore(value: 0)
+        let secondWasSubmitted = DispatchSemaphore(value: 0)
+        let orderer = VideoStreamManager.DecodedFrameOrderer { _, source, _ in
+            if source == 0 {
+                firstIsBeingHandedOver.signal()
+                _ = secondWasSubmitted.wait(timeout: .now() + 5)
+            }
+            received.append(source)
+        }
+        let picture = SharedPicture(buffer: try makePixelBuffer())
+        let bothAreDone = expectation(description: "both pictures were handed over")
+        bothAreDone.expectedFulfillmentCount = 2
+
+        DispatchQueue.global().async {
+            orderer.submit(pixelBuffer: picture.buffer, pts: Self.pts(0), ssrc: 0)
+            bothAreDone.fulfill()
+        }
+        XCTAssertEqual(firstIsBeingHandedOver.wait(timeout: .now() + 5), .success)
+        DispatchQueue.global().async {
+            orderer.submit(pixelBuffer: picture.buffer, pts: Self.pts(1), ssrc: 1)
+            secondWasSubmitted.signal()
+            bothAreDone.fulfill()
+        }
+
+        wait(for: [bothAreDone], timeout: 12)
+        XCTAssertEqual(received.values, [0, 1])
+    }
+
     private static func pts(_ ordinal: Int64) -> CMTime {
         CMTime(value: ordinal * 3_000, timescale: 90_000)
     }
@@ -126,4 +160,8 @@ private final class LockedSources: @unchecked Sendable {
         defer { lock.unlock() }
         return sources
     }
+}
+
+private struct SharedPicture: @unchecked Sendable {
+    let buffer: CVPixelBuffer
 }
