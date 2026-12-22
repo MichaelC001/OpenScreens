@@ -1,5 +1,4 @@
 import Darwin
-import Synchronization
 import XCTest
 @testable import RFBProtocol
 @testable import RFBTransport
@@ -172,28 +171,21 @@ final class ConnectionEndingTests: XCTestCase {
         XCTAssertFalse(isDialling)
     }
 
-    /// The socket itself, held back by a listener that is full: its next
-    /// caller waits until there is room.
+    /// The socket itself, which is there only once it has been given up.
     func testASocketThatConnectsAfterItWasClosedIsClosedAgain() async throws {
-        let listener = try FullListener()
-        defer { listener.close() }
+        let listener = try Listener()
         let connection = TCPConnection(host: "127.0.0.1", port: listener.port)
-        let connecting = await connection.startConnecting()
-        try await Task.sleep(for: .milliseconds(200))
-        await connection.close()
-        listener.makeRoom()
 
-        let result = await connecting.result
+        let result = await connection.connectAndClose().result
         XCTAssertThrowsError(try result.get())
         let isConnected = await connection.isConnected
         XCTAssertFalse(isConnected)
+        XCTAssertTrue(listener.sawItsCallerHangUp())
     }
 
-    private final class FullListener: @unchecked Sendable {
+    /// Has room for a caller, and can tell whether that has hung up.
+    private final class Listener {
         private let listener: Int32
-        private var callers: [Int32] = []
-        private let accepting = Mutex(true)
-        private let accepted = DispatchGroup()
         let port: UInt16
 
         init() throws {
@@ -204,56 +196,42 @@ final class ConnectionEndingTests: XCTestCase {
             address.sin_addr = in_addr(s_addr: in_addr_t(INADDR_LOOPBACK).bigEndian)
             var length = socklen_t(MemoryLayout<sockaddr_in>.size)
             let listener = listener
-            let bound = withUnsafeMutablePointer(to: &address) {
+            let isListening = withUnsafeMutablePointer(to: &address) {
                 $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
                     Darwin.bind(listener, $0, length) == 0 && Darwin.listen(listener, 1) == 0
                         && getsockname(listener, $0, &length) == 0
                 }
             }
             port = UInt16(bigEndian: address.sin_port)
-            guard bound else { throw POSIXError(.init(rawValue: errno) ?? .EIO) }
-            // More callers than it keeps waiting. Those it has no room for
-            // hear nothing and ask again.
-            for _ in 0..<8 {
-                let caller = socket(AF_INET, SOCK_STREAM, 0)
-                _ = fcntl(caller, F_SETFL, O_NONBLOCK)
-                withUnsafePointer(to: &address) {
-                    $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { _ = Darwin.connect(caller, $0, length) }
-                }
-                callers.append(caller)
-            }
+            guard isListening else { throw POSIXError(.init(rawValue: errno) ?? .EIO) }
         }
 
-        func makeRoom() {
-            for caller in callers { Darwin.close(caller) }
-            callers = []
-            _ = fcntl(listener, F_SETFL, O_NONBLOCK)
-            DispatchQueue.global().async(group: accepted) { [self] in
-                var taken: [Int32] = []
-                while accepting.withLock({ $0 }) {
-                    let caller = accept(listener, nil, nil)
-                    if caller >= 0 { taken.append(caller) } else { usleep(10_000) }
-                }
-                for caller in taken { Darwin.close(caller) }
-            }
+        deinit { Darwin.close(listener) }
+
+        /// The call and its end have ten seconds each to get here.
+        func sawItsCallerHangUp() -> Bool {
+            guard hasNews(listener) else { return false }
+            let caller = accept(listener, nil, nil)
+            defer { Darwin.close(caller) }
+            var byte: UInt8 = 0
+            return hasNews(caller) && recv(caller, &byte, 1, 0) <= 0
         }
 
-        /// Stops accepting before the socket is closed. The next test may be
-        /// given the same number for a socket of its own, and would find its
-        /// callers taken.
-        func close() {
-            accepting.withLock { $0 = false }
-            accepted.wait()
-            for caller in callers { Darwin.close(caller) }
-            Darwin.close(listener)
+        private func hasNews(_ socket: Int32) -> Bool {
+            var waiting = pollfd(fd: socket, events: Int16(POLLIN), revents: 0)
+            return poll(&waiting, 1, 10_000) == 1
         }
     }
 }
 
 private extension TCPConnection {
-    /// Begins ahead of whatever is asked of the connection after this, which
-    /// a task started beside it may not, however long it is given.
-    func startConnecting() -> Task<Void, any Error> {
-        Task { try await connect() }
+    /// Closes this while it is being dialled. An actor does what it is asked
+    /// in the order it was asked, and is asked for both here before it can
+    /// begin with the first: however fast the other end answers, the dial
+    /// has been given up by then.
+    func connectAndClose() -> Task<Void, any Error> {
+        let connecting = Task { try await connect() }
+        Task { await close() }
+        return connecting
     }
 }
