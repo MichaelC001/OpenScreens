@@ -27,6 +27,8 @@ final class RemoteDesktopWindow: @unchecked Sendable {
     /// The keysym each key that is down went down as, by hardware keycode.
     private var pressedKeys: [UInt32: UInt32] = [:]
     private var cursors: [Int: OpaquePointer] = [:]
+    /// The handler that follows the clipboard, which outlives the window.
+    private var clipboardHandler: (clipboard: UnsafeMutableRawPointer, number: gulong)?
     private var resizeGeneration = 0
     private var started = false
     private var ended = false
@@ -226,8 +228,7 @@ final class RemoteDesktopWindow: @unchecked Sendable {
     // MARK: - The picture
 
     private func makeDesktop(width: Int, height: Int) {
-        if let surface { cairo_surface_destroy(surface) }
-        pixels?.deallocate()
+        freePicture()
         let count = width * height * 4
         let buffer = UnsafeMutablePointer<UInt8>.allocate(capacity: count)
         buffer.initialize(repeating: 0, count: count)
@@ -238,6 +239,14 @@ final class RemoteDesktopWindow: @unchecked Sendable {
         gtk_widget_set_visible(status, 0)
         gtk_widget_grab_focus(area)
         gtk_widget_queue_draw(area)
+    }
+
+    /// Cairo's surface goes first, as it reads the pixels.
+    private func freePicture() {
+        if let surface { cairo_surface_destroy(surface) }
+        surface = nil
+        pixels?.deallocate()
+        pixels = nil
     }
 
     private func apply(_ updates: [(RDPRect, Data)]) {
@@ -384,9 +393,10 @@ final class RemoteDesktopWindow: @unchecked Sendable {
 
         if computer.sharesClipboard, let display = gdk_display_get_default() {
             let clipboard = gdk_display_get_clipboard(display)!
-            Signal.plain(UnsafeMutableRawPointer(clipboard), "changed") { [unowned self] in
+            let number = Signal.plain(UnsafeMutableRawPointer(clipboard), "changed") { [unowned self] in
                 self.localClipboardChanged(clipboard)
             }
+            clipboardHandler = (UnsafeMutableRawPointer(clipboard), number)
         }
     }
 
@@ -481,5 +491,14 @@ final class RemoteDesktopWindow: @unchecked Sendable {
         ended = true
         input?.finish()
         if let client { Task { await client.disconnect() } }
+
+        if let (clipboard, number) = clipboardHandler { g_signal_handler_disconnect(clipboard, number) }
+        clipboardHandler = nil
+        freePicture()
+        for cursor in cursors.values { g_object_unref(UnsafeMutableRawPointer(cursor)) }
+        cursors.removeAll()
+        // The widgets go once this has returned to GTK, and may still call
+        // back into this object until then.
+        onGtk { App.release(self) }
     }
 }

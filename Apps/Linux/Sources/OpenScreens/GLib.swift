@@ -15,9 +15,10 @@ private let releaseHandler: GClosureNotify = { data, _ in
     Unmanaged<AnyObject>.fromOpaque(data).release()
 }
 
+@discardableResult
 private func connect<Trampoline>(
     _ instance: UnsafeMutableRawPointer, _ signal: String, _ trampoline: Trampoline, _ box: AnyObject
-) {
+) -> gulong {
     g_signal_connect_data(
         instance, signal, unsafeBitCast(trampoline, to: GCallback.self),
         Unmanaged.passRetained(box).toOpaque(), releaseHandler, GConnectFlags(rawValue: 0))
@@ -33,12 +34,14 @@ func object<T>(_ pointer: UnsafeMutablePointer<T>) -> UnsafeMutableRawPointer {
 }
 
 enum Signal {
-    /// `void (*)(GObject *, gpointer)`: clicked, activate, changed.
-    static func plain(_ instance: UnsafeMutableRawPointer, _ name: String, _ action: @escaping () -> Void) {
+    /// `void (*)(GObject *, gpointer)`: clicked, activate, changed. Returns
+    /// the handler's number, for `g_signal_handler_disconnect`.
+    @discardableResult
+    static func plain(_ instance: UnsafeMutableRawPointer, _ name: String, _ action: @escaping () -> Void) -> gulong {
         let trampoline: @convention(c) (gpointer?, gpointer?) -> Void = { _, data in
             (box(data) as Closure<Void, Void>).body(())
         }
-        connect(instance, name, trampoline, Closure<Void, Void> { _ in action() })
+        return connect(instance, name, trampoline, Closure<Void, Void> { _ in action() })
     }
 
     /// `gboolean (*)(GObject *, gpointer)`: close-request.
