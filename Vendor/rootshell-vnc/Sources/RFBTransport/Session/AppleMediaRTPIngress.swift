@@ -224,6 +224,12 @@ struct AppleMediaRTPReorderBuffer {
         var activeFrameReceivedPacketCount = 0
         var activeFrameExpectedPacketCount: Int?
         var activeFrameSequenceNumber: UInt16?
+
+        var deadline: UInt64? {
+            guard started else { return startupDeadlineNanos }
+            guard let gapDeadlineNanos else { return nextNACKDeadlineNanos }
+            return min(gapDeadlineNanos, nextNACKDeadlineNanos ?? gapDeadlineNanos)
+        }
     }
 
     private let startupHoldNanos: UInt64
@@ -274,12 +280,16 @@ struct AppleMediaRTPReorderBuffer {
     }
 
     var nextDeadlineNanos: UInt64? {
-        streams.values.compactMap { state in
-            guard state.started else { return state.startupDeadlineNanos }
-            return [state.gapDeadlineNanos, state.nextNACKDeadlineNanos]
-                .compactMap { $0 }
-                .min()
-        }.min()
+        streams.values.lazy.compactMap(\.deadline).min()
+    }
+
+    // Keep the key in place so updating a stream cannot reorder simultaneous
+    // feedback. Drop the stored reference to avoid copying a growing backlog.
+    private mutating func takeState(for ssrc: UInt32) -> StreamState? {
+        guard let index = streams.index(forKey: ssrc) else { return nil }
+        let state = streams.values[index]
+        streams.values[index].pending = [:]
+        return state
     }
 
     mutating func insert(
@@ -291,7 +301,7 @@ struct AppleMediaRTPReorderBuffer {
         var result = flushExpiredRaw(nowNanos: nowNanos)
         nextOrdinal &+= 1
 
-        var state = streams[ssrc] ?? StreamState(
+        var state = takeState(for: ssrc) ?? StreamState(
             firstSequence: sequence,
             startupDeadlineNanos: nowNanos &+ startupHoldNanos,
             lastAcceptedArrivalNanos: nowNanos)
@@ -384,9 +394,10 @@ struct AppleMediaRTPReorderBuffer {
 
     private mutating func flushExpiredRaw(nowNanos: UInt64) -> Result {
         var result = Result()
+        guard let nextDeadlineNanos, nowNanos >= nextDeadlineNanos else { return result }
 
         for ssrc in Array(streams.keys) {
-            guard var state = streams[ssrc] else { continue }
+            guard var state = takeState(for: ssrc) else { continue }
             if !state.started, nowNanos >= state.startupDeadlineNanos {
                 start(&state)
             }

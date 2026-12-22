@@ -120,6 +120,26 @@ final class AppleMediaRTPIngressTests: XCTestCase {
         XCTAssertEqual(result.packets, [packet(12), packet(21), packet(22)])
     }
 
+    func testUpdatingABacklogPreservesSimultaneousFeedbackOrder() {
+        var reorder = makeReorderBuffer()
+        _ = reorder.insert(packet: packet(10), ssrc: 1, sequence: 10, nowNanos: 0)
+        _ = reorder.insert(packet: packet(20), ssrc: 5, sequence: 20, nowNanos: 1)
+        _ = reorder.flushExpired(nowNanos: 9)
+        _ = reorder.insert(packet: packet(12), ssrc: 1, sequence: 12, nowNanos: 10)
+        _ = reorder.insert(packet: packet(23), ssrc: 5, sequence: 23, nowNanos: 11)
+
+        XCTAssertEqual(reorder.nextDeadlineNanos, 20)
+        let retries = reorder.flushExpired(nowNanos: 21).retransmissionRequests
+        XCTAssertEqual(retries.count, 2)
+        _ = reorder.insert(packet: packet(13), ssrc: 1, sequence: 13, nowNanos: 22)
+
+        // Dictionary order varies across runs. Both flushes visit the same keys.
+        let expired = reorder.flushExpired(nowNanos: 41)
+        XCTAssertEqual(expired.gaps.map(\.ssrc), retries.map(\.ssrc))
+        XCTAssertEqual(expired.packets, [packet(12), packet(23), packet(13)])
+        XCTAssertNil(reorder.nextDeadlineNanos)
+    }
+
     func testMissingPacketRequestsRetransmissionBeforeBecomingLoss() {
         var reorder = makeReorderBuffer()
         _ = reorder.insert(packet: packet(10), ssrc: 7, sequence: 10, nowNanos: 0)
