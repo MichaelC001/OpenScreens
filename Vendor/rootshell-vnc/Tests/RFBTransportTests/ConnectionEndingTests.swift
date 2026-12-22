@@ -49,9 +49,9 @@ final class ConnectionEndingTests: XCTestCase {
         let server = ScriptedRFBConnection()
         let handshake = Self.handshake()
         await server.enqueueServerBytes(handshake.prefix(ProtocolVersion.wireSize))
-        let session = makeSession(server, greetingTimeout: .milliseconds(50))
+        let session = makeSession(server, greetingTimeout: .milliseconds(300))
         let connecting = Task { try await session.connect() }
-        try await Task.sleep(for: .milliseconds(250))
+        try await Task.sleep(for: .milliseconds(600))
         await server.enqueueServerBytes(handshake.dropFirst(ProtocolVersion.wireSize))
         try await connecting.value
         await session.disconnect()
@@ -178,7 +178,7 @@ final class ConnectionEndingTests: XCTestCase {
         let listener = try FullListener()
         defer { listener.close() }
         let connection = TCPConnection(host: "127.0.0.1", port: listener.port)
-        let connecting = Task { try await connection.connect() }
+        let connecting = await connection.startConnecting()
         try await Task.sleep(for: .milliseconds(200))
         await connection.close()
         listener.makeRoom()
@@ -247,5 +247,13 @@ final class ConnectionEndingTests: XCTestCase {
             for caller in callers { Darwin.close(caller) }
             Darwin.close(listener)
         }
+    }
+}
+
+private extension TCPConnection {
+    /// Begins ahead of whatever is asked of the connection after this, which
+    /// a task started beside it may not, however long it is given.
+    func startConnecting() -> Task<Void, any Error> {
+        Task { try await connect() }
     }
 }

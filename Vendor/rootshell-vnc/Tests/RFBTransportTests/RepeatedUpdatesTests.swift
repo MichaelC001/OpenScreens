@@ -36,14 +36,32 @@ final class RepeatedUpdatesTests: XCTestCase {
         }
     }
 
-    private func connect(to eager: EagerServer) async throws -> (TransportSession, Task<Void, Never>) {
+    private func connect(
+        to eager: EagerServer, waiting wait: Duration? = nil
+    ) async throws -> (TransportSession, Task<Void, Never>) {
         let server = ScriptedRFBConnection()
         await server.enqueueServerBytes(ServerScript.signIn())
         await server.setOnSend { eager.answer($0) }
         let session = TransportSession(host: "test", port: 5900, password: "", connection: server)
+        if let wait { await session.wait(wait) }
         let shown = Task { _ = await session.eventsUntilTheEnd() }
         try await session.connect()
         return (session, shown)
+    }
+
+    /// Nothing here counts on a timer being on time: on the machines that
+    /// run these for the project one of ten milliseconds takes fifty.
+    private func wait(
+        for what: String, until isThere: () async -> Bool,
+        file: StaticString = #filePath, line: UInt = #line
+    ) async throws {
+        let deadline = ContinuousClock.now + .seconds(20)
+        while await !isThere() {
+            guard ContinuousClock.now < deadline else {
+                return XCTFail("There never was \(what)", file: file, line: line)
+            }
+            try await Task.sleep(for: .milliseconds(1))
+        }
     }
 
     /// TurboVNC sends the part under the pointer again and again. Asked for
@@ -52,19 +70,17 @@ final class RepeatedUpdatesTests: XCTestCase {
     func testAServerThatRepeatsItselfIsGivenAMoment() async throws {
         let eager = EagerServer(changes: false)
         let (session, shown) = try await connect(to: eager)
-        try await Task.sleep(for: .milliseconds(500))
-        let count = eager.requestTimes.count
-        XCTAssertGreaterThan(count, 5)
-        XCTAssertLessThan(count, 30)
+        try await wait(for: "a fifteenth request") { eager.requestTimes.count >= 15 }
+        let times = eager.requestTimes
+        XCTAssertGreaterThan(times[14] - times[4], 10 * 30_000_000, "\(times)")
         await session.disconnect()
         await shown.value
     }
 
     func testAPictureThatChangesIsNotHeldBack() async throws {
         let eager = EagerServer(changes: true)
-        let (session, shown) = try await connect(to: eager)
-        try await Task.sleep(for: .milliseconds(500))
-        XCTAssertGreaterThan(eager.requestTimes.count, 100)
+        let (session, shown) = try await connect(to: eager, waiting: .seconds(60))
+        try await wait(for: "a hundredth request") { eager.requestTimes.count >= 100 }
         await session.disconnect()
         await shown.value
     }
@@ -72,18 +88,11 @@ final class RepeatedUpdatesTests: XCTestCase {
     /// What a key does is in the next update, and is asked for with the key.
     func testAKeyIsNotHeldBack() async throws {
         let eager = EagerServer(changes: false)
-        let (session, shown) = try await connect(to: eager)
-        var gaps: [Double] = []
-        for _ in 0..<9 {
-            // Long enough ago for the last key to be forgotten.
-            try await Task.sleep(for: .milliseconds(560))
-            try await session.sendInputEvents([.key(downFlag: true, key: 0x61)])
-            try await Task.sleep(for: .milliseconds(60))
-            let pressed = try XCTUnwrap(eager.keyTimes.last)
-            let next = try XCTUnwrap(eager.requestTimes.first { $0 >= pressed })
-            gaps.append(Double(next - pressed) / 1_000_000)
-        }
-        XCTAssertLessThan(gaps.sorted()[4], 5, "\(gaps)")
+        let (session, shown) = try await connect(to: eager, waiting: .seconds(60))
+        try await wait(for: "a request held back") { await session.delayedUpdateRequest != nil }
+        let before = eager.requestTimes.count
+        try await session.sendInputEvents([.key(downFlag: true, key: 0x61)])
+        try await wait(for: "a request with the key") { eager.requestTimes.count > before }
         await session.disconnect()
         await shown.value
     }
@@ -98,4 +107,8 @@ final class RepeatedUpdatesTests: XCTestCase {
         try await Task.sleep(for: .milliseconds(100))
         XCTAssertEqual(eager.requestTimes.count, count)
     }
+}
+
+private extension TransportSession {
+    func wait(_ wait: Duration) { waitAfterRepeats = wait }
 }

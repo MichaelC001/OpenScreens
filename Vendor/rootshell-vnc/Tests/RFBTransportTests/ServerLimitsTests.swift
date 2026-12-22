@@ -97,7 +97,10 @@ final class ServerLimitsTests: XCTestCase {
         ])
         for _ in 0..<20 { await server.enqueueServerBytes(update) }
         await server.enqueueServerBytes(ServerScript.bell)
-        try await Task.sleep(for: .milliseconds(200))
+        for _ in 0..<500 where await server.unreadByteCount() > 19 * update.count + 1 {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        try await Task.sleep(for: .milliseconds(100))
         let waiting = await server.unreadByteCount()
         XCTAssertEqual(waiting, 19 * update.count + 1)
 

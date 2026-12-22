@@ -31,17 +31,22 @@ final class ContinuousUpdatesTests: XCTestCase {
     }
 
     /// What the client sends once the server has said `message`: all of it
-    /// that comes within a moment of what is expected.
-    private func answer(to message: Data, expecting expected: Data) async throws -> [UInt8] {
+    /// that comes within a moment of what is expected, and of its having
+    /// read all but the last `unread` bytes.
+    private func answer(
+        to message: Data, expecting expected: Data, leaving unread: Int = 0
+    ) async throws -> [UInt8] {
         let before = await server.sentBytes().count
         await server.enqueueServerBytes(message)
-        return try await sent(after: before, expecting: expected)
+        return try await sent(after: before, expecting: expected, leaving: unread)
     }
 
-    private func sent(after before: Int, expecting expected: Data) async throws -> [UInt8] {
+    private func sent(
+        after before: Int, expecting expected: Data, leaving unread: Int = 0
+    ) async throws -> [UInt8] {
         for _ in 0..<500 {
             if await server.sentBytes().count >= before + expected.count,
-               await server.unreadByteCount() == 0 { break }
+               await server.unreadByteCount() <= unread { break }
             try await Task.sleep(for: .milliseconds(10))
         }
         try await Task.sleep(for: .milliseconds(40))
@@ -100,9 +105,9 @@ final class ContinuousUpdatesTests: XCTestCase {
     func testAFenceIsAnsweredOnceWhatCameBeforeItIsDrawn() async throws {
         let session = try await connect()
         _ = try await answer(to: Self.knowsHowTo, expecting: Self.sendThem)
-        let payload = Data([7, 8, 9])
+        let fence = Self.fence(0x8000_0017, Data([7, 8, 9]))
         let early = try await answer(
-            to: Self.picture(1) + Self.fence(0x8000_0017, payload), expecting: Data())
+            to: Self.picture(1) + fence, expecting: Data(), leaving: fence.count)
         XCTAssertEqual(early, [], "Not drawn yet")
 
         let before = await server.sentBytes().count

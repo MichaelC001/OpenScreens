@@ -561,7 +561,10 @@ public actor TransportSession {
     private var lastUpdate: [(FramebufferRect, Data)] = []
     private var repeatsOfLastUpdate = 0
     /// Asks for the next update a moment later, while they are all the same.
-    private var delayedUpdateRequest: Task<Void, Never>?
+    private(set) var delayedUpdateRequest: Task<Void, Never>?
+    /// How long that moment is, unless something was just done here. For
+    /// tests to change, which cannot count on a timer that short.
+    var waitAfterRepeats: Duration = .milliseconds(33)
     private var lastInputNanos: UInt64 = 0
     /// The server sends what changes without being asked for each update.
     private var updatesComeUnasked = false
@@ -2025,7 +2028,7 @@ public actor TransportSession {
               stateMachine.negotiatedVersion?.isApple != true else { return nil }
         let sinceInput = DispatchTime.now().uptimeNanoseconds &- lastInputNanos
         return lastInputNanos != 0 && sinceInput < 500_000_000
-            ? .milliseconds(8) : .milliseconds(33)
+            ? .milliseconds(8) : waitAfterRepeats
     }
 
     private func noteRepeats(of update: [(FramebufferRect, Data)]) {
