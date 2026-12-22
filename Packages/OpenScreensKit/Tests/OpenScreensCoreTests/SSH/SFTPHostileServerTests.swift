@@ -1337,8 +1337,6 @@ extension SSHTests {
     }
 }
 
-#endif
-
 /// Connects with a short allowance, as the tests of what happens when it
 /// runs out have to, and opens a file transfer session.
 ///
@@ -1365,3 +1363,4 @@ private func connectPatiently(
         }
     }
 }
+#endif

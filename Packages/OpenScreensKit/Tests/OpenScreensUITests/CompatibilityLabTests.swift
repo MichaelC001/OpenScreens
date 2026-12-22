@@ -1,3 +1,4 @@
+#if os(macOS)
 import CoreGraphics
 import Foundation
 import ImageIO
@@ -663,3 +664,4 @@ private struct Pixels {
             && abs(Int(data[offset + 2]) - colour.2) <= tolerance
     }
 }
+#endif
