@@ -113,21 +113,49 @@ public actor RDPClient {
                 throw RDPError.authenticationFailed(status: nil)
             }
             try await negotiate()
-            try await connectMCS()
-            try await sendIO(ClientData.clientInfo(configuration: configuration, autoLogon: true))
-            receiveTask = Task { await self.receiveLoop() }
-            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
-                if state == .active || hasEnded {
-                    continuation.resume()
-                } else {
-                    waitingForActivation = continuation
-                }
-            }
-            if hasEnded { throw RDPError.connectionClosed }
+            try await waiting(atMost: patience.answer) { try await $0.connectMCS() }
+            try await waiting(atMost: patience.work) { try await $0.startSession() }
         } catch {
             receiveTask?.cancel()
             await stream.close()
             throw error
+        }
+    }
+
+    /// How long the server is waited for while a connection is made.
+    struct Patience: Sendable {
+        /// For what it answers off-hand: the security it takes, TLS, and what
+        /// channels there are.
+        var answer = Duration.seconds(20)
+        /// For what takes it work: checking an account, which it may have to
+        /// ask another computer about, and starting the session.
+        var work = Duration.seconds(60)
+    }
+    private var patience = Patience()
+    private var hasGivenUp = false
+    func setPatience(_ patience: Patience) { self.patience = patience }
+
+    /// Does a part of connecting that waits for the server, for this long and
+    /// no longer. A read cannot be given up on by itself: closing the stream
+    /// is what ends it.
+    ///
+    /// Dialling has limits of its own, and nobody hurries the user when they
+    /// are asked about a certificate.
+    private func waiting<T>(
+        atMost limit: Duration, for step: (isolated RDPClient) async throws -> T
+    ) async throws -> T {
+        let watch = Task {
+            try await Task.sleep(for: limit)
+            // The step may have ended while this waited for its turn.
+            guard !Task.isCancelled else { return }
+            hasGivenUp = true
+            await stream.close()
+        }
+        defer { watch.cancel() }
+        do {
+            return try await step(self)
+        } catch where hasGivenUp {
+            throw RDPError.timedOut
         }
     }
 
@@ -150,6 +178,33 @@ public actor RDPClient {
         stream = try await dial()
         try checkNotCancelled()
         continuation.yield(.phase(.negotiating))
+        let selected = try await waiting(atMost: patience.answer) { try await $0.agreeOnSecurity() }
+        selectedProtocol = selected.rawValue
+
+        continuation.yield(.phase(.securing))
+        let tls = try TLSStream(over: stream, serverName: configuration.host, keyExchange: keyExchange)
+        // From here on, closing the connection closes TLS, and TLS what is
+        // below it, however far this gets.
+        stream = tls
+        inbound.removeAll()
+        try await waiting(atMost: patience.answer) { _ in try await tls.handshake() }
+        let chain = await tls.peerCertificates
+        guard let certificate = chain.first else { throw RDPError.tlsFailed("the server sent no certificate") }
+        let isTrusted = await trust(RDPServerCertificate(chain: chain, host: configuration.host))
+        try checkNotCancelled()
+        guard isTrusted else { throw RDPError.certificateRejected }
+
+        if selected.contains(.hybrid) || selected.contains(.hybridEx) {
+            continuation.yield(.phase(.authenticating))
+            try await waiting(atMost: patience.work) { client in
+                try await client.authenticate(certificate: certificate)
+                if selected.contains(.hybridEx) { try await client.readAuthorization() }
+            }
+        }
+    }
+
+    /// Asks which kind of security the server takes.
+    private func agreeOnSecurity() async throws -> X224.Protocols {
         let hasPassword = !configuration.password.isEmpty
         let protocols: X224.Protocols = hasPassword ? [.ssl, .hybrid, .hybridEx] : [.ssl]
         let cookie = String(configuration.account.user.prefix(9).filter { $0.isASCII && !$0.isWhitespace })
@@ -174,30 +229,14 @@ public actor RDPClient {
             // Standard RDP Security: RC4 and a key nobody checks. Not done.
             throw RDPError.negotiationFailed(.sslNotAllowed)
         }
-        selectedProtocol = selected.rawValue
+        return selected
+    }
 
-        continuation.yield(.phase(.securing))
-        let tls = try TLSStream(over: stream, serverName: configuration.host, keyExchange: keyExchange)
-        // From here on, closing the connection closes TLS, and TLS what is
-        // below it, however far this gets.
-        stream = tls
-        inbound.removeAll()
-        try await tls.handshake()
-        let chain = await tls.peerCertificates
-        guard let certificate = chain.first else { throw RDPError.tlsFailed("the server sent no certificate") }
-        let isTrusted = await trust(RDPServerCertificate(chain: chain, host: configuration.host))
-        try checkNotCancelled()
-        guard isTrusted else { throw RDPError.certificateRejected }
-
-        if selected.contains(.hybrid) || selected.contains(.hybridEx) {
-            continuation.yield(.phase(.authenticating))
-            try await authenticate(certificate: certificate)
-            if selected.contains(.hybridEx) {
-                let result = try await readExactly(4)
-                let code = UInt32(result[0]) | UInt32(result[1]) << 8 | UInt32(result[2]) << 16 | UInt32(result[3]) << 24
-                guard code == 0 else { throw RDPError.accessDenied }
-            }
-        }
+    /// Whether the account, once checked, may use Remote Desktop here.
+    private func readAuthorization() async throws {
+        let result = try await readExactly(4)
+        let code = UInt32(result[0]) | UInt32(result[1]) << 8 | UInt32(result[2]) << 16 | UInt32(result[3]) << 24
+        guard code == 0 else { throw RDPError.accessDenied }
     }
 
     /// Ends a connection that was cancelled while it waited for something
@@ -297,6 +336,20 @@ public actor RDPClient {
         }
     }
 
+    /// Hands over the account, and waits until the session is active.
+    private func startSession() async throws {
+        try await sendIO(ClientData.clientInfo(configuration: configuration, autoLogon: true))
+        receiveTask = Task { await self.receiveLoop() }
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
+            if state == .active || hasEnded {
+                continuation.resume()
+            } else {
+                waitingForActivation = continuation
+            }
+        }
+        if hasEnded { throw RDPError.connectionClosed }
+    }
+
     // MARK: - Receiving
 
     private func receiveLoop() async {
@@ -316,6 +369,7 @@ public actor RDPClient {
             }
         } catch {
             var reason = error as? RDPError ?? .malformed(String(describing: error))
+            if hasGivenUp { reason = .timedOut }
             // A server that says why it is ending a session may then just
             // close the connection.
             if reason == .connectionClosed, lastErrorInfo != 0 {

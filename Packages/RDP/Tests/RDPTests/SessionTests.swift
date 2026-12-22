@@ -52,6 +52,52 @@ struct SessionTests {
         await #expect(throws: RDPError.connectionClosed) { try await client.connect() }
     }
 
+    enum Step: CaseIterable { case security, tls, account, channels, session }
+
+    /// The computer took the connection, or something on the way to it did,
+    /// and then nothing comes.
+    @Test(arguments: Step.allCases)
+    func aServerThatStopsAnsweringIsGivenUpOn(at step: Step) async throws {
+        let (clientEnd, serverEnd) = TestStream.pair()
+        let client = RDPClient(
+            configuration: RDPConfiguration(host: "openscreens-test", username: "someone", password: "secret"),
+            dial: { clientEnd }, trust: { _ in true })
+        await client.setPatience(.init(answer: .milliseconds(300), work: .milliseconds(300)))
+        let events = TestEvents(of: client)
+        let server = TestServer(serverEnd)
+        let serving = Task {
+            if step == .security { return }
+            try await server.acceptConnectionRequest(selecting: step == .account ? .hybrid : .ssl)
+            if step == .tls { return }
+            try await server.startTLS()
+            if step == .session { try await server.acceptAccount() }
+            _ = try await server.next()
+        }
+        await #expect(throws: RDPError.timedOut) { try await client.connect() }
+        #expect(await comesTrue { await clientEnd.outgoing.isClosed })
+        if step == .session { #expect(await events.end() == .timedOut) }
+        _ = await serving.result
+    }
+
+    /// Someone may have to look a certificate up, or to get to the keyboard
+    /// first.
+    @Test func theUserIsNotHurried() async throws {
+        let (clientEnd, serverEnd) = TestStream.pair()
+        let client = RDPClient(
+            configuration: .test,
+            dial: { try await Task.sleep(for: .milliseconds(600)); return clientEnd },
+            trust: { _ in (try? await Task.sleep(for: .milliseconds(600))) != nil })
+        await client.setPatience(.init(answer: .milliseconds(500), work: .milliseconds(500)))
+        let server = TestServer(serverEnd)
+        async let accepted: Void = server.accept()
+        try await client.connect()
+        try await accepted
+        // Nor is a session that is up, when nothing happens in it.
+        try await Task.sleep(for: .milliseconds(600))
+        #expect(await !clientEnd.outgoing.isClosed)
+        await client.disconnect()
+    }
+
     /// Longer than its field in the protocol, so that it could not be sent.
     @Test func aPagePastedForThePasswordIsNotOne() async throws {
         let page = String(repeating: "All work and no play. ", count: 2000)

@@ -125,6 +125,15 @@ actor TestServer {
     func accept(width: Int = 640, height: Int = 480) async throws {
         try await acceptConnectionRequest()
         try await startTLS()
+        try await acceptAccount()
+        // Licensing: STATUS_VALID_CLIENT.
+        try await sendIO([0x80, 0, 0, 0, 0xFF, 3, 16, 0, 7, 0, 0, 0, 2, 0, 0, 0, 4, 0, 0, 0])
+        try await activate(width: width, height: height)
+        _ = try await next()                                    // the first Synchronize event
+    }
+
+    /// Sets the channels up and takes the client info.
+    func acceptAccount() async throws {
         _ = try await next()                                    // MCS Connect Initial
         try await sendX224(Self.connectResponse)
         _ = try await next()                                    // Erect Domain Request
@@ -132,19 +141,16 @@ actor TestServer {
         try await sendX224([0x2E, 0, 0, 6])
         guard case .other(let info) = try await next() else { throw RDPError.malformed("no client info") }
         clientInfo = info
-        // Licensing: STATUS_VALID_CLIENT.
-        try await sendIO([0x80, 0, 0, 0, 0xFF, 3, 16, 0, 7, 0, 0, 0, 2, 0, 0, 0, 4, 0, 0, 0])
-        try await activate(width: width, height: height)
-        _ = try await next()                                    // the first Synchronize event
     }
 
-    /// Reads the X.224 connection request and answers that it is to be TLS.
-    func acceptConnectionRequest() async throws {
+    /// Reads the X.224 connection request and answers that it is to be TLS,
+    /// or another kind of security.
+    func acceptConnectionRequest(selecting security: X224.Protocols = .ssl) async throws {
         var request = Data()
         while try PDUFramer.nextFrame(in: &request) == nil {
             request.append(try await stream.read(upTo: 4096))
         }
-        try await stream.send(Data([3, 0, 0, 19, 14, 0xD0, 0, 0, 0, 0, 0, 2, 0, 8, 0, 1, 0, 0, 0]))
+        try await stream.send(Data([3, 0, 0, 19, 14, 0xD0, 0, 0, 0, 0, 0, 2, 0, 8, 0, UInt8(security.rawValue), 0, 0, 0]))
     }
 
     func startTLS() async throws {
