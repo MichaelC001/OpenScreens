@@ -139,6 +139,43 @@ struct PictureInPictureFeedTests {
         feed.interval = nil
     }
 
+    /// iOS lets an app in the background draw nothing with the GPU, and that
+    /// is where the window is mostly looked at. What was made of an HDR
+    /// picture there could be black.
+    @Test func inTheBackgroundHDRPicturesAreGivenAsTheyAre() async throws {
+        let (session, server, model) = try await connectedSession()
+        defer {
+            model.sessions.close(session)
+            server.stop()
+        }
+        var given: [CVPixelBuffer] = []
+        let feed = PictureInPictureFeed(session: session) { given.append($0) }
+        feed.interval = 0
+        given.removeAll()
+        let offer = try #require(session.engine.videoBandRenderer.onPicturePresented)
+
+        // Being mapped as the app is left: it is given as it is instead.
+        let first = try hdrPicture(width: 160, height: 64)
+        offer(first)
+        #expect(given.isEmpty)
+        feed.isInBackground = true
+        #expect(given.count == 1)
+        #expect(given.last === first)
+
+        let second = try hdrPicture(width: 80, height: 64)
+        offer(second)
+        #expect(given.count == 2)
+        #expect(given.last === second)
+
+        // Back in front, with a desktop that has been still since.
+        feed.isInBackground = false
+        #expect(await waitUntil { given.count >= 3 })
+        let mapped = try #require(given.last)
+        #expect(CVPixelBufferGetPixelFormatType(mapped) == kCVPixelFormatType_32BGRA)
+        #expect(CVPixelBufferGetWidth(mapped) == 80)
+        feed.interval = nil
+    }
+
     @Test func aWindowThatWantsNoPicturesIsGivenNone() async throws {
         let (session, server, model) = try await connectedSession()
         defer {

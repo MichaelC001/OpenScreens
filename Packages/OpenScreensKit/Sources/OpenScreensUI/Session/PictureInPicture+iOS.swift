@@ -270,6 +270,7 @@ final class PictureInPicture: NSObject {
             try? AVAudioSession.sharedInstance().setActive(false, options: [.notifyOthersOnDeactivation])
         }
         if interval == nil { hasEnqueuedPicture = false }
+        feed?.isInBackground = isAppInBackground
         feed?.interval = interval
         followPlayback()
     }

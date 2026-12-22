@@ -7,7 +7,8 @@ import rootshellVNC
 /// are shown, no closer together than the window wants them.
 ///
 /// SDR surfaces pass straight through. HDR pictures are mapped to desktop
-/// white after pacing, so skipped pictures cost no conversion. With two
+/// white after pacing, so skipped pictures cost no conversion. In the
+/// background they pass through as well; see ``isInBackground``. With two
 /// displays it is the first display's picture.
 ///
 /// Pictures are taken as the session shows them, so a still screen costs
@@ -26,6 +27,20 @@ final class PictureInPictureFeed {
         }
     }
 
+    /// Whether the app is in the background. iOS turns away whatever an app
+    /// draws with the GPU there, and with it the mapping of HDR pictures, so
+    /// that nothing or anything at all would be in what came of it. The
+    /// window is given the pictures as they are then. The system maps them
+    /// for it, darker than they are mapped here.
+    var isInBackground = false {
+        didSet {
+            guard isInBackground != oldValue, let lastHDR else { return }
+            // Whatever was made of it on the way out may not have been drawn.
+            cancelConversion()
+            hand(lastHDR)
+        }
+    }
+
     private weak var session: RemoteSession?
     private let give: (CVPixelBuffer) -> Void
     private var pacer = PictureInPicturePacer<CVPixelBuffer>(interval: 0)
@@ -34,6 +49,8 @@ final class PictureInPictureFeed {
     private let converter = SDRVideoRenderer()
     private var conversion: Task<Void, Never>?
     private var nextHDR: CVPixelBuffer?
+    /// The last picture handed on, where it was an HDR one, as it came.
+    private var lastHDR: CVPixelBuffer?
     /// Keep enough detail to enlarge a still desktop without another frame.
     /// Bound the cost of tone mapping 4K and larger desktops.
     private static let maximumDimension = 2560
@@ -85,6 +102,7 @@ final class PictureInPictureFeed {
         turn?.cancel()
         turn = nil
         cancelConversion()
+        lastHDR = nil
         pacer.reset()
     }
 
@@ -111,7 +129,9 @@ final class PictureInPictureFeed {
         // shows nothing then either, and what it shows once it may again
         // comes here as any picture does.
         guard !VNCPresentationPolicy.isPresentationProhibited() else { return }
-        guard SDRVideoRenderer.needsMapping(picture) else {
+        let isHDR = SDRVideoRenderer.needsMapping(picture)
+        lastHDR = isHDR ? picture : nil
+        guard isHDR, !isInBackground else {
             cancelConversion()
             give(picture)
             return
