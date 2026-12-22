@@ -241,6 +241,18 @@ struct SessionTests {
         await session.client.disconnect()
     }
 
+    /// The pointer before it stays. It is no reason to end a session.
+    @Test func aPointerThatCannotBeReadIsLeftOut() async throws {
+        let session = try await TestSession.start()
+        try await session.server.sendPointer(cacheIndex: 1, bitsPerPixel: 7)
+        try await session.server.sendPointer(cacheIndex: 2)
+        #expect(await session.events.include(within: .seconds(2)) {
+            if case .pointer(.shape(_, 2)) = $0 { true } else { false }
+        })
+        #expect(await session.events.all.filter { if case .pointer = $0 { true } else { false } }.count == 1)
+        await session.client.disconnect()
+    }
+
     // MARK: The clipboard
 
     /// A session whose PC may ask for this text.

@@ -198,6 +198,16 @@ struct PointerTests {
         #expect(pointer.hotspotX == 1)
     }
 
+    /// Which colours the sixteen are is not said. The first is black and the
+    /// last white, and the shape is right.
+    @Test func aPointerOfFourBitsHasTwoPixelsToAByte() throws {
+        // 3 by 1: the first, the last and the ninth, and half a byte of nothing.
+        let pointer = try Update.decodePointer(
+            width: 3, height: 1, hotX: 0, hotY: 0, bitsPerPixel: 4,
+            xor: Data([0x0F, 0x80]), and: Data([0x80, 0]))
+        #expect(pointer.bgra == [0, 0, 0, 0, 0xFF, 0xFF, 0xFF, 0xFF, 0x88, 0x88, 0x88, 0xFF])
+    }
+
     @Test func aMonochromePointerIsReadBottomUp() throws {
         // 1 by 2, 1 bpp: the bottom row (stored first) set, the top clear.
         let pointer = try Update.decodePointer(

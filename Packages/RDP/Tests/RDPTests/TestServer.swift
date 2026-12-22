@@ -246,9 +246,9 @@ actor TestServer {
     }
 
     /// A pointer of one pixel.
-    func sendPointer(cacheIndex: UInt16) async throws {
+    func sendPointer(cacheIndex: UInt16, bitsPerPixel: UInt16 = 32) async throws {
         var body = WireWriter()
-        body.u16le(32); body.u16le(cacheIndex); body.zeros(4)
+        body.u16le(bitsPerPixel); body.u16le(cacheIndex); body.zeros(4)
         body.u16le(1); body.u16le(1); body.u16le(2); body.u16le(4)
         body.bytes([1, 2, 3, 0xFF, 0, 0])
         try await sendUpdates([(0xB, Array(body.data))])

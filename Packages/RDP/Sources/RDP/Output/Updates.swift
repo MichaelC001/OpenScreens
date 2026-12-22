@@ -246,10 +246,9 @@ enum Update {
         let xorLength = Int(try r.u16le())
         let xor = try r.bytes(xorLength, "the pointer's colour mask")
         let and = try r.bytes(andLength, "the pointer's transparency mask")
-        let pointer = try decodePointer(
+        return try pointer(
             width: width, height: height, hotX: hotX, hotY: hotY,
-            bitsPerPixel: bitsPerPixel, xor: xor, and: and)
-        return .pointer(pointer, cacheIndex: cacheIndex)
+            bitsPerPixel: bitsPerPixel, xor: xor, and: and, cacheIndex: cacheIndex)
     }
 
     static func parseLargePointer(_ r: inout WireReader) throws -> Update {
@@ -261,10 +260,21 @@ enum Update {
         let xorLength = Int(try r.u32le())
         let xor = try r.bytes(xorLength, "the pointer's colour mask")
         let and = try r.bytes(andLength, "the pointer's transparency mask")
-        let pointer = try decodePointer(
+        return try pointer(
             width: width, height: height, hotX: hotX, hotY: hotY,
-            bitsPerPixel: bitsPerPixel, xor: xor, and: and)
-        return .pointer(pointer, cacheIndex: cacheIndex)
+            bitsPerPixel: bitsPerPixel, xor: xor, and: and, cacheIndex: cacheIndex)
+    }
+
+    /// A pointer in a form that is not known is left out, and the one before
+    /// it stays. It is no reason to end a session.
+    private static func pointer(
+        width: Int, height: Int, hotX: Int, hotY: Int,
+        bitsPerPixel: Int, xor: Data, and: Data, cacheIndex: Int
+    ) throws -> Update {
+        guard [1, 4, 8, 16, 24, 32].contains(bitsPerPixel) else { return .ignored }
+        return .pointer(try decodePointer(
+            width: width, height: height, hotX: hotX, hotY: hotY,
+            bitsPerPixel: bitsPerPixel, xor: xor, and: and), cacheIndex: cacheIndex)
     }
 
     /// A Windows pointer is a colour mask and a transparency mask, both
@@ -315,11 +325,13 @@ enum Update {
                 case 8:
                     let value = xorBytes[o + x]
                     (r, g, b) = (value, value, value)
-                case 1:
+                case 4:
+                    let pair = xorBytes[o + x / 2]
+                    let value = (x % 2 == 0 ? pair >> 4 : pair & 0x0F) * 17
+                    (r, g, b) = (value, value, value)
+                default:  // 1
                     let set = xorBytes[o + x / 8] & (0x80 >> UInt8(x % 8)) != 0
                     (r, g, b) = set ? (255, 255, 255) : (0, 0, 0)
-                default:
-                    throw RDPError.unsupported("pointers of \(bitsPerPixel) bits per pixel")
                 }
                 if andBit, !(usesAlpha && a != 0) {
                     let isBlack = r == 0 && g == 0 && b == 0
