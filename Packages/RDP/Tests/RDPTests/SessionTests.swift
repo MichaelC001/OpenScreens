@@ -449,6 +449,38 @@ struct SessionTests {
         }
     }
 
+    /// A new desktop is taken up with five messages.
+    @Test func aTextDoesNotComeBetweenTheAnswersToANewDesktop() async throws {
+        let session = try await session(offering: String(repeating: "x", count: 40_000))
+        await session.stream.outgoing.holdUp()
+        let sent = await session.client.statistics.bytesSent
+        try await session.server.sendMessage(on: TestServer.clipboardChannel, Self.textRequest)
+        #expect(await comesTrue { await session.client.statistics.bytesSent > sent })
+        try await session.server.sendDeactivateAll()
+        try await session.server.sendDemandActive(width: 800, height: 600)
+        try await Task.sleep(for: .milliseconds(50))
+        await session.stream.outgoing.letThrough()
+
+        var (order, bytes, isWhole) = ("", 0, false)
+        while !isWhole {
+            switch try await session.server.next() {
+            case .chunk(_, _, let flags, let chunk):
+                order += "t"
+                bytes += chunk.count
+                isWhole = flags & 0x02 != 0
+            case .input: break
+            default:
+                order += "A"
+                if order.count(where: { $0 == "A" }) == 5 {
+                    try await session.server.sendShareData(.fontMap, [0, 0, 0, 0, 3, 0, 4, 0])
+                }
+            }
+        }
+        #expect(order.contains("tAAAAAt"), "\(order)")
+        #expect(bytes == 8 + 80_002)
+        await session.client.disconnect()
+    }
+
     @Test func aServerThatAsksOverAndOverIsAnsweredOneByOne() async throws {
         let session = try await session(offering: String(repeating: "x", count: 200_000))
         await session.stream.outgoing.holdUp()

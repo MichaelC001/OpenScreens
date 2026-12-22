@@ -439,6 +439,13 @@ public actor RDPClient {
         let capabilities = Capabilities.client(
             width: width, height: height, keyboardLayout: configuration.keyboardLayout)
         fastPath.makeRoom(forUpdatesOf: Capabilities.largestUpdate(width: width, height: height))
+        // These five belong together.
+        isConfirming = true
+        defer {
+            isConfirming = false
+            waitingForConfirm.forEach { $0.resume() }
+            waitingForConfirm.removeAll()
+        }
         try await sendIO(SharePDU.confirmActive(shareID: shareID, source: userChannel, capabilities: capabilities))
         try await sendIO(SharePDU.synchronize(shareID: shareID, source: userChannel))
         try await sendIO(SharePDU.controlAction(SharePDU.cooperate, shareID: shareID, source: userChannel))
@@ -449,6 +456,11 @@ public actor RDPClient {
         }
         state = .finalizing
     }
+
+    /// Whether the messages that take up a desktop are on their way out, and
+    /// the parts of a text that wait until they are.
+    private var isConfirming = false
+    private var waitingForConfirm: [CheckedContinuation<Void, Never>] = []
 
     private func becameActive() async throws {
         guard state != .active, let framebuffer else { return }
@@ -659,6 +671,9 @@ public actor RDPClient {
             w.u32le(UInt32(message.count))
             w.u32le(flags)
             w.bytes(message[offset..<end])
+            while isConfirming {
+                await withCheckedContinuation { waitingForConfirm.append($0) }
+            }
             try await sendX224(MCS.sendDataRequest(user: userChannel, channel: channel, Array(w.data)))
             offset = end
         } while offset < message.count
