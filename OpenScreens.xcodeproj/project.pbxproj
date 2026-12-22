@@ -20,6 +20,7 @@
 		5484314CABCE1FAF180A0AE4 /* AppIcon.icon in Resources */ = {isa = PBXBuildFile; fileRef = 3A4A0E4A161C3C6B6A920730 /* AppIcon.icon */; };
 		7E40CB226B3C815E24C84280 /* AppIcon.icon in Resources */ = {isa = PBXBuildFile; fileRef = 3A4A0E4A161C3C6B6A920730 /* AppIcon.icon */; };
 		8E8F7CE4701B4D06C02EABCE /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = DFBFEF18A160FF6EB209740A /* PrivacyInfo.xcprivacy */; };
+		918EE7675431C6AEA9E45582 /* LibraryUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BD0DDBB5353ABF5AEDAF74F2 /* LibraryUITests.swift */; };
 		928EDC606268DA95EB82703A /* OpenScreensApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5667D7A07CC8C4897DA52F09 /* OpenScreensApp.swift */; };
 		9EFE1798ADCC729B868069E3 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 93BE105A91D0B8EA596D1134 /* Localizable.xcstrings */; };
 		A203453761CD80B71EB414DA /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 9D1B1FE9A421BC617637517E /* Assets.xcassets */; };
@@ -60,6 +61,7 @@
 		9E7349B5B05A9A64AABCEBCF /* OpenScreensApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OpenScreensApp.swift; sourceTree = "<group>"; };
 		A0937001AED5B5953955D719 /* OpenScreens iOS UITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = "OpenScreens iOS UITests.xctest"; sourceTree = BUILT_PRODUCTS_DIR; };
 		B38BF83644E851B10DD4C16D /* SessionUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionUITests.swift; sourceTree = "<group>"; };
+		BD0DDBB5353ABF5AEDAF74F2 /* LibraryUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryUITests.swift; sourceTree = "<group>"; };
 		C745C133F3E103C9B3E9DC77 /* OpenScreens iOS.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = "OpenScreens iOS.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		DFBFEF18A160FF6EB209740A /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		E2BF213BE8A90354C517D92D /* Base.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Base.xcconfig; sourceTree = "<group>"; };
@@ -171,6 +173,7 @@
 		C70807A877BC7E8BA9187A58 /* iOSUITests */ = {
 			isa = PBXGroup;
 			children = (
+				BD0DDBB5353ABF5AEDAF74F2 /* LibraryUITests.swift */,
 				B38BF83644E851B10DD4C16D /* SessionUITests.swift */,
 				89A76B607EEA613512764E6A /* SupportUITests.swift */,
 			);
@@ -340,6 +343,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				918EE7675431C6AEA9E45582 /* LibraryUITests.swift in Sources */,
 				36B09FB48D0A989126A51747 /* SessionUITests.swift in Sources */,
 				25E69CF0903B9117326BB988 /* SupportUITests.swift in Sources */,
 			);

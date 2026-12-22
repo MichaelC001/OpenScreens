@@ -4948,16 +4948,6 @@
         }
       }
     },
-    "Paste" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "粘贴"
-          }
-        }
-      }
-    },
     "Pause" : {
       "localizations" : {
         "zh-Hans" : {

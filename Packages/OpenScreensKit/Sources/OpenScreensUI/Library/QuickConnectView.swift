@@ -60,11 +60,24 @@ struct QuickConnectView: View {
                         .labelStyle(.iconOnly)
                         .buttonStyle(.plain)
                         .foregroundStyle(.tertiary)
-                    } else if let pasted = Pasteboard.string, ConnectionTarget(text: pasted) != nil {
-                        Button("Paste") {
-                            address = pasted.trimmingCharacters(in: .whitespacesAndNewlines)
+                    } else {
+                        // The system's own button. It knows whether there is
+                        // text to paste, and pressing it is leave to read it:
+                        // an app that looks for itself has the person asked
+                        // whether it may, by doing no more than opening this.
+                        PasteButton(payloadType: String.self) { pasted in
+                            address = pasted.first?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
                         }
+                        .labelStyle(.titleOnly)
+                        #if os(iOS)
+                        .buttonBorderShape(.capsule)
+                        .controlSize(.small)
+                        // Taller than the text it goes away for, which would
+                        // have the field shrink at the first letter.
+                        .padding(.vertical, -6)
+                        #else
                         .buttonStyle(.borderless)
+                        #endif
                     }
                 }
                 .padding(.horizontal, 12)
