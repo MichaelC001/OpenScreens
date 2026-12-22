@@ -124,6 +124,17 @@ struct SessionTests {
 
     // MARK: Ending
 
+    /// The stream is the app's, and so is its error when the connection is
+    /// reset rather than closed.
+    @Test(arguments: [(5, .ended(reason: 5)), (0, .connectionClosed)] as [(UInt8, RDPError)])
+    func aResetConnectionIsAClosedOne(errorInfo: UInt8, reason: RDPError) async throws {
+        struct ConnectionReset: Error {}
+        let session = try await TestSession.start()
+        try await session.server.sendShareData(.setErrorInfo, [errorInfo, 0, 0, 0])
+        await session.stream.incoming.close(with: ConnectionReset())
+        #expect(await session.events.end() == reason)
+    }
+
     /// Nothing is sent then, the goodbye included, until the connection is
     /// closed. Whoever closes the window waits for that.
     @Test func aServerThatHasStoppedReadingDoesNotKeepASessionOpen() async throws {

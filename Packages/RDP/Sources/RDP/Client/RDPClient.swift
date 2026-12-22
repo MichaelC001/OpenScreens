@@ -372,7 +372,10 @@ public actor RDPClient {
                 }
             }
         } catch {
-            var reason = error as? RDPError ?? .malformed(String(describing: error))
+            log?("receiving ended: \(error)")
+            // An error that is not the client's own is the stream's, which
+            // was lost.
+            var reason = error as? RDPError ?? .connectionClosed
             if hasGivenUp { reason = .timedOut }
             // A server that says why it is ending a session may then just
             // close the connection.

@@ -11,6 +11,8 @@ actor TestLane {
     private var writers: [CheckedContinuation<Void, Never>] = []
     private var isHeldUp = false
     private(set) var isClosed = false
+    /// What whoever still uses it once it is closed is told.
+    private var closingError: any Error = RDPError.connectionClosed
     /// How much has been written to it.
     private(set) var byteCount = 0
 
@@ -18,7 +20,7 @@ actor TestLane {
         while isHeldUp, !isClosed {
             await withCheckedContinuation { writers.append($0) }
         }
-        guard !isClosed else { throw RDPError.connectionClosed }
+        guard !isClosed else { throw closingError }
         byteCount += data.count
         chunks.append(data)
         wakeReader()
@@ -26,7 +28,7 @@ actor TestLane {
 
     func read(upTo maxCount: Int) async throws -> Data {
         while chunks.isEmpty {
-            guard !isClosed else { throw RDPError.connectionClosed }
+            guard !isClosed else { throw closingError }
             await withCheckedContinuation { reader = $0 }
         }
         let first = chunks.removeFirst()
@@ -44,7 +46,8 @@ actor TestLane {
         wakeWriters()
     }
 
-    func close() {
+    func close(with error: any Error = RDPError.connectionClosed) {
+        if !isClosed { closingError = error }
         isClosed = true
         wakeReader()
         wakeWriters()
