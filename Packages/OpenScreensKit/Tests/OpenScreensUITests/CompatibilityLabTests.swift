@@ -20,6 +20,13 @@ nonisolated enum CompatibilityLab {
     static let password = "secret12"
     static let user = "demo"
     static let userPassword = "demo-secret"
+    /// Whether to measure how fast a session is as well, which takes a while
+    /// and says nothing about whether it works.
+    static let measuresSpeed = ProcessInfo.processInfo.environment["OPENSCREENS_COMPAT_LAB_SPEED"] != nil
+    /// How much passes the narrowest place between here and there when the
+    /// speed is measured. As much as there is, if it is not set.
+    static let megabitsPerSecond = ProcessInfo.processInfo.environment["OPENSCREENS_COMPAT_LAB_MEGABITS"]
+        .flatMap(Double.init)
 
     /// What a server shares, which decides how to look at it from inside.
     enum Desktop: Sendable {
@@ -470,6 +477,58 @@ struct CompatibilityLabTests {
         #expect(known)
         let expected = server.encryption ?? "Screen not encrypted"
         #expect(session.statistics?.encryption == expected)
+    }
+
+    /// How often text that keeps changing arrives from a server that is far
+    /// away, by how many milliseconds it takes to get there and back. It
+    /// prints what it measures, for `docs/PERFORMANCE.md`, and only expects
+    /// that something came: how much depends on the Mac it runs on.
+    ///
+    /// `scripts/compat-lab/lab.sh speed` runs it.
+    @Test(.enabled(if: CompatibilityLab.measuresSpeed), arguments: CompatibilityLab.servers, [50, 100])
+    func movingTextFromFarAway(_ server: Server, milliseconds: Int) async throws {
+        let relay = try await FarAwayRelay(
+            to: server.port, roundTrip: .milliseconds(milliseconds),
+            megabitsPerSecond: CompatibilityLab.megabitsPerSecond)
+        defer { relay.stop() }
+        for (what, isWholeScreen) in [("a window of text", false), ("a whole screen", true)] {
+            let terminal = switch server.desktop {
+            case .x11:
+                "xterm -title moving -fa Monospace -fs 11 -geometry \(isWholeScreen ? "160x50" : "80x24")+0+0 -e moving-text.sh"
+            case .wayland:
+                // The lab's desktop makes a window of every terminal that
+                // goes by its usual name.
+                "foot --title=moving \(isWholeScreen ? "--app-id=whole-screen --fullscreen " : "")moving-text.sh"
+            }
+            CompatibilityLab.run(server.desktop, "nohup \(terminal) >/dev/null 2>&1 &")
+            defer { CompatibilityLab.run(server.desktop, "pkill -f '[m]oving-text.sh'") }
+
+            var distant = server
+            distant.port = relay.port
+            let (session, model) = try open(distant)
+            defer { model.sessions.close(session) }
+            _ = await connect(session)
+            guard session.phase == .connected else {
+                Issue.record("\(session.phase)")
+                return
+            }
+            #expect(await waitUntil { session.screenshot() != nil })
+            // A server takes a moment to find out what the way can carry.
+            try await Task.sleep(for: .seconds(2))
+            let before = try #require(await session.engine.currentStatistics())
+            try await Task.sleep(for: .seconds(4))
+            let after = try #require(await session.engine.currentStatistics())
+
+            let seconds = after.capturedAt.timeIntervalSince(before.capturedAt)
+            let updates = Double(
+                after.transport.framebufferUpdateCount - before.transport.framebufferUpdateCount)
+            let kilobytes = Double(
+                after.transport.framebufferBytesReceived - before.transport.framebufferBytesReceived) / 1000
+            print(String(
+                format: "lab: %@, %@, %d ms there and back: %.1f updates a second, %.0f KB each",
+                server.testDescription, what, milliseconds, updates / seconds, kilobytes / max(updates, 1)))
+            #expect(updates > 0)
+        }
     }
 
     /// Waits for the session to ask about the server's certificate or key.

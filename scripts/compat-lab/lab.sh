@@ -4,6 +4,8 @@
 #
 #   scripts/compat-lab/lab.sh up      build the image and start the servers
 #   scripts/compat-lab/lab.sh test    start them and run the tests
+#   scripts/compat-lab/lab.sh speed   start them and measure how often moving
+#                                     text arrives from a server far away
 #   scripts/compat-lab/lab.sh down    stop them
 #
 # Needs Docker, or anything that answers to `docker`.
@@ -51,11 +53,21 @@ case "${1:-}" in
             --package-path "$here/../../Packages/OpenScreensKit" \
             --filter CompatibilityLabTests "$@"
         ;;
+    speed)
+        up
+        shift
+        # One of each kind of server is enough.
+        each="${OPENSCREENS_COMPAT_LAB_PORTS:-5901,5911,5921,5931,5941}"
+        OPENSCREENS_COMPAT_LAB=1 OPENSCREENS_COMPAT_LAB_SPEED=1 \
+            OPENSCREENS_COMPAT_LAB_PORTS="$each" swift test \
+            --package-path "$here/../../Packages/OpenScreensKit" \
+            --filter CompatibilityLabTests/movingTextFromFarAway "$@" | grep -E '^lab: |✘|error:'
+        ;;
     down)
         docker stop "$name" >/dev/null 2>&1 || true
         ;;
     *)
-        sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//'
+        sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//'
         exit 64
         ;;
 esac

@@ -8,6 +8,7 @@ clipboard, how large the desktop is.
 ```sh
 scripts/compat-lab/lab.sh test     # start the servers and run the tests
 scripts/compat-lab/lab.sh up       # only start them, to connect by hand
+scripts/compat-lab/lab.sh speed    # measure how often moving text arrives
 scripts/compat-lab/lab.sh down
 ```
 
@@ -41,6 +42,12 @@ To add a server, start it in [`start.sh`](start.sh), publish its port in
 [`lab.sh`](lab.sh) and describe it in `CompatibilityLab.allServers` in
 [`CompatibilityLabTests.swift`](../../Packages/OpenScreensKit/Tests/OpenScreensUITests/CompatibilityLabTests.swift).
 Every test then runs against it.
+
+`speed` runs text that keeps changing on the desktop of one server of each
+kind, and counts how often it arrives through a relay that makes the server
+as far away as another country is: 50 and 100 milliseconds there and back.
+`OPENSCREENS_COMPAT_LAB_MEGABITS=20` has the relay pass no more than that a
+second. What came of it is in [`docs/PERFORMANCE.md`](../../docs/PERFORMANCE.md).
 
 One thing is not tested: text copied on an x11vnc desktop arriving here.
 In a display with nothing but a terminal in it x11vnc does not pass it on.

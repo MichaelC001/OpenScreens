@@ -23,6 +23,6 @@ RUN apt-get update && apt-get install -y --no-install-recommends curl \
 RUN useradd --create-home --shell /bin/bash demo \
     && echo 'demo:demo-secret' | chpasswd
 
-COPY start.sh /usr/local/bin/start.sh
-RUN chmod +x /usr/local/bin/start.sh
+COPY start.sh moving-text.sh /usr/local/bin/
+RUN chmod +x /usr/local/bin/start.sh /usr/local/bin/moving-text.sh
 ENTRYPOINT ["/usr/local/bin/start.sh"]
