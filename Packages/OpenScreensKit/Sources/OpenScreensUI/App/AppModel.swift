@@ -523,12 +523,16 @@ public final class SessionManager {
         return session
     }
 
-    public func close(_ session: RemoteSession) {
-        session.end()
+    /// - Returns: What its computer is still to be told, as
+    ///   ``RemoteSession/end()`` does.
+    @discardableResult
+    public func close(_ session: RemoteSession) -> Task<Void, Never>? {
+        let last = session.end()
         if !session.isSaved {
             credentials.deleteAll(for: session.computer.id)
         }
         sessions.removeAll { $0.id == session.id }
+        return last
     }
 
     public func closeSessions(for computerID: Computer.ID) {
@@ -537,9 +541,10 @@ public final class SessionManager {
         }
     }
 
-    public func closeAll() {
-        for session in sessions {
-            close(session)
-        }
+    /// - Returns: What their computers are still to be told. Empty when the
+    ///   app can quit at once.
+    @discardableResult
+    public func closeAll() -> [Task<Void, Never>] {
+        sessions.compactMap { close($0) }
     }
 }

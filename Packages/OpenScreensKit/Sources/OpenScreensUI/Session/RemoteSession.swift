@@ -1258,7 +1258,6 @@ public final class RemoteSession: Identifiable {
         return configuration
     }
 
-    /// Closes the connection. The session cannot be reused afterwards.
     /// Has the session counted as a use of the app, if it is connected and
     /// has not counted yet. Its user is closing it, or leaving the app with
     /// it open: on a phone most sessions are left and never closed, and a
@@ -1268,12 +1267,20 @@ public final class RemoteSession: Identifiable {
         hasCountedAsUse = countsAsUse?(Date.now.timeIntervalSince(connectedAt)) ?? false
     }
 
-    public func end() {
-        guard !hasEnded else { return }
+    /// Closes the connection. The session cannot be reused afterwards.
+    ///
+    /// - Returns: What is still to be told the computer before the connection
+    ///   goes, when there is something: to lock, or that a key is let go of.
+    ///   It takes less than a second and happens by itself, unless the app is
+    ///   gone before it is over.
+    @discardableResult
+    public func end() -> Task<Void, Never>? {
+        guard !hasEnded else { return nil }
         for id in Array(scopedFiles.keys) {
             releaseSentFiles(of: id)
         }
         var lock: (press: [KeyTransition], release: [KeyTransition])?
+        var letsGo = false
         if isConnected {
             noteUse()
             savePreviewIfWanted()
@@ -1281,7 +1288,9 @@ public final class RemoteSession: Identifiable {
             #if os(iOS)
             canvasBridge.canvas?.cancelFingers()
             #endif
-            releaseHardwareKeys()
+            let held = keyboard.releaseAll()
+            letsGo = !held.isEmpty || !pointerButtonsDown.isEmpty
+            emit(held)
             if settings.lockOnDisconnect, canSendInput, computer.kind.isApple {
                 lock = combination(keysym: Keysym.character("q"), modifiers: [.control, .command])
             }
@@ -1300,13 +1309,18 @@ public final class RemoteSession: Identifiable {
 
         guard let lock else {
             engine.disconnect()
-            return
+            guard letsGo else { return nil }
+            // The engine lets go of what is held before it closes the
+            // connection, and gives that a quarter of a second.
+            return Task {
+                try? await Task.sleep(for: .milliseconds(300))
+            }
         }
         // Control-Command-Q locks a Mac. The keys are queued behind whatever
         // else is on its way out, so the connection is kept just long enough
         // for the Mac to see the shortcut pressed and let go.
         emit(lock.press)
-        Task {
+        return Task {
             try? await Task.sleep(for: .milliseconds(120))
             self.emit(lock.release)
             try? await Task.sleep(for: .milliseconds(350))
