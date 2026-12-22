@@ -1732,6 +1732,11 @@ public final class VNCSession {
         automaticRecoveryDeclined = false
         endedByRemoteUser = false
         remoteEndReason = nil
+        // High Performance put back into the configuration since it was left
+        // is a new try, and one that can be left for Standard like the first.
+        if configuration.videoQualityMode == .adaptive {
+            highPerformanceFallbackReason = nil
+        }
         scheduleReconnect(immediate: true)
         return true
     }

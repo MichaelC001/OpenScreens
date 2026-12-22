@@ -330,6 +330,34 @@ final class SessionEndingTests: XCTestCase {
         session.disconnect()
     }
 
+    /// The same for one chosen while there was no connection. It was held to
+    /// be left already, so it failed, and failed again with every retry.
+    func testHighPerformanceChosenForARetryCanBeLeftAgain() async throws {
+        let (session, dialled) = makeSession(mode: .adaptive)
+        try await session.connect(credentials: credentials)
+        await assertEventually { session.connectionState.isConnected }
+        session.forceMediaBootstrapReconnect(reason: "a test")
+        await assertEventually { dialled.servers.count == 2 && session.connectionState.isConnected }
+        await dialled.servers.last?.leave()
+        await assertEventually { session.connectionState == .disconnected }
+
+        // Tried again as it is, it stays in Standard and still says why.
+        XCTAssertTrue(session.retryConnection())
+        XCTAssertNotNil(session.highPerformanceFallbackReason)
+        await assertEventually { dialled.servers.count == 3 && session.connectionState.isConnected }
+        await dialled.servers.last?.leave()
+        await assertEventually { session.connectionState == .disconnected }
+
+        session.configuration.videoQualityMode = .adaptive
+        XCTAssertTrue(session.retryConnection())
+        XCTAssertNil(session.highPerformanceFallbackReason)
+        await assertEventually { dialled.servers.count == 4 && session.connectionState.isConnected }
+        session.forceMediaBootstrapReconnect(reason: "a test")
+        XCTAssertEqual(session.configuration.videoQualityMode, .standard)
+        XCTAssertNotNil(session.highPerformanceFallbackReason)
+        session.disconnect()
+    }
+
     func testVideoThatCannotStartInStandardEndsWithAWayToTryAgain() async throws {
         let (session, dialled) = makeSession(mode: .fullQuality)
         try await session.connect(credentials: credentials)
