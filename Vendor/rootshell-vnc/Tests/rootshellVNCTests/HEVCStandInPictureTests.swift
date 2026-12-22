@@ -306,7 +306,50 @@ final class HEVCStandInPictureTests: XCTestCase {
         XCTAssertEqual(manager.lossStatsSnapshot.picturesWithheld, 0)
     }
 
-    // MARK: - A decoder that fails
+    // MARK: - When nothing can stand in
+
+    /// Pictures stand in for four seconds of lost ones at the most. After a
+    /// longer outage each picture that comes is made from one that is not
+    /// there, a Mac sends no other key frame, and the last picture shown
+    /// stayed on the screen until the session ended. Such a stream is noticed
+    /// and asked for again, and the new one is shown.
+    func testAStreamWhosePicturesCannotBeMadeIsAskedForAgain() throws {
+        let lost = HEVCReferenceTracker.maximumStandIns + 60
+        let stream = try encodedStream(pictures: 10 + lost + 30, width: 192, height: 128)
+        let receiver = StreamReceiver(width: 192, height: 128)
+        defer { receiver.manager.stopStream() }
+        var watch = VideoStreamWatch(coversTheStart: false)
+        var now: UInt64 = 1_000_000_000
+
+        receiver.send(stream.parameterSets, endsThePicture: false)
+        stream.pictures[..<10].forEach { receiver.send($0) }
+        receiver.waitForPictures(10)
+        XCTAssertEqual(receiver.shown, 10)
+        XCTAssertEqual(watch.observe(receiver, at: now), .none)
+
+        receiver.lose(stream.pictures[10..<(10 + lost)])
+        // The 30 that come after, over three seconds.
+        var askedAfter: UInt64?
+        for units in stream.pictures[(10 + lost)...] {
+            receiver.send(units)
+            now += 100_000_000
+            if watch.observe(receiver, at: now) == .askForNewStream {
+                askedAfter = askedAfter ?? now
+            }
+        }
+        receiver.settle()
+        XCTAssertEqual(receiver.manager.decodeProgress.arrivedPictureCount, 40)
+        XCTAssertEqual(receiver.shown, 10, "nothing that came after the outage can be shown")
+        let asked = try XCTUnwrap(askedAfter, "the stream is asked for again")
+        XCTAssertEqual(Double(asked - 1_000_000_000) / 1e9, 2.1, accuracy: 0.11)
+
+        // The new stream starts with a key frame.
+        receiver.manager.prepareForStreamReconfiguration(mediaGeneration: 2)
+        receiver.send(stream.parameterSets, endsThePicture: false)
+        stream.pictures[..<10].forEach { receiver.send($0) }
+        receiver.waitForPictures(20)
+        XCTAssertEqual(receiver.shown, 20)
+    }
 
     /// A decoder can fail to be made: an iPhone keeps its decoder from an app
     /// that is not in front. The one before was given up by then, and without
@@ -593,9 +636,25 @@ private final class StreamReceiver: @unchecked Sendable {
         }
     }
 
+    func lose(_ pictures: ArraySlice<[Data]>) {
+        sequence &+= UInt16(pictures.reduce(0) { $0 + $1.count })
+    }
+
     func waitForPictures(_ count: Int) {
         let deadline = Date(timeIntervalSinceNow: 5)
         while shown < count, Date() < deadline { Thread.sleep(forTimeInterval: 0.005) }
+    }
+
+    /// Long enough for a picture that is going to be shown to have been.
+    func settle() { Thread.sleep(forTimeInterval: 0.2) }
+}
+
+private extension VideoStreamWatch {
+    mutating func observe(_ receiver: StreamReceiver, at now: UInt64) -> Action {
+        let progress = receiver.manager.decodeProgress
+        return observe(
+            arrived: progress.arrivedPictureCount, submitted: progress.submittedFrameCount,
+            shown: UInt64(receiver.shown), nowNanos: now)
     }
 }
 

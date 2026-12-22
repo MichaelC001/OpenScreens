@@ -1388,6 +1388,10 @@ public final class VNCSession {
     /// decodable stream on this connection at all.
     private static let maximumConsecutiveMediaStreamRestarts = 1
     private var consecutiveMediaStreamRestarts = 0
+    /// Asking for the video again, while it lasts. See
+    /// ``replaceStream(of:shownPictures:reason:)``.
+    @ObservationIgnored
+    private var streamReplacementTask: Task<Void, Never>?
 
     /// Set when automatic recovery gave up on purpose rather than running out
     /// of road: a non-retryable error, an exhausted media-bootstrap cap, or a
@@ -3383,6 +3387,8 @@ public final class VNCSession {
         eventTask = nil
         remoteDisplayResizeTask?.cancel()
         remoteDisplayResizeTask = nil
+        streamReplacementTask?.cancel()
+        streamReplacementTask = nil
         lastRequestedClientDisplaySize = nil
         invalidateInputQueue()
         fileTransfers.transportDidEnd()
@@ -4221,6 +4227,85 @@ public final class VNCSession {
             "Media bootstrap healthy after \(consecutiveMediaBootstrapReconnects) "
                 + "forced reconnect(s); clearing the escalation count")
         consecutiveMediaBootstrapReconnects = 0
+    }
+
+    /// Watches one display's pictures for as long as its stream lasts, and
+    /// sets it going again when they come and are not shown.
+    ///
+    /// A still desktop sends no pictures, so silence by itself is no fault.
+    private func watchDecoding(
+        of manager: VideoStreamManager,
+        shownPictures: DecodedBandTracker,
+        streamGeneration: UInt64,
+        coversTheStart: Bool
+    ) {
+        let queue = mediaQueue
+        Task { [weak self, weak manager] in
+            var watch = VideoStreamWatch(coversTheStart: coversTheStart)
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(250))
+                guard let self, let manager, manager.isStreamActive else { return }
+                let progress = manager.decodeProgress
+                guard progress.streamGeneration == streamGeneration else { return }
+                // Loss recovery can withhold dependent pictures on purpose
+                // until a key frame comes, and an app that has been put away
+                // may not be let decode at all.
+                guard !manager.hasGatedBands, !suspendsDisplayPresentation else {
+                    watch.startAgain()
+                    continue
+                }
+                switch watch.observe(
+                    arrived: progress.arrivedPictureCount,
+                    submitted: progress.submittedFrameCount,
+                    shown: shownPictures.frameCount,
+                    nowNanos: DispatchTime.now().uptimeNanoseconds) {
+                case .none:
+                    break
+                case .rebuildDecoder:
+                    logger.warning("Decode-output stall while compressed frames continue; "
+                        + "rebuilding decoder in media session")
+                    let transport = transportSession
+                    queue.async {
+                        guard manager.recoverDecoderAfterOutputStall() else { return }
+                        Task { await transport?.requestVideoKeyframe() }
+                    }
+                case .askForNewStream:
+                    replaceStream(
+                        of: manager, shownPictures: shownPictures,
+                        reason: "pictures come and none can be shown")
+                }
+            }
+        }
+    }
+
+    /// Asks for the video again on the connection there is, and connects
+    /// again when nothing comes of that.
+    private func replaceStream(
+        of manager: VideoStreamManager,
+        shownPictures: DecodedBandTracker,
+        reason: String
+    ) {
+        // With two displays on one network, both lose their pictures at once.
+        // One new stream serves both.
+        guard connectionState.isConnected, isHighPerformanceMode,
+              reconnectTask == nil, streamReplacementTask == nil else { return }
+        let mediaGeneration = manager.currentMediaGeneration
+        let shownBefore = shownPictures.frameCount
+        streamReplacementTask = Task { [weak self, weak manager] in
+            defer { if !Task.isCancelled { self?.streamReplacementTask = nil } }
+            if self?.requestMediaStreamRestart(reason: reason) == true {
+                for _ in 1...20 {
+                    try? await Task.sleep(for: .milliseconds(250))
+                    guard !Task.isCancelled, let manager, manager.isStreamActive else { return }
+                    // A new stream is watched over by its own watchdog, and
+                    // one that shows pictures again needs none.
+                    if manager.currentMediaGeneration != mediaGeneration
+                        || shownPictures.frameCount > shownBefore { return }
+                }
+            }
+            guard !Task.isCancelled else { return }
+            self?.forceMediaBootstrapReconnect(reason: reason)
+        }
     }
 
     /// Re-request the media stream on the connection we already have.
@@ -5413,47 +5498,15 @@ public final class VNCSession {
             }
         }
 
-        // Long-running decode-output watchdog. A static desktop naturally
-        // produces no decode submissions, so silence by itself is not a fault.
-        // If submitted pictures stop producing output, rebuild only the public
-        // decoder and request a fresh intra picture on the existing session.
-        if let transport = transportSession {
-            let watchdogManager = manager
-            let log = logger
-            let recoveryQueue = mediaQueue
-            Task { [weak transport, weak watchdogManager] in
-                var detector = DecodeOutputStallDetector()
-                while !Task.isCancelled {
-                    try? await Task.sleep(for: .milliseconds(250))
-                    guard let transport,
-                          let m = watchdogManager,
-                          m.isStreamActive else { return }
-                    let progress = m.decodeProgress
-                    guard progress.streamGeneration == streamGeneration else { return }
-                    // Loss recovery deliberately withholds dependent compound
-                    // pictures until the base IDR. Rebuilding the decoder here
-                    // races the FIR loop and discards every recovery picture.
-                    if m.hasGatedBands {
-                        detector = DecodeOutputStallDetector()
-                        continue
-                    }
-                    if detector.observe(
-                        submittedFrameCount: progress.submittedFrameCount,
-                        deliveredFrameCount: decodedBands.frameCount,
-                        nowNanos: DispatchTime.now().uptimeNanoseconds
-                    ) {
-                        log.warning("Decode-output stall while compressed frames continue; "
-                            + "rebuilding decoder in media session")
-                        recoveryQueue.async { [transport, m] in
-                            guard m.recoverDecoderAfterOutputStall() else {
-                                return
-                            }
-                            Task { [transport] in
-                                await transport.requestVideoKeyframe()
-                            }
-                        }
-                    }
-                }
+        if transportSession != nil {
+            watchDecoding(
+                of: manager, shownPictures: decodedBands,
+                streamGeneration: streamGeneration, coversTheStart: false)
+            if let secondaryManager, let secondaryDecodedBands {
+                watchDecoding(
+                    of: secondaryManager, shownPictures: secondaryDecodedBands,
+                    streamGeneration: secondaryManager.decodeProgress.streamGeneration,
+                    coversTheStart: true)
             }
         }
 

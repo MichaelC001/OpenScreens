@@ -154,6 +154,7 @@ public final class VideoStreamManager: @unchecked Sendable {
     /// Puts the current decoder's pictures back in the order they were
     /// given in. Replaced with the decoder.
     private var decodedFrameOrderer: DecodedFrameOrderer?
+    private var arrivedPictureCount: UInt64 = 0
     private var submittedFrameCount: UInt64 = 0
     private var decoderOutputCount: UInt64 = 0
     private var lastSubmissionNanos: UInt64 = 0
@@ -251,6 +252,11 @@ public final class VideoStreamManager: @unchecked Sendable {
     /// wedged decoder by checking whether submissions continue without output.
     public struct DecodeProgress: Sendable, Equatable {
         public let streamGeneration: UInt64
+        /// Pictures that came whole, or bands of them in a stream of
+        /// several, whether or not anything could be made of them. When this
+        /// goes on and ``decoderOutputCount`` does not, what comes is made
+        /// from pictures that are not there.
+        public let arrivedPictureCount: UInt64
         public let submittedFrameCount: UInt64
         public let decoderOutputCount: UInt64
         public let lastSubmissionNanos: UInt64
@@ -262,6 +268,7 @@ public final class VideoStreamManager: @unchecked Sendable {
         defer { lock.unlock() }
         return DecodeProgress(
             streamGeneration: streamGeneration,
+            arrivedPictureCount: arrivedPictureCount,
             submittedFrameCount: submittedFrameCount,
             decoderOutputCount: decoderOutputCount,
             lastSubmissionNanos: lastSubmissionNanos,
@@ -510,6 +517,7 @@ public final class VideoStreamManager: @unchecked Sendable {
                 case 34: handleParameterSet(nalUnit: unit.nal, type: .pps)
                 case 0...31:
                     if usesDecodingOrderNumbers {
+                        noteArrivedPicture()
                         orderedVCL.append(contentsOf:
                             enqueueAndDrainReorder([unit]).orderedAccessUnits)
                     } else {
@@ -519,6 +527,7 @@ public final class VideoStreamManager: @unchecked Sendable {
                 }
                 if !usesDecodingOrderNumbers, unit.endOfAccessUnit,
                    let complete = finishSequentialAccessUnit(ssrc: unit.ssrc) {
+                    noteArrivedPicture()
                     orderedVCL.append(complete)
                 }
             }
@@ -955,6 +964,7 @@ public final class VideoStreamManager: @unchecked Sendable {
         frameCallback = nil
         _isActive = false
         presentationTimeline.reset()
+        arrivedPictureCount = 0
         submittedFrameCount = 0
         decoderOutputCount = 0
         lastSubmissionNanos = 0
@@ -1026,6 +1036,12 @@ public final class VideoStreamManager: @unchecked Sendable {
         if earlyVCLBuffer.count < 256 {
             earlyVCLBuffer.append((nals, ssrc, timestamp, don))
         }
+    }
+
+    private func noteArrivedPicture() {
+        lock.lock()
+        arrivedPictureCount &+= 1
+        lock.unlock()
     }
 
     private func recordDecodeSubmission() {
