@@ -42,6 +42,7 @@ struct RemoteCanvasKeyboardTests {
         }
     }
 
+    private static let shift: UInt16 = 56
     private static let command: UInt16 = 55
 
     private func show() async throws -> Shown {
@@ -100,6 +101,39 @@ struct RemoteCanvasKeyboardTests {
 
         #expect(await shown.server.waitForEvents { $0.contains(.key(keysym: Keysym.controlLeft, isDown: false)) })
         #expect(SessionTesting.keys(from: shown.server) == ["+61", "-61", "+ffe3", "-ffe3"])
+    }
+
+    /// A modifier can be let go of while the connection is being made again.
+    /// That was not taken in, and the next press of it was taken for the
+    /// release, so that everything about it was the wrong way round.
+    @Test func aModifierLetGoOfWhileReconnectingIsNotTakenToBeHeld() async throws {
+        let shown = try await show()
+        defer { shown.close() }
+        try shown.flagsChanged(Self.shift, .shift)
+        #expect(await shown.server.waitForEvents { $0.contains(.key(keysym: Keysym.shiftLeft, isDown: true)) })
+
+        shown.server.clearEvents()
+        shown.server.endSessions(announced: false)
+        try #require(await SessionTesting.waitUntil {
+            if case .reconnecting = shown.session.phase { return true }
+            return false
+        })
+        try shown.flagsChanged(Self.shift, [])
+        // What was down when the connection was lost is let go of on the new
+        // one before anything else.
+        try #require(await shown.server.waitForEvents(timeout: .seconds(15)) {
+            $0.contains(.key(keysym: Keysym.shiftLeft, isDown: false))
+        })
+        try #require(await SessionTesting.waitUntil { shown.session.phase == .connected })
+        shown.server.clearEvents()
+
+        try shown.flagsChanged(Self.shift, .shift)
+        shown.canvas.keyDown(with: try shown.event(.keyDown, "A", 0, .shift))
+        shown.canvas.keyUp(with: try shown.event(.keyUp, "A", 0, .shift))
+        try shown.flagsChanged(Self.shift, [])
+
+        #expect(await shown.server.waitForEvents { $0.contains(.key(keysym: Keysym.shiftLeft, isDown: false)) })
+        #expect(SessionTesting.keys(from: shown.server) == ["+ffe1", "+41", "-41", "-ffe1"])
     }
 }
 #endif

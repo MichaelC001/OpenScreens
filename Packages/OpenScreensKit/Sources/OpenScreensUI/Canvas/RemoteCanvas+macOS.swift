@@ -651,7 +651,9 @@ public final class RemoteCanvasView: NSView {
     }
 
     public override func flagsChanged(with event: NSEvent) {
-        guard session.canSendInput else { return }
+        // Taken in whether or not the session takes input. A modifier let go
+        // of while the connection is being made again would otherwise count
+        // as held after it, and its next press as the release.
         if event.keyCode == 57 {
             session.hardwareCapsLock(isOn: event.modifierFlags.contains(.capsLock))
             return
