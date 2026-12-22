@@ -85,6 +85,11 @@ public actor TCPConnection: RFBConnection {
     private let dialRetryBackoffNanos: UInt64
     private let connectTimeoutSeconds: Int
     private let keepalive: KeepaliveSettings
+    /// The most that is taken from the socket at once. Each time costs a trip
+    /// between this and the network's thread, and with the 8 KB that come
+    /// unasked a picture of a 4K screen that is not compressed took four
+    /// thousand of them.
+    private let maximumReceiveLength: Int
 
     /// TCP keepalive tuning.
     ///
@@ -133,7 +138,8 @@ public actor TCPConnection: RFBConnection {
         maxDialAttempts: Int,
         dialRetryBackoffNanos: UInt64,
         connectTimeoutSeconds: Int,
-        keepalive: KeepaliveSettings = KeepaliveSettings()
+        keepalive: KeepaliveSettings = KeepaliveSettings(),
+        maximumReceiveLength: Int = 256 * 1024
     ) {
         self.host = host
         self.port = port
@@ -141,6 +147,7 @@ public actor TCPConnection: RFBConnection {
         self.dialRetryBackoffNanos = dialRetryBackoffNanos
         self.connectTimeoutSeconds = max(1, connectTimeoutSeconds)
         self.keepalive = keepalive
+        self.maximumReceiveLength = maximumReceiveLength
     }
 
     public func connect() async throws {
@@ -205,6 +212,7 @@ public actor TCPConnection: RFBConnection {
             // backpressure. Read only when the parser needs another chunk so
             // a paused renderer also stops draining the kernel socket.
             .channelOption(ChannelOptions.autoRead, value: false)
+            .channelOption(NIOTSChannelOptions.maximumReceiveLength, value: maximumReceiveLength)
             .channelOption(NIOTSChannelOptions.allowLocalEndpointReuse, value: true)
             .configureNWParameters { parameters in
                 parameters.serviceClass = .responsiveData
