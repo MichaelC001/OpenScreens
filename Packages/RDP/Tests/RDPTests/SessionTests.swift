@@ -66,6 +66,40 @@ struct SessionTests {
         }
     }
 
+    // MARK: Ending
+
+    /// Nothing is sent then, the goodbye included, until the connection is
+    /// closed. Whoever closes the window waits for that.
+    @Test func aServerThatHasStoppedReadingDoesNotKeepASessionOpen() async throws {
+        let session = try await TestSession.start()
+        await session.stream.outgoing.holdUp()
+        let start = ContinuousClock.now
+        await session.client.disconnect()
+        #expect(ContinuousClock.now - start < .seconds(3))
+        #expect(await comesTrue(within: .seconds(3)) { await session.stream.outgoing.isClosed })
+        await session.stream.close()
+    }
+
+    /// Text is typed at a pace Windows can follow, which takes 30 seconds for
+    /// a thousand characters.
+    @Test func textBeingTypedDoesNotKeepASessionOpen() async throws {
+        let session = try await TestSession.start()
+        let typing = Task {
+            try await session.client.send(String(repeating: "a", count: 300).unicodeScalars.flatMap {
+                [.key(keysym: $0.value, down: true, macKeyCode: nil), .key(keysym: $0.value, down: false, macKeyCode: nil)]
+            })
+        }
+        guard case .input = try await session.server.next() else {
+            Issue.record("nothing was typed")
+            return
+        }
+        let start = ContinuousClock.now
+        await session.client.disconnect()
+        #expect(ContinuousClock.now - start < .seconds(3))
+        #expect(await comesTrue(within: .seconds(3)) { await session.stream.outgoing.isClosed })
+        _ = await typing.result
+    }
+
     // MARK: Sizes
 
     @Test func aDesktopTooLargeToKeepIsRefused() async throws {

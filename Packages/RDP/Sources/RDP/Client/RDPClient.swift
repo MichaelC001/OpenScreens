@@ -724,9 +724,17 @@ public actor RDPClient {
     public func disconnect() async {
         guard !hasEnded else { return }
         if state == .active {
+            // The goodbye waits for text that is still being typed, and for
+            // ever when the server has stopped reading. Closing the connection
+            // is what lets go of it.
+            let limit = Task {
+                try await Task.sleep(for: .seconds(1))
+                finish(nil)
+            }
             try? await sendInput(keyboard.releaseAll() + mouse.releaseAll(x: lastPointer.x, y: lastPointer.y))
             // MCS Disconnect Provider Ultimatum, reason user-requested.
             try? await sendX224([0x21, 0x80])
+            limit.cancel()
         }
         finish(nil)
     }

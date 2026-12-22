@@ -242,13 +242,15 @@ actor TLSStream: RDPByteStream {
         unlock()
         if let lastSend {
             // A short while for what is queued, and no longer: a server that
-            // has stopped reading must not hold the close up.
-            await withTaskGroup(of: Void.self) { group in
-                group.addTask { _ = try? await lastSend.value }
-                group.addTask { try? await Task.sleep(for: .milliseconds(300)) }
-                await group.next()
-                group.cancelAll()
+            // has stopped reading must not hold the close up. What is stuck
+            // on its way down the stream is only let go by closing that.
+            let lower = self.lower
+            let limit = Task {
+                try await Task.sleep(for: .milliseconds(300))
+                await lower.close()
             }
+            _ = try? await lastSend.value
+            limit.cancel()
         }
         await lower.close()
     }
