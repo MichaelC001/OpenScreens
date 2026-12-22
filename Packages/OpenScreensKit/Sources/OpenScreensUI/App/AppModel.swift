@@ -44,6 +44,9 @@ public final class AppModel {
     /// and screenshots do not show anyone's actual network.
     public var sampleDiscovery: SampleDiscovery?
 
+    /// Those of the Files windows that are open.
+    @ObservationIgnored private let fileBrowsers = NSHashTable<FileBrowser>.weakObjects()
+
     @ObservationIgnored private var settingsTask: Task<Void, Never>?
     #if os(macOS)
     /// Finds and installs updates, and tells ``updates`` where they stand.
@@ -168,6 +171,23 @@ public final class AppModel {
         NSApplication.shared.activate()
         if isLocked { Task { await lock.unlock() } }
         #endif
+    }
+
+    // MARK: - Files
+
+    /// A browser of the computer's files, for a window to show and close.
+    func fileBrowser(for computer: Computer) -> FileBrowser {
+        let browser = FileBrowser(
+            computer: computer, credentials: credentials, sshKeys: sshKeys, knownHosts: knownHosts)
+        fileBrowsers.add(browser)
+        return browser
+    }
+
+    /// Ends what the Files windows are copying, as the app quits: their
+    /// windows are not told of that.
+    /// - Returns: What is left to do for it. See ``FileBrowser/close()``.
+    func closeFileBrowsers() -> [Task<Void, Never>] {
+        fileBrowsers.allObjects.compactMap { $0.close() }
     }
 
     // MARK: - Releases

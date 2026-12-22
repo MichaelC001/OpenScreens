@@ -227,6 +227,108 @@ extension SSHTests {
             }
         }
 
+        /// Files of a folder go eight at a time, and each has a hidden one
+        /// beside it that is still being written. The connection was gone
+        /// before the server had been told to remove them.
+        @Test(arguments: [true, false])
+        func closingTheWindowLeavesNoPartialFiles(asTheyAreOpened: Bool) async throws {
+            let local = try TemporaryDirectory()
+            let tree = local.file("tree")
+            try FileManager.default.createDirectory(at: tree, withIntermediateDirectories: true)
+            for number in 10..<30 {
+                try Data("\(number)".utf8).write(to: tree.appending(path: "file \(number).txt"))
+            }
+            let (opened, written) = (Tally(), Tally())
+            try await SFTPTestServer.run(script: { request in
+                switch request {
+                case .open(_, _, let flags, _) where flags.contains(.create):
+                    opened.next()
+                    // It is there at once, and the answer is still to come.
+                    return asTheyAreOpened ? .serveLate(.milliseconds(300)) : .serve
+                case .write:
+                    written.next()
+                    return .ignore
+                default:
+                    return .serve
+                }
+            }) { server in
+                let browser = try await open(server)
+                try #require(await waitUntil { isIdle(browser) })
+                browser.upload([tree])
+                try #require(await waitUntil { (asTheyAreOpened ? opened : written).value == 8 })
+                #expect(server.volume.paths.count { $0.contains("partial") } == 8)
+
+                let closing = try #require(browser.close())
+                await closing.value
+
+                #expect(server.volume.paths == ["/tree"])
+            }
+        }
+
+        /// A computer that has gone silent is not waited for.
+        @Test func closingTheWindowIsSoonOverWhateverTheComputerSays() async throws {
+            let local = try TemporaryDirectory()
+            let picked = try files(["large.mov"], in: local)
+            let isSilent = Mutex(false)
+            try await SFTPTestServer.run(script: { request in
+                isSilent.withLock { isSilent in
+                    if case .write = request { isSilent = true }
+                    return isSilent ? .ignore : .serve
+                }
+            }) { server in
+                let browser = try await open(server)
+                try #require(await waitUntil { isIdle(browser) })
+                browser.upload(picked)
+                try #require(await waitUntil { isSilent.withLock { $0 } })
+
+                let begun = ContinuousClock.now
+                await browser.close()?.value
+
+                #expect(begun.duration(to: .now) < .seconds(4))
+            }
+        }
+
+        #if os(macOS)
+        /// The app that quits does not close its windows first.
+        @Test func quittingEndsWhatTheFilesWindowsAreCopying() async throws {
+            let local = try TemporaryDirectory()
+            let picked = try files(["large.mov"], in: local)
+            try await SFTPTestServer.run(script: { request in
+                guard case .write = request else { return .serve }
+                return .ignore
+            }) { server in
+                let suite = FileManager.default.temporaryDirectory
+                    .appending(path: "OpenScreensTests-\(UUID().uuidString)").path
+                let model = AppModel(
+                    library: LibraryStore(fileURL: nil, backupsDirectory: nil),
+                    settings: AppSettings(defaults: try #require(UserDefaults(suiteName: suite))),
+                    credentials: CredentialStore(storage: InMemorySecretStorage()))
+                var computer = Computer(name: "Test", host: "127.0.0.1", kind: .other)
+                computer.ssh.isEnabled = true
+                computer.ssh.port = server.port
+                computer.ssh.username = "tester"
+                try model.credentials.setPassword("anything", for: computer.id, kind: .ssh)
+                let browser = model.fileBrowser(for: computer)
+                browser.start()
+                try #require(await waitUntil {
+                    if case .hostKey = browser.phase { return true }
+                    return false
+                })
+                browser.answerHostKey(trust: true)
+                try #require(await waitUntil { isIdle(browser) })
+                browser.upload(picked)
+                try #require(await waitUntil { server.volume.paths.count == 1 })
+
+                await withCheckedContinuation { gone in
+                    OpenScreensAppDelegate.wait(for: model.closeFileBrowsers(), atMost: 5) { gone.resume() }
+                }
+
+                #expect(server.volume.paths.isEmpty)
+                #expect(model.closeFileBrowsers().isEmpty)
+            }
+        }
+        #endif
+
         /// A server that hangs up before it was any use is not called again
         /// until the user says so, and then it is.
         @Test func aConnectionThatNeverWorkedIsLeftToTryAgain() async throws {

@@ -7,13 +7,14 @@ import AppKit
 /// and AppKit does not: it takes the windows down with the app and tells
 /// nobody. A Mac that is to be locked when the session ends has to be sent
 /// the keys for that first, and one that has been told a key is down has to
-/// be told it is not. The app stays for as long as that takes.
+/// be told it is not. Files that were being copied leave partial ones behind
+/// that are to be removed. The app stays for as long as that takes.
 public final class OpenScreensAppDelegate: NSObject, NSApplicationDelegate {
     /// The longest the app stays for it, in seconds.
     private static let patience: TimeInterval = 1
 
     public func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        let last = AppModel.shared.sessions.closeAll()
+        let last = AppModel.shared.sessions.closeAll() + AppModel.shared.closeFileBrowsers()
         guard !last.isEmpty else { return .terminateNow }
         Self.wait(for: last, atMost: Self.patience) {
             sender.reply(toApplicationShouldTerminate: true)

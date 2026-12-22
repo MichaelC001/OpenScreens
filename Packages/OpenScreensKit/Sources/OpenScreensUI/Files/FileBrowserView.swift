@@ -50,9 +50,7 @@ public struct FileBrowserView: View {
         }
         .task {
             guard browser == nil else { return }
-            let browser = FileBrowser(
-                computer: computer, credentials: model.credentials,
-                sshKeys: model.sshKeys, knownHosts: model.knownHosts)
+            let browser = model.fileBrowser(for: computer)
             self.browser = browser
             browser.start()
         }

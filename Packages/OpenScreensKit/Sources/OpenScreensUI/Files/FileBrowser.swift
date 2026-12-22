@@ -353,9 +353,19 @@ public final class FileBrowser: Identifiable {
         try? credentials.setPassword(entered.password, for: computer.id, kind: .ssh)
     }
 
+    /// How long the connection is kept after the window is closed, for the
+    /// computer to take the partial files of a copy away.
+    private static let tidyingLimit = Duration.seconds(2)
+
     /// Ends the connection. Transfers still under way are stopped.
-    public func close() {
-        guard !isClosed else { return }
+    ///
+    /// - Returns: What is left to do before the connection goes, when
+    ///   something was being copied: its partial files are to be taken away.
+    ///   That is over soon and happens by itself, unless the app is gone
+    ///   before it is.
+    @discardableResult
+    public func close() -> Task<Void, Never>? {
+        guard !isClosed else { return nil }
         isClosed = true
         answerHostKey(trust: false)
         connectTask?.cancel()
@@ -365,10 +375,28 @@ public final class FileBrowser: Identifiable {
         for index in transfers.indices where transfers[index].isActive {
             transfers[index].state = .cancelled
         }
-        let client = client
+        let (client, sftp, runner) = (client, sftp, runner)
         self.client = nil
-        sftp = nil
-        Task { await client?.close() }
+        self.sftp = nil
+        guard let client else { return nil }
+        guard let sftp, let runner else {
+            Task { await client.close() }
+            return nil
+        }
+        return Task {
+            // It goes after this long in any case, and with it whatever is
+            // waited for here.
+            let limit = Task {
+                try await Task.sleep(for: Self.tidyingLimit)
+                await client.close()
+            }
+            // A copy that is cancelled asks for its partial files to be
+            // removed, and does not wait to hear of it.
+            await runner.value
+            await sftp.finishDiscarding()
+            limit.cancel()
+            await client.close()
+        }
     }
 
     // MARK: - Folders
