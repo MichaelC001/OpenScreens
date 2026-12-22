@@ -111,10 +111,21 @@ public final class RDPSessionDriver: ForeignSessionDriver, @unchecked Sendable {
             configuration: configuration,
             dial: { RFBConnectionStream(try await context.openConnection()) },
             trust: { certificate in await Self.trust(certificate, context: context) })
-        locked {
+        let wasStopped = locked { () -> Bool in
+            guard !stopped else {
+                ended = true
+                return true
+            }
             self.client = client
             self.emit = emit
             self.startedAt = Date()
+            return false
+        }
+        guard !wasStopped else {
+            // Stopped before it began: `stop` had nobody to tell yet.
+            emit(.stateChanged(.disconnected))
+            emit(.disconnected)
+            throw VNCProtocolError.connectionClosed
         }
         #if DEBUG
         // What the client does, step by step, on standard error.
