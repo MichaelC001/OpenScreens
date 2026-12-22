@@ -77,6 +77,44 @@ struct LibraryLayoutTests {
         }
     }
 
+    /// A card with tags is taller than one without, and the pictures of a
+    /// row are to stand beside each other all the same.
+    @Test(arguments: LibraryCardSize.allCases, [false, true])
+    func theCardsOfARowStartAtTheSameHeight(_ size: LibraryCardSize, isNarrow: Bool) async throws {
+        let model = try makeModel()
+        let tagged = Computer(
+            name: "Studio", host: "studio.local", tags: ["render"], settings: .defaults(for: .mac))
+        let plain = Computer(name: "Air", host: "air.local", settings: .defaults(for: .mac))
+
+        var frames: [UUID: CGRect] = [:]
+        let grid = LazyVGrid(columns: LibraryGrid.columns(size, isNarrow: isNarrow)) {
+            ForEach([tagged, plain]) { computer in
+                ComputerCard(computer: computer, isCompact: size == .compact)
+                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: {
+                        frames[computer.id] = $0
+                    }
+            }
+        }
+        let host = NSHostingView(rootView: grid.environment(model).frame(width: 480, height: 400))
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 480, height: 400),
+            styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        defer { window.close() }
+
+        let deadline = ContinuousClock.now + .seconds(10)
+        while frames.count < 2, ContinuousClock.now < deadline {
+            window.layoutIfNeeded()
+            try await Task.sleep(for: .milliseconds(25))
+        }
+        let first = try #require(frames[tagged.id])
+        let second = try #require(frames[plain.id])
+        #expect(second.minX > first.minX, "the two are not beside each other")
+        #expect(first.height > second.height + 5, "tags no longer make a card taller")
+        #expect(abs(first.minY - second.minY) < 0.5, "one starts at \(first.minY), the other at \(second.minY)")
+    }
+
     /// The library in a window of the smallest size the app allows, and the
     /// split view it is made of once SwiftUI has built it.
     private func makeWindow(

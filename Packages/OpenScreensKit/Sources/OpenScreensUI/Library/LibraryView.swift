@@ -367,18 +367,8 @@ public struct LibraryView: View {
         }
     }
 
-    /// Two columns on a phone, as many as fit comfortably everywhere else.
     private var gridColumns: [GridItem] {
-        switch model.settings.libraryCardSize {
-        case .regular:
-            sizeClass == .compact
-                ? [GridItem(.adaptive(minimum: 150, maximum: 260), spacing: 10)]
-                : [GridItem(.adaptive(minimum: 210, maximum: 340), spacing: 12)]
-        case .compact:
-            sizeClass == .compact
-                ? [GridItem(.adaptive(minimum: 125, maximum: 185), spacing: 8)]
-                : [GridItem(.adaptive(minimum: 150, maximum: 220), spacing: 8)]
-        }
+        LibraryGrid.columns(model.settings.libraryCardSize, isNarrow: sizeClass == .compact)
     }
 
     private func list(_ computers: [Computer]) -> some View {

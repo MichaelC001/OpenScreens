@@ -151,9 +151,7 @@ private struct DiscoveredList: View {
     }
 
     private var columns: [GridItem] {
-        sizeClass == .compact
-            ? [GridItem(.adaptive(minimum: 150, maximum: 260), spacing: 10)]
-            : [GridItem(.adaptive(minimum: 210, maximum: 340), spacing: 12)]
+        LibraryGrid.columns(.regular, isNarrow: sizeClass == .compact)
     }
 
     private func connect(_ computer: DiscoveredComputer) {
