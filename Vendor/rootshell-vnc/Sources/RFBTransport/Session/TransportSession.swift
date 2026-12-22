@@ -3492,7 +3492,7 @@ public actor TransportSession {
         }
 
         let compressed = try await readControlChannel(exactly: compressedLength)
-        decodeApplePackedClipboard(
+        await decodeApplePackedClipboard(
             compressed,
             uncompressedLength: uncompressedLength)
     }
@@ -3570,11 +3570,16 @@ public actor TransportSession {
     private func decodeApplePackedClipboard(
         _ compressed: Data,
         uncompressedLength: Int
-    ) {
+    ) async {
         do {
-            let content = try AppleClipboardProtocol.unpackContent(
-                compressed: compressed,
-                uncompressedSize: uncompressedLength)
+            // A picture takes a quarter of a second to unpack, during which
+            // keys and the pointer would wait. Whoever reads the messages
+            // waits, so they stay in order.
+            let content = try await Task.detached(priority: .userInitiated) {
+                try AppleClipboardProtocol.unpackContent(
+                    compressed: compressed,
+                    uncompressedSize: uncompressedLength)
+            }.value
             if content.isEmpty {
                 log.debug("Apple clipboard contained no supported flavor")
             } else {
@@ -3598,7 +3603,10 @@ public actor TransportSession {
     private func handleExtendedClipboard(_ payload: Data) async {
         typealias Extended = ExtendedClipboardProtocol
         do {
-            switch try Extended.parse(payload) {
+            let message = try await Task.detached(priority: .userInitiated) {
+                try Extended.parse(payload)
+            }.value
+            switch message {
             case .caps(let formats, let actions, let sizes):
                 extendedClipboard = ExtendedClipboardState(
                     serverFormats: formats,
@@ -3618,7 +3626,9 @@ public actor TransportSession {
                 }
 
             case .provide(let provided):
-                let content = Extended.decode(provided)
+                let content = await Task.detached(priority: .userInitiated) {
+                    Extended.decode(provided)
+                }.value
                 if !content.isEmpty {
                     continuation?.yield(.clipboardContent(content))
                 }
@@ -4990,7 +5000,7 @@ public actor TransportSession {
             case 3:
                 guard try drainAppleDecryptedServerCutText() else { return }
             case AppleClipboardProtocol.packedScrapMessageType:
-                guard try drainAppleDecryptedPackedClipboard() else { return }
+                guard try await drainAppleDecryptedPackedClipboard() else { return }
             case AppleFileTransferProtocol.uploadRequestMessageType,
                  AppleFileTransferProtocol.dragMessageType,
                  AppleFileTransferProtocol.fileCopyMessageType:
@@ -5326,7 +5336,7 @@ public actor TransportSession {
         return true
     }
 
-    private func drainAppleDecryptedPackedClipboard() throws -> Bool {
+    private func drainAppleDecryptedPackedClipboard() async throws -> Bool {
         let base = appleDecryptedRFBBuffer.startIndex
         let headerSize = AppleClipboardProtocol.packedScrapHeaderSize
         guard base + headerSize <= appleDecryptedRFBBuffer.endIndex else {
@@ -5352,7 +5362,7 @@ public actor TransportSession {
         let compressed = Data(appleDecryptedRFBBuffer[
             base + headerSize..<messageEnd])
         appleDecryptedRFBBuffer.removeSubrange(base..<messageEnd)
-        decodeApplePackedClipboard(
+        await decodeApplePackedClipboard(
             compressed,
             uncompressedLength: uncompressedLength)
         return true
