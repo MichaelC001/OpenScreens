@@ -706,11 +706,16 @@ public final class RemoteSession: Identifiable {
         start()
     }
 
-    /// A fitted Mac display needs the canvas measurement before the first
-    /// media negotiation. An external display can attach after the phone view.
+    /// A desktop that is made to fit needs the canvas measurement before the
+    /// connection asks for it: a Mac's before the first media negotiation,
+    /// and Windows' as the session starts, or it is made twice. An external
+    /// display can attach after the phone view.
     func startWhenCanvasIsReady() async {
         guard !wasStarted else { return }
-        if computer.kind.isApple, settings.quality == .highPerformance, settings.resolution == .matchWindow {
+        // A Mac in Standard shows the display it has.
+        let fitsTheDesktop = settings.resolution == .matchWindow
+            && (!computer.kind.isApple || settings.quality == .highPerformance)
+        if fitsTheDesktop {
             let deadline = ContinuousClock.now + .milliseconds(600)
             while lastViewSize == .zero, .now < deadline {
                 guard !Task.isCancelled, !wasStarted, !hasEnded else { return }

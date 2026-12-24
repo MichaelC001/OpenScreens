@@ -86,6 +86,26 @@ struct SessionEndToEndTests {
         #expect(session.lastRequestedViewSize == first)
     }
 
+    /// The app opened straight into a session has more to do first than one
+    /// that was open already, and Windows made its desktop of any size then.
+    @Test func aDesktopThatIsMadeToFitIsWaitedForLongerThanALayoutTakes() async throws {
+        let (session, server, model) = try await makeSession {
+            $0.kind = .windows
+            $0.remoteProtocol = .rdp
+        }
+        defer {
+            model.sessions.close(session)
+            server.stop()
+        }
+        let start = ContinuousClock.now
+        await session.startWhenCanvasIsReady()
+        #expect(ContinuousClock.now - start >= .milliseconds(600))
+        guard case .awaitingCredentials = session.phase else {
+            Issue.record("Expected sign-in without a canvas, got \(session.phase)")
+            return
+        }
+    }
+
     @Test func cancelledCanvasWaitLeavesStartupToTheNextViewEvenWithoutASize() async throws {
         let (session, server, model) = try await makeSession {
             $0.kind = .mac
