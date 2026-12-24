@@ -3,6 +3,51 @@
 Notable changes to OpenScreens. Versions follow
 [Semantic Versioning](https://semver.org).
 
+## 1.9.0
+
+- **A Windows PC's sound, and your voice there.** Over Remote Desktop, what
+  Windows plays now comes out of your Mac, iPhone or iPad, or out of the PC,
+  or nowhere, as the PC's settings here say. Turn the microphone on for a
+  PC, and Teams, Zoom or whatever else runs there has it as a recording
+  device. They hear it while they record and at no other time, and both ways
+  work at once. Windows sends the sound compressed, 23 ms at a time, and
+  about 60 ms of it wait here, more for a while after the network has
+  faltered. Asked for by choodique in #32. Tried with Windows 11 and with
+  xrdp by playing tones and recording them, which came through whole, and
+  with calls over WebRTC in Edge on Windows 11: both sides could talk at
+  once, and a tone was back 0.17 s after it was sent, with no network in
+  between. A real microphone, Teams and Zoom have not been tried.
+- **Your folders as drives on a Windows PC.** Folders chosen in a PC's
+  settings are drives under its This PC, to read and write or only to read,
+  and can be added, taken away and made read only while you are connected.
+  File Explorer and programs open, copy, rename and delete in them as on any
+  disk, and files keep their dates. The PC gets at nothing outside of them:
+  no name leads up and out, and no symbolic link is followed. Which folders
+  a computer has stays on this device, not in iCloud and not in an exported
+  library. Asked for by chris-20 in #34. Tried with File Explorer and
+  programs of Windows 11, on copies that were the same afterwards, and with
+  xrdp.
+- **The same in the app for Linux.** It plays the PC's sound, lends it the
+  microphone once you turn that on, and shares folders with it. Sound goes
+  through PulseAudio or PipeWire. Tried on Ubuntu 24.04 with a sound card
+  and a microphone made of software, against Windows 11.
+- **An iPad's keyboard sends its shortcuts there.** ⌘F, ⌥⌘F, ⌘G, ⇧⌘G, ⌘E,
+  ⌃⌘S and the ones for spelling went to the menus iPadOS gives every app,
+  and now go to the other computer. iPadOS gives no app ⌘Tab, ⌘Space, ⌘Q,
+  ⌘H, ⌘M, ⌥⌘D and those for screenshots. For them there is Use ⌥ as ⌘ in a
+  computer's settings, which makes the left or the right ⌥ the ⌘ of the
+  other computer: ⌥Tab is its app switcher then, and ⌥Q quits. Reported by
+  neilio in #49. Found and tried in the Simulator with iPadOS 27.2, not with
+  a keyboard on an iPad.
+- **Reconnect** starts a session afresh in the same window. It is in the
+  session's menus, and ⌃⌥⌘R on a Mac. In High Performance a Mac sends a
+  whole picture only as a session begins, so this is what clears a part of
+  the screen that lost packets have left wrong, as GuiNah describes in #37.
+- **A desktop that fits from the start.** The desktop of a Windows PC, or of
+  a VNC server that makes one to fit, had another size than the window until
+  the window changed, when its size was only known while the session was
+  being connected.
+
 ## 1.8.0
 
 - **HDR for High Performance sessions with a Mac.** With HDR turned on in a

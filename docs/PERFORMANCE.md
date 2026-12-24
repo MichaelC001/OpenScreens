@@ -186,7 +186,8 @@ something did, the pictures after it carry the difference forward until
 the Mac redraws that part, and at four losses a second it never catches
 up. A desktop where little moves keeps little of it. What would set it
 right is the recovery Apple's own viewer gets from the Mac, which answers
-feedback this app does not yet send.
+feedback this app does not yet send. Until then a session that starts
+afresh does, with a key frame first: **Reconnect** in its menus, since 1.9.0.
 
 **Pictures shown at the pace they were taken** were tried as well, and are
 not on. A Mac stamps each picture with when it took it, exactly 20 ms apart
@@ -315,6 +316,26 @@ same Mac as the server:
 | Memory at its highest | 104 MB and 59 MB | 35 MB and 31 MB |
 
 1.7.1 kept what it had received for as long as the session ran.
+
+## Sound, over Remote Desktop
+
+Whether one can talk through a session is decided by how long sound takes.
+A small client on a Mac gave a tone of 40 ms every second for its
+microphone. Edge, on a Windows 11 (24H2) virtual machine on the same Mac,
+recorded it and held a call with itself over WebRTC, and the client wrote
+down when each tone came back:
+
+| How Windows sends its sound | There and back |
+|---|---|
+| AAC, in packets of 23 ms, as the app takes it | 0.16 to 0.17 s |
+| Samples as they are, in pieces of 186 ms | 0.30 s |
+
+With AAC no packet of the call was lost and nothing had to be made up. Two
+voices at once, with what a browser does against echo and noise left on, came
+through whole both ways. The app adds about 60 ms that wait here for a
+network that falters, and a loudspeaker and a microphone take their time as
+well. None of that is in the table, and neither is a network, as both ends
+were one computer.
 
 ## What was not measured
 

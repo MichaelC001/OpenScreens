@@ -7,6 +7,7 @@ package's scenes.
 ```
 Apps/
   macOS/, iOS/           @main, Info.plist, entitlements
+  Linux/                 The app for Linux, a preview: GTK 4 over Packages/RDP
   Shared/                Assets, App Intents
   iOSUITests/            Interface tests that drive the app with touches
 Packages/OpenScreensKit/
@@ -73,7 +74,8 @@ too. Given a byte stream, it negotiates, starts TLS on it, signs in with
 CredSSP and NTLMv2, joins the MCS channels, exchanges capabilities and
 keeps the desktop as a framebuffer, decoding the planar and interleaved
 bitmaps Windows sends. It turns key and pointer events into RDP's input,
-and carries the clipboard and display-control channels.
+and carries the channels for the clipboard, display control, sound, the
+microphone and folders.
 
 It reaches the app through the engine. A `TransportSession` can run a
 `ForeignSessionDriver` in place of its own RFB handshake and message loop,
@@ -92,6 +94,46 @@ together get one another's character, so they are kept 30 ms apart from
 the keys around them. And a server that is going to end a session says
 why first; the client passes that on, and the engine does not reconnect
 to a session someone ended on purpose.
+
+## Sound, the microphone and folders over Remote Desktop
+
+What of this device a session may use is handed to the client as
+`RDPDevices`: something that plays, something that records, and folders by
+name and path. The client speaks the protocol and knows nothing of
+loudspeakers. On Apple's systems `SessionAudio` in Core plays and records,
+and on Linux the app's `Sound.swift` does, over PulseAudio.
+`RDPSessionDevices` belongs to the session and outlives its connections, so
+that a reconnect goes on with what there was.
+
+**Sound** comes on the static channel `rdpsnd` or on the dynamic
+`AUDIO_PLAYBACK_DVC`, whichever the server likes, and as AAC where it can be
+decoded: Windows sends that in packets of 23 ms, and samples as they are in
+pieces of 186. `RDPSoundBuffer` stands between the network, which brings it
+in fits and starts, and the loudspeaker. As much waits there as the
+connection has shown to need. Neither side waits for the other or takes
+memory, so the thread that feeds the loudspeaker may read from it. Two
+clocks are never quite the same, and what gathers through that is made up
+for by playing half a percent faster for a while.
+
+**The microphone** is opened when a program there begins to record and
+closed when none does any more. The user is asked for it where they turn it
+on, in the settings, and not in the middle of the first call.
+
+**A folder** is a drive to the server, by [MS-RDPEFS]. Every request names a
+file by a path from another computer, so `FolderTree` looks each part of it
+up by itself, within the folder it has found before, by its descriptor and
+without following a symbolic link. `..` is not a name. Nothing outside can be
+reached that way, whatever is moved about here meanwhile, and links are not
+shown at all. A drive that is to be read only refuses in one place all that
+would change something. The folders are kept in a file beside the library
+and not in it: a path here means nothing on the user's other devices.
+
+What Windows does here is not all in the specification. A drive's name in
+full is read as UTF-8 and not as UTF-16. An answer about a folder that is
+shorter than five bytes makes it let go of all drives. Neither sound nor
+folders come without the channel of the other, so both are always asked for.
+xrdp knows a drive only by seven letters, and one code for a file that is
+not there where there are two. Comments say so where it matters.
 
 ## A session, end to end
 
@@ -174,6 +216,13 @@ kinds of remote computer:
 "Key Positions" sends virtual key codes to a Mac instead and lets its layout
 decide. [apple-screen-sharing-notes.md](apple-screen-sharing-notes.md) has
 the measurements behind these rules.
+
+Some shortcuts never get to a canvas by themselves. On a Mac the app asks the
+window server for them. On an iPad UIKit takes those of the menus every app
+is given, Find's among them, before a view hears of the key, so the canvas
+names each as a `UIKeyCommand` that goes before the system. What iPadOS
+itself acts on, ⌘Tab, ⌘Space, ⌘Q, ⌘H and a few more, no app is given in any
+way: `CommandStandIn` makes one of the ⌥ keys the other computer's ⌘ instead.
 
 ## The library and sync
 

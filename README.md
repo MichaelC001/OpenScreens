@@ -27,25 +27,31 @@ No account, no subscription, and nothing of this project's between you and your 
 
 </div>
 
+- **Windows, with nothing to install.** Remote Desktop as Windows itself
+  speaks it, with every pixel as Windows drew it. New in 1.9: its sound
+  comes out here, its programs can hear your microphone, as a call needs,
+  and folders of yours are drives in its File Explorer.
+  [More](#windows-with-nothing-to-install-on-it).
+- **Linux and Raspberry Pi, over VNC.** TigerVNC, TurboVNC and wayvnc send
+  what changes as it changes. With a tenth of a second there and back, text
+  on a TigerVNC desktop comes 50 times a second.
+  [Set one up](#windows-linux-and-raspberry-pi).
+- **From Linux, too.** A preview of the app for Linux connects to Windows
+  PCs, and new in 1.9 it has their sound, the microphone and folders as
+  well. [Get it](Apps/Linux/README.md).
 - **High Performance, from a phone.** HEVC video at up to 60 frames a
   second, with the Mac's sound, on a desktop made for the screen in your
-  hand. Apple makes no Screen Sharing app for iPhone or iPad. New in 1.8:
-  [HDR](#what-it-does).
+  hand. Apple makes no Screen Sharing app for iPhone or iPad.
 - **Smoother than Apple's own app.** Mac to Mac in Standard mode, 95 to 99%
   of the frames a Mac draws reach your screen, against 84 to 94% with
   Apple's Screen Sharing: [measured on the glass](#how-fast-it-is).
 - **A Mac's trackpad, on the glass.** New in 1.6: a pinch, a turn and a
   three-finger tap reach the Mac as its own pinch to zoom, rotate and Look
   Up. [How](#a-macs-trackpad-on-the-glass).
-- **Windows, with nothing to install.** Remote Desktop as Windows itself
-  speaks it: signed in with Network Level Authentication, and every pixel
-  as Windows drew it. New in 1.6.2: its look and scale, PC by PC.
-  [More](#windows-with-nothing-to-install-on-it).
-- **Linux and Raspberry Pi, over VNC.** New in 1.8: TigerVNC, TurboVNC and
-  wayvnc send what changes as it changes, without being asked each time.
-  With a tenth of a second there and back, text on a TigerVNC desktop comes
-  50 times a second, where it came 9.
-  [Set one up](#windows-linux-and-raspberry-pi).
+- **An iPad's keyboard, for the other computer.** New in 1.9: ⌘F, ⌘G and
+  the others that went to iPadOS' own menus get there, and ⌥ can stand in
+  for the ⌘ of ⌘Tab, ⌘Space and ⌘Q, which iPadOS gives to no app.
+  [How](#what-it-does).
 - **A folding iPhone is a laptop.** Stand an iPhone Duo up half open: the
   desktop above the fold, a MacBook's keyboard and trackpad below it.
   [See it](#an-iphone-duo-stood-up-is-a-laptop).
@@ -68,7 +74,7 @@ No account, no subscription, and nothing of this project's between you and your 
 |---|---|
 | **Mac**<br><sub>macOS 15 or later</sub> | **[Download the disk image](https://github.com/burakgon/OpenScreens/releases/latest)**, open it and drag OpenScreens to Applications. Signed with a Developer ID and notarised by Apple. |
 | **iPhone&nbsp;and&nbsp;iPad**<br><sub>iOS and iPadOS 26 or later</sub> | Not on the App Store yet. Until the TestFlight beta opens, [build it yourself](#building-from-source), which needs a Mac with Xcode and nothing else. One app for iPhone, iPad and the folding iPhone Duo. |
-| **Linux**,&nbsp;a&nbsp;preview<br><sub>GTK 4.12 or later</sub> | Download `OpenScreens-<version>-linux-x86_64.tar.gz` from the [latest release](https://github.com/burakgon/OpenScreens/releases/latest), unpack it and run `./openscreens`, or `./install.sh` to add it to your applications. It does Remote Desktop to Windows PCs; VNC and Macs are not in it yet. [Its own page](Apps/Linux/README.md) says more. |
+| **Linux**,&nbsp;a&nbsp;preview<br><sub>GTK 4.12 or later</sub> | Download `OpenScreens-<version>-linux-x86_64.tar.gz` from the [latest release](https://github.com/burakgon/OpenScreens/releases/latest), unpack it and run `./openscreens`, or `./install.sh` to add it to your applications. It does Remote Desktop to Windows PCs, with sound, the microphone and shared folders; VNC and Macs are not in it yet. [Its own page](Apps/Linux/README.md) says more. |
 
 The Mac app keeps itself up to date from then on. A new version is announced
 at the top of the library with what is in it, and one click downloads it,
@@ -199,13 +205,31 @@ with your Windows account. Nothing goes on the PC.
   instead, for games.
 - **The clipboard both ways.** Text copied on either side can be pasted on
   the other.
+- **Its sound here, and your voice there.** What Windows plays comes out of
+  this device, or out of the PC, or nowhere, as the PC's settings here say.
+  Turn the microphone on for a PC, and Teams, Zoom or whatever else runs
+  there has it as a recording device: it hears you while it records, and at
+  no other time. Both work at once, and on an iPhone or iPad the system is
+  asked to keep what comes out of the loudspeaker out of the microphone.
+- **Your folders as its drives.** Choose folders in the PC's settings, and
+  Windows has each as a drive under This PC, to read and write or only to
+  read. File Explorer and programs open, copy, rename and delete there as
+  on any disk. The PC gets at what is in those folders and at nothing else
+  of yours. Add one or take it away in the middle of a session. Which
+  folders those are stays on this device.
 - **The session it should be.** Windows puts you back in the session you
   left. If you sign out, or someone else takes the session over, the app
   says so and does not barge back in.
 
 <sub>An iPad in the Simulator, connected over Remote Desktop to a Windows 11
 evaluation copy in a virtual machine. Tested against Windows 11 Enterprise
-(version 26H2), from the Mac, iPhone and iPad apps.</sub>
+(version 26H2), from the Mac, iPhone and iPad apps. Sound, the microphone and
+folders were tried with version 24H2 and with xrdp on Linux: tones, which came
+through whole both ways, and files copied in both directions with File
+Explorer, which were the same afterwards. A call over WebRTC in Edge on the PC
+[worked](docs/PERFORMANCE.md#sound-over-remote-desktop), with both sides
+talking at once. A real microphone, Teams and Zoom have not been tried yet.
+[Say how it goes](https://github.com/burakgon/OpenScreens/issues).</sub>
 
 ## An iPhone Duo, stood up, is a laptop
 
@@ -305,7 +329,7 @@ is the inner screen of the Simulator's iPhone Duo, stood up half open.</sub>
 | **Mac** | Apple's Screen Sharing, the way Apple's own app does: High Performance mode with sound, Standard and Full Quality. |
 | **Linux** | VNC. TigerVNC, x11vnc, wayvnc, TurboVNC and KDE's Desktop Sharing each run for real in the [lab](scripts/compat-lab) that comes with the project, and sessions are tested against all five. |
 | **Raspberry Pi** | VNC as Raspberry Pi OS turns it on, signed in with your user name and password on the Pi. Tried against the same server set up the same way, and not yet on a Pi itself. |
-| **Windows** | Remote Desktop, built into Windows Pro, Enterprise and Education: nothing to install. Tested against Windows 11. Or VNC, through a server installed there: TightVNC and UltraVNC are tried against Windows 11, RealVNC Server not yet. |
+| **Windows** | Remote Desktop, built into Windows Pro, Enterprise and Education: nothing to install. With sound, your microphone and your folders. Tested against Windows 11. Or VNC, through a server installed there: TightVNC and UltraVNC are tried against Windows 11, RealVNC Server not yet. |
 | **Virtual machines** | The VNC console QEMU gives a virtual machine, as Proxmox, libvirt and virt-manager show it. Keys go by their place, as from a keyboard plugged into the machine. |
 
 The app itself runs on Mac, iPhone and iPad, and, as a preview that does
@@ -395,6 +419,13 @@ to the same Macs. What OpenScreens adds:
   Password types the saved password where the cursor is.
 - On a Mac, ⌘Tab, ⌘Space and Mission Control can go to the remote computer
   as well, while the pointer is over its screen.
+- **On an iPad's keyboard**, shortcuts such as ⌘F, ⌘G and ⌥⌘F go to the
+  remote computer, and not to the menus iPadOS gives every app. A few it
+  gives to no app at all: ⌘Tab, ⌘Space, ⌘Q, ⌘H, ⌘M, ⌥⌘D and those for
+  screenshots. For them, **Use ⌥ as ⌘** in a computer's settings makes the
+  left or the right ⌥ the ⌘ of the remote computer, so that ⌥Tab is its
+  app switcher and ⌥Q quits. Found and tried in the Simulator with iPadOS
+  27.2, and not yet with a keyboard on an iPad.
 
 **Getting there**
 
@@ -444,6 +475,11 @@ to the same Macs. What OpenScreens adds:
 - **Files.** Browse the computer's folders and copy files and whole folders
   in either direction, over SFTP, with nothing to install on the other end
   beyond Remote Login or an SSH server.
+- **With a Windows PC**, its sound, your microphone and your folders, over
+  Remote Desktop: [above](#windows-with-nothing-to-install-on-it).
+- **Reconnect** starts a session afresh in the same window. In High
+  Performance a Mac sends a whole picture only then, so this is what clears
+  a part of the screen that a bad network has left wrong.
 - Live statistics: mode, size, frame rate, bitrate, loss, whether the
   picture is decoded in hardware, how the connection is protected, and
   whether it goes through Tailscale.
@@ -572,6 +608,7 @@ reach a computer from elsewhere:
 | Mac, High Performance | Encrypted | Encrypted | Encrypted (AES, with SRTP for video and sound) |
 | Mac, Standard or Full Quality | Encrypted | Encrypted | **Not encrypted** |
 | Any computer through an SSH tunnel | Encrypted | Encrypted | Encrypted |
+| Windows, over Remote Desktop | Encrypted | Encrypted | Encrypted (TLS), as are the microphone and files in shared folders |
 | VNC server with TLS or RSA-AES | Encrypted | Encrypted | Encrypted |
 | VNC server with RSA-AES for the sign-in only | Encrypted | Not encrypted | Not encrypted |
 | VNC server with a VNC password | Challenge–response | Not encrypted | Not encrypted |
@@ -680,8 +717,12 @@ is measured.
   anonymous types) or only UltraVNC's MS-Logon cannot be signed in to, and
   neither can one that wants a user name and password sent unencrypted.
   Give it a VNC password, or tunnel through SSH.
-- Over Remote Desktop there is no sound yet, no second display and no
-  files, and the picture comes as Windows' bitmaps rather than video: fast
+- iPadOS keeps ⌘Tab, ⌘Space, ⌘Q, ⌘H, ⌘M, ⌥⌘D and the screenshots for
+  itself, whatever an app asks for.
+  [Use ⌥ as ⌘](#what-it-does) is the way around it.
+- Over Remote Desktop there is no second display, no camera and no printer,
+  files go through shared folders and not through the clipboard, and the
+  picture comes as Windows' bitmaps rather than video: fast
   on a local network, heavier than it could be on a slow one. A server
   that wants Remote Desktop licensing (a Remote Desktop Services host), a
   Remote Desktop Gateway or a Connection Broker's redirection cannot be
@@ -696,8 +737,9 @@ and iPad, and on Linux as a preview.
 
 **Will there be a version for Windows, Linux or Android?** Linux has a
 start: [a preview](Apps/Linux/README.md) that connects to Windows PCs over
-Remote Desktop, built from the same client code as the other apps. VNC and
-Macs are not in it yet. Windows and Android have nothing so far: the
+Remote Desktop, with their sound, the microphone and shared folders, built
+from the same client code as the other apps. VNC and Macs are not in it
+yet. Windows and Android have nothing so far: the
 interface is SwiftUI and the picture is decoded with Apple's video
 frameworks, so each would be another app. If you want one,
 [say which](https://github.com/burakgon/OpenScreens/issues/3): that is how

@@ -18,7 +18,9 @@ credited to you in the release notes, unless you would rather it was not.
 - Anything that lets someone else read or change what OpenScreens stores:
   the library, saved passwords, SSH keys, trusted host keys.
 - Anything a malicious or compromised server can do to the device running
-  OpenScreens beyond showing a picture — crashes included.
+  OpenScreens beyond showing a picture — crashes included. That goes for a
+  file outside the folders shared with it, for a change in one it may only
+  read, and for hearing a microphone that was not turned on for it.
 - Anything that weakens a protection the app claims: accepting an SSH host
   key it should not, sending a secret where it should not go, leaving
   unencrypted what is said to be encrypted.
@@ -61,6 +63,11 @@ VNC server that uses a VNC password encrypt nothing. The app says so in its
 statistics overlay and the README says how to protect such sessions. Reports
 that these sessions can be watched on the network describe the protocol, not
 a flaw in OpenScreens.
+
+A computer that a folder is shared with can read all that is in it and, unless
+it is shared to be read only, change and delete it. A computer the microphone
+is turned on for hears it whenever a program there records. Share with
+computers you trust.
 
 ## Supported versions
 
