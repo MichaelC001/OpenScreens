@@ -891,6 +891,9 @@ struct LibraryStoreTests {
             $0.settings.scrollSpeed = 3
             $0.settings.usesNativeTouch = false
             $0.settings.prefersHDR = true
+            $0.settings.windowsSound = .off
+            $0.settings.windowsMicrophone = true
+            $0.settings.commandStandIn = .leftOption
         }
         let elsewhere = store.document
         try store.importBackup(backup, strategy: strategy)
@@ -900,6 +903,9 @@ struct LibraryStoreTests {
             #expect(settings.scrollSpeed == 1)
             #expect(settings.usesNativeTouch)
             #expect(!settings.prefersHDR)
+            #expect(settings.windowsSound == .thisDevice)
+            #expect(!settings.windowsMicrophone)
+            #expect(settings.commandStandIn == .off)
             #expect(store.groupTags(for: servers.id).isEmpty)
             // Nor does the copy another device still has bring it back.
             store.merge(elsewhere)

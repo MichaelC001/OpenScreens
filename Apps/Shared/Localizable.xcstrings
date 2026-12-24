@@ -3559,6 +3559,16 @@
         }
       }
     },
+    "Left ⌥" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "左侧⌥"
+          }
+        }
+      }
+    },
     "Let Go to Copy Here" : {
       "localizations" : {
         "zh-Hans" : {
@@ -4485,6 +4495,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "按需"
+          }
+        }
+      }
+    },
+    "On This Device" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在此设备上"
+          }
+        }
+      }
+    },
+    "On the Computer" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在远程电脑上"
           }
         }
       }
@@ -5785,6 +5815,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "右侧显示器"
+          }
+        }
+      }
+    },
+    "Right ⌥" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "右侧⌥"
           }
         }
       }

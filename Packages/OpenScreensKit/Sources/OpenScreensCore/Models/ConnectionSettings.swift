@@ -52,6 +52,23 @@ public struct ConnectionSettings: Codable, Hashable, Sendable {
     /// draw that much larger, so what is on it is sharp and the same size.
     public var windowsFullResolution: Bool
 
+    // These two came with 1.9.0. As with `nativeTouch` below, their keys stay
+    // absent until somebody has chosen.
+    private var rdpSound: WindowsSound?
+    private var rdpMicrophone: Bool?
+
+    /// Where the sound of a Remote Desktop session is played.
+    public var windowsSound: WindowsSound {
+        get { rdpSound ?? .thisDevice }
+        set { if newValue != windowsSound { rdpSound = newValue } }
+    }
+    /// Let programs in a Remote Desktop session record what the microphone
+    /// of this device hears.
+    public var windowsMicrophone: Bool {
+        get { rdpMicrophone ?? false }
+        set { if newValue != windowsMicrophone { rdpMicrophone = newValue } }
+    }
+
     // MARK: Sound
 
     public var remoteAudio: Bool
@@ -87,10 +104,13 @@ public struct ConnectionSettings: Codable, Hashable, Sendable {
     /// Takes over what these settings do not say and `other` do.
     /// - Returns: Whether there was anything to take over.
     mutating func fillGaps(from other: ConnectionSettings) -> Bool {
-        let before = (nativeTouch, hdr)
+        let before = (nativeTouch, hdr, rdpSound, rdpMicrophone, standInForCommand)
         nativeTouch = nativeTouch ?? other.nativeTouch
         hdr = hdr ?? other.hdr
-        return (nativeTouch, hdr) != before
+        rdpSound = rdpSound ?? other.rdpSound
+        rdpMicrophone = rdpMicrophone ?? other.rdpMicrophone
+        standInForCommand = standInForCommand ?? other.standInForCommand
+        return (nativeTouch, hdr, rdpSound, rdpMicrophone, standInForCommand) != before
     }
 
     /// Says outright what `previous` said and these settings leave to the
@@ -99,19 +119,33 @@ public struct ConnectionSettings: Codable, Hashable, Sendable {
     mutating func answerWhat(_ previous: ConnectionSettings) {
         if nativeTouch == nil, previous.nativeTouch != nil { nativeTouch = usesNativeTouch }
         if hdr == nil, previous.hdr != nil { hdr = prefersHDR }
+        if rdpSound == nil, previous.rdpSound != nil { rdpSound = windowsSound }
+        if rdpMicrophone == nil, previous.rdpMicrophone != nil { rdpMicrophone = windowsMicrophone }
+        if standInForCommand == nil, previous.standInForCommand != nil { standInForCommand = commandStandIn }
     }
     public var naturalScrolling: Bool
     public var scrollSpeed: Double
     /// Tracking speed of the virtual pointer in trackpad mode.
     public var pointerSpeed: Double
     public var keyboardInput: KeyboardInputMode
-    /// Send the shortcuts OpenScreens' own menus would take (⌘Q, ⌘W, ⌘H…) to
-    /// the remote computer while the pointer is over its screen.
+    /// Send the shortcuts OpenScreens' own menus would take to the remote
+    /// computer. On a Mac those are ⌘Q, ⌘W, ⌘H and more, while the pointer is
+    /// over its screen; on an iPad, ⌘F, ⌘G and the like.
     public var captureSystemShortcuts: Bool
     /// Send the ones the Mac keeps for itself as well (⌘Tab, ⌘Space, Mission
     /// Control, screenshots…), on the same terms. Only a Mac can hand these
-    /// over: on an iPad, iPadOS keeps them.
+    /// over: on an iPad, iPadOS keeps them, and there is `commandStandIn`.
     public var captureSystemHotKeys: Bool
+
+    // This came with 1.9.0 as well, and its key stays absent until somebody
+    // has chosen.
+    private var standInForCommand: CommandStandIn?
+    /// The key of an iPad's or iPhone's keyboard that is ⌘ on the remote
+    /// computer, so that shortcuts work there which iPadOS lets no app have.
+    public var commandStandIn: CommandStandIn {
+        get { standInForCommand ?? .off }
+        set { if newValue != commandStandIn { standInForCommand = newValue } }
+    }
     /// What three fingers swiped over the screen do.
     public var threeFingerSwipes: ThreeFingerSwipeAction
     /// Swap ⌘ and ⌃ for computers that are not Macs.
@@ -240,6 +274,9 @@ public struct ConnectionSettings: Codable, Hashable, Sendable {
             try c.decodeIfPresent(Int.self, forKey: .windowsScale) ?? d.windowsScale)
         windowsFullResolution = try c.decodeIfPresent(Bool.self, forKey: .windowsFullResolution)
             ?? d.windowsFullResolution
+        rdpSound = try c.decodeIfPresent(WindowsSound.self, forKey: .rdpSound)
+        rdpMicrophone = try c.decodeIfPresent(Bool.self, forKey: .rdpMicrophone)
+        standInForCommand = try c.decodeIfPresent(CommandStandIn.self, forKey: .standInForCommand)
         remoteAudio = try c.decodeIfPresent(Bool.self, forKey: .remoteAudio) ?? d.remoteAudio
         syncVideoToAudio = try c.decodeIfPresent(Bool.self, forKey: .syncVideoToAudio) ?? d.syncVideoToAudio
         pictureInPicture = try c.decodeIfPresent(PictureInPictureMode.self, forKey: .pictureInPicture)
@@ -462,6 +499,30 @@ public enum QualityMode: String, Codable, CaseIterable, Identifiable, Sendable {
     public init(from decoder: any Decoder) throws {
         let raw = try decoder.singleValueContainer().decode(String.self)
         self = QualityMode(rawValue: raw) ?? .standard
+    }
+}
+
+/// Where the sound of a Remote Desktop session is played.
+public enum WindowsSound: String, Codable, CaseIterable, Identifiable, Sendable {
+    /// Here.
+    case thisDevice
+    /// Out of the loudspeakers of the computer itself.
+    case remoteComputer
+    case off
+
+    public var id: Self { self }
+
+    public var title: String {
+        switch self {
+        case .thisDevice: String(localized: "On This Device")
+        case .remoteComputer: String(localized: "On the Computer")
+        case .off: String(localized: "Off")
+        }
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let raw = try decoder.singleValueContainer().decode(String.self)
+        self = WindowsSound(rawValue: raw) ?? .thisDevice
     }
 }
 
@@ -806,6 +867,41 @@ public enum KeyboardInputMode: String, Codable, CaseIterable, Identifiable, Send
     public init(from decoder: any Decoder) throws {
         let raw = try decoder.singleValueContainer().decode(String.self)
         self = KeyboardInputMode(rawValue: raw) ?? .automatic
+    }
+}
+
+/// A key that is ⌘ on the remote computer.
+///
+/// iPadOS acts on ⌘Tab, ⌘Space, ⌘Q, ⌘H, ⌘M and ⌥⌘D itself, among others, and
+/// no app can have them. Held with another key in place of ⌘ they are nothing
+/// to iPadOS, and go to the remote computer like any other key.
+public enum CommandStandIn: String, Codable, CaseIterable, Identifiable, Sendable {
+    case off
+    case leftOption
+    case rightOption
+
+    public var id: Self { self }
+
+    public var title: String {
+        switch self {
+        case .off: String(localized: "Off")
+        case .leftOption: String(localized: "Left ⌥")
+        case .rightOption: String(localized: "Right ⌥")
+        }
+    }
+
+    /// The key that one on the keyboard counts as.
+    public func meaning(of key: ModifierKey) -> ModifierKey {
+        switch (self, key) {
+        case (.leftOption, .leftOption): .leftCommand
+        case (.rightOption, .rightOption): .rightCommand
+        default: key
+        }
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let raw = try decoder.singleValueContainer().decode(String.self)
+        self = CommandStandIn(rawValue: raw) ?? .off
     }
 }
 

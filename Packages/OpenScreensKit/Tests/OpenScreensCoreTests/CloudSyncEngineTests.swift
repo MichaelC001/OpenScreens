@@ -1288,7 +1288,7 @@ struct CloudSyncEngineTests {
                 let computers = library.computers.sorted { $0.name < $1.name }
                 let groups = library.groups.sorted { $0.name < $1.name }
                 counter += 1
-                switch Int.random(in: 0..<20, using: &random) {
+                switch Int.random(in: 0..<21, using: &random) {
                 case 13:
                     if let moved = library.computers.indices.randomElement(using: &random) {
                         library.move(
@@ -1316,6 +1316,14 @@ struct CloudSyncEngineTests {
                 case 19:
                     if let target = computers.randomElement(using: &random) {
                         library.update(target.id) { $0.settings.prefersHDR.toggle() }
+                    }
+                case 20:
+                    if let target = computers.randomElement(using: &random),
+                       let sound = WindowsSound.allCases.randomElement(using: &random) {
+                        library.update(target.id) {
+                            $0.settings.windowsSound = sound
+                            $0.settings.windowsMicrophone.toggle()
+                        }
                     }
                 case 18:
                     // A device on an older version hands on what it was

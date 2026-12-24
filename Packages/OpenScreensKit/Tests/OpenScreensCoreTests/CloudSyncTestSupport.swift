@@ -128,13 +128,16 @@ final class InMemoryCloudStore: KeyValueCloudStore {
 /// A computer or group as a version before 1.7.0 writes it after reading it:
 /// without the keys that version does not know, and with the date it found.
 func asWrittenBeforeGroupTags(_ record: Data, modifiedAt: Date? = nil) throws -> Data {
-    try asWritten(record, without: ["nativeTouch", "hdr", "tags"], modifiedAt: modifiedAt)
+    try asWritten(record, without: ["nativeTouch", "tags"] + cameLater, modifiedAt: modifiedAt)
 }
 
-/// The same as 1.7.1 writes it, which knows of all but HDR.
+/// The same as 1.7.1 writes it, which knows of all that came before HDR.
 func asWrittenBeforeHDR(_ record: Data, modifiedAt: Date? = nil) throws -> Data {
-    try asWritten(record, without: ["hdr"], modifiedAt: modifiedAt)
+    try asWritten(record, without: cameLater, modifiedAt: modifiedAt)
 }
+
+/// The keys of the settings that came after 1.7.1.
+private let cameLater = ["hdr", "rdpSound", "rdpMicrophone", "standInForCommand"]
 
 private func asWritten(_ record: Data, without unknown: [String], modifiedAt: Date?) throws -> Data {
     var fields = try #require(try JSONSerialization.jsonObject(with: record) as? [String: Any])

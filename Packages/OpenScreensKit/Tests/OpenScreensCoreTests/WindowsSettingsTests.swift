@@ -36,6 +36,39 @@ import Testing
         #expect(look == WindowsLook(wallpaper: false))
     }
 
+    /// Sound is played here to begin with, as Windows' own client does, and
+    /// nobody is listened to who has not asked for it. Neither is written
+    /// down as an answer until somebody has given one.
+    @Test func theSoundIsHereAndTheMicrophoneOffUntilSomebodyChooses() throws {
+        var settings = try JSONDecoder().decode(ConnectionSettings.self, from: Data("{}".utf8))
+        #expect(settings.windowsSound == .thisDevice)
+        #expect(!settings.windowsMicrophone)
+        settings.windowsSound = .thisDevice
+        settings.windowsMicrophone = false
+        #expect(try saved(settings)["rdpSound"] == nil)
+        #expect(try saved(settings)["rdpMicrophone"] == nil)
+
+        for sound in [WindowsSound.off, .remoteComputer, .thisDevice] {
+            settings.windowsSound = sound
+            settings.windowsMicrophone.toggle()
+            let kept = try JSONDecoder().decode(ConnectionSettings.self, from: JSONEncoder().encode(settings))
+            #expect(kept == settings)
+            #expect(try saved(settings)["rdpSound"] as? String == sound.rawValue)
+            #expect(try saved(settings)["rdpMicrophone"] as? Bool == settings.windowsMicrophone)
+        }
+    }
+
+    @Test func soundPlayedWhereALaterVersionPlaysItIsPlayedHere() throws {
+        let settings = try JSONDecoder().decode(
+            ConnectionSettings.self, from: Data(#"{"rdpSound":"everywhere","windowsScale":125}"#.utf8))
+        #expect(settings.windowsSound == .thisDevice)
+        #expect(settings.windowsScale == 125)
+    }
+
+    private func saved(_ settings: ConnectionSettings) throws -> [String: Any] {
+        try #require(try JSONSerialization.jsonObject(with: JSONEncoder().encode(settings)) as? [String: Any])
+    }
+
     @Test func aScaleWindowsCannotDrawAtIsBroughtWithinItsRange() throws {
         #expect(ConnectionSettings(windowsScale: 50).windowsScale == 100)
         #expect(ConnectionSettings(windowsScale: 900).windowsScale == 500)

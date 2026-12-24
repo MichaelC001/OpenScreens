@@ -338,18 +338,27 @@ struct LibraryDocumentMergeTests {
         var computer = LibraryFixtures.computer("Studio", modifiedAt: ago(100))
         computer.settings.usesNativeTouch = false
         computer.settings.prefersHDR = true
+        computer.settings.windowsSound = .remoteComputer
+        computer.settings.windowsMicrophone = true
+        computer.settings.commandStandIn = .rightOption
         var group = LibraryFixtures.group("Servers", modifiedAt: ago(100))
         group.tags = ["SQL"]
         let full = LibraryDocument(computers: [computer], groups: [group])
         let without = try asWrittenBeforeGroupTags(full, modifiedAt: ago(age))
         #expect(without.computers.first?.settings.usesNativeTouch == true)
         #expect(without.computers.first?.settings.prefersHDR == false)
+        #expect(without.computers.first?.settings.windowsSound == .thisDevice)
+        #expect(without.computers.first?.settings.windowsMicrophone == false)
+        #expect(without.computers.first?.settings.commandStandIn == .off)
         #expect(without.groups.first?.tags == [])
 
         for merged in bothWays(full, without) {
             #expect(merged.groups.first?.tags == ["SQL"])
             #expect(merged.computers.first?.settings.usesNativeTouch == false)
             #expect(merged.computers.first?.settings.prefersHDR == true)
+            #expect(merged.computers.first?.settings.windowsSound == .remoteComputer)
+            #expect(merged.computers.first?.settings.windowsMicrophone == true)
+            #expect(merged.computers.first?.settings.commandStandIn == .rightOption)
             // Later than either, so that a version which settles this
             // another way takes it over instead of putting its own back.
             #expect(try #require(merged.groups.first).modifiedAt > ago(age))
@@ -360,13 +369,15 @@ struct LibraryDocumentMergeTests {
         }
     }
 
-    /// Turning HDR off again is a change like any other, and not the same as
-    /// the copy of a 1.7.1, which says nothing about HDR.
-    @Test func hdrThatWasTurnedOffStaysOff() throws {
+    /// Turning HDR or the microphone off again is a change like any other,
+    /// and not the same as the copy of a 1.7.1, which says nothing about
+    /// either.
+    @Test(arguments: [\.prefersHDR, \.windowsMicrophone] as [WritableKeyPath<ConnectionSettings, Bool> & Sendable])
+    func whatWasTurnedOffStaysOff(setting: WritableKeyPath<ConnectionSettings, Bool> & Sendable) throws {
         var computer = LibraryFixtures.computer("Studio", modifiedAt: ago(100))
-        computer.settings.prefersHDR = true
+        computer.settings[keyPath: setting] = true
         let on = LibraryDocument(computers: [computer])
-        computer.settings.prefersHDR = false
+        computer.settings[keyPath: setting] = false
         computer.modifiedAt = ago(50)
         let off = LibraryDocument(computers: [computer])
         computer.name = "Studio Two"
@@ -375,18 +386,18 @@ struct LibraryDocumentMergeTests {
             from: asWrittenBeforeHDR(LibraryDocument.encoder().encode(computer), modifiedAt: ago(10)))])
 
         for merged in bothWays(on, off) {
-            #expect(merged.computers.first?.settings.prefersHDR == false)
+            #expect(merged.computers.first?.settings[keyPath: setting] == false)
             for again in bothWays(merged, renamed) {
                 #expect(again.computers.first?.name == "Studio Two")
-                #expect(again.computers.first?.settings.prefersHDR == false)
+                #expect(again.computers.first?.settings[keyPath: setting] == false)
                 // An old copy that turns up late has nothing to fill in.
-                #expect(merge(again, on).computers.first?.settings.prefersHDR == false)
+                #expect(merge(again, on).computers.first?.settings[keyPath: setting] == false)
             }
         }
         // Where it is still on, a rename with 1.7.1 leaves it on.
         for merged in bothWays(on, renamed) {
             #expect(merged.computers.first?.name == "Studio Two")
-            #expect(merged.computers.first?.settings.prefersHDR == true)
+            #expect(merged.computers.first?.settings[keyPath: setting] == true)
         }
     }
 
