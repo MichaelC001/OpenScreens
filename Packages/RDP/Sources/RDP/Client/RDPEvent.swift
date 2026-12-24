@@ -23,9 +23,19 @@ public enum RDPEvent: Sendable {
     case pointer(RDPPointerUpdate)
     case clipboardText(String)
     case bell
+    /// A folder that was to be shared is not.
+    case folderNotShared(RDPFolder, RDPFolderProblem)
     /// The connection ended: for the reason given, or with none when the
     /// client ended it.
     case ended(RDPError?)
+}
+
+/// Why a folder could not be shared.
+public enum RDPFolderProblem: Equatable, Sendable {
+    /// It is gone, or may not be read by this app.
+    case cannotBeOpened
+    /// The server does not take it. An administrator can have it take none.
+    case refused
 }
 
 public enum RDPPointerUpdate: Equatable, Sendable {

@@ -65,6 +65,11 @@ public enum StorageLocation {
         baseDirectory.appending(path: "TrustedServers.json")
     }
 
+    /// The folders of this device that each computer may use.
+    public static var sharedFoldersFile: URL {
+        baseDirectory.appending(path: "SharedFolders.json")
+    }
+
     /// Defaults shared with extensions when the app group is available.
     public static var defaults: UserDefaults {
         if isIsolated, let isolated = UserDefaults(suiteName: "com.burakgon.openscreens.isolated") {

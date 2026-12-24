@@ -10,6 +10,8 @@ enum ClientData {
         var name: String
         var options: UInt32
 
+        static let devices = Channel(name: "rdpdr", options: 0xC080_0000)
+        static let sound = Channel(name: "rdpsnd", options: 0xC000_0000)
         static let clipboard = Channel(name: "cliprdr", options: 0xC0A0_0000)
         static let dynamic = Channel(name: "drdynvc", options: 0xC080_0000)
     }
@@ -103,15 +105,21 @@ enum ClientData {
         static let enableWindowsKey = InfoFlags(rawValue: 0x0000_0100)
         static let logonErrors = InfoFlags(rawValue: 0x0001_0000)
         static let mouseHasWheel = InfoFlags(rawValue: 0x0002_0000)
+        static let remoteConsoleAudio = InfoFlags(rawValue: 0x0000_2000)
         static let noAudioPlayback = InfoFlags(rawValue: 0x0008_0000)
+        static let audioCapture = InfoFlags(rawValue: 0x0020_0000)
     }
 
-    static func clientInfo(configuration: RDPConfiguration, autoLogon: Bool) -> [UInt8] {
+    static func clientInfo(
+        configuration: RDPConfiguration, autoLogon: Bool, playsSound: Bool = false, recordsSound: Bool = false
+    ) -> [UInt8] {
         let account = configuration.account
         var flags: InfoFlags = [
             .mouse, .disableCtrlAltDel, .unicode, .maximizeShell, .logonNotify,
-            .enableWindowsKey, .logonErrors, .mouseHasWheel, .noAudioPlayback,
+            .enableWindowsKey, .logonErrors, .mouseHasWheel,
         ]
+        if !playsSound { flags.insert(configuration.playsSoundThere ? .remoteConsoleAudio : .noAudioPlayback) }
+        if recordsSound { flags.insert(.audioCapture) }
         if autoLogon, !configuration.password.isEmpty { flags.insert(.autoLogon) }
 
         let domain = account.domain.utf16LEBytes

@@ -418,13 +418,17 @@ struct DynamicChannelTests {
     @Test func displayControlOpensAndTakesALayout() throws {
         var channels = DynamicChannels(channel: 1005)
         // Capabilities: version 3; the answer stays at 2, without compression.
-        #expect(try channels.receive(Data([0x50, 0x00, 0x03, 0x00, 0, 0, 0, 0, 0, 0, 0, 0])) == [[0x50, 0x00, 0x02, 0x00]])
+        #expect(try channels.receive(Data([0x50, 0x00, 0x03, 0x00, 0, 0, 0, 0, 0, 0, 0, 0])) == [.reply([0x50, 0x00, 0x02, 0x00])])
         // The server creates display control on channel 3.
         let create = Data([0x10, 0x03] + Array(DynamicChannels.displayControlName.utf8) + [0])
-        #expect(try channels.receive(create) == [[0x10, 0x03, 0, 0, 0, 0]])
+        #expect(try channels.receive(create) == [
+            .reply([0x10, 0x03, 0, 0, 0, 0]), .opened(DynamicChannels.displayControlName),
+        ])
         // Another channel is turned down.
         let other = Data([0x10, 0x04] + Array("AUDIO_INPUT".utf8) + [0])
-        #expect(try channels.receive(other) == [[0x10, 0x04, 0x01, 0x00, 0x00, 0xC0]])
+        #expect(try channels.receive(other) == [
+            .reply([0x10, 0x04, 0x01, 0x00, 0x00, 0xC0]), .refused("AUDIO_INPUT"),
+        ])
 
         channels.wantLayout(width: 1441, height: 900, scalePercent: 200, deviceScale: 180)
         #expect(channels.takeLayoutMessages().isEmpty, "not until the server says what it takes")
@@ -461,7 +465,7 @@ struct DynamicChannelTests {
         // One of 4 GB is not waited for, and on a channel that is not open
         // nothing is.
         let endless: [UInt8] = [0xFF, 0xFF, 0xFF, 0xFF, 1, 2, 3]
-        #expect(throws: RDPError.malformed("a display control message of 4294967295 bytes")) {
+        #expect(throws: RDPError.malformed("a dynamic channel message of 4294967295 bytes")) {
             try channels.receive(Data([0x28, 0x03] + endless))
         }
         #expect(try channels.receive(Data([0x28, 0x09] + endless)).isEmpty)
@@ -478,5 +482,41 @@ struct DynamicChannelTests {
         try r.skip(28)
         #expect(try r.u32le() == 8192)
         #expect(try r.u32le() == 8192)
+    }
+    /// With another channel there is one to tell them apart by.
+    @Test func aChannelThatIsListenedToHandsItsMessagesOver() throws {
+        var channels = DynamicChannels(channel: 1005, listeners: ["AUDIO_INPUT"])
+        #expect(try channels.receive(Data([0x11, 0x01, 0x02] + Array("AUDIO_INPUT".utf8) + [0])) == [
+            .reply([0x11, 0x01, 0x02, 0, 0, 0, 0]), .opened("AUDIO_INPUT"),
+        ])
+        #expect(try channels.receive(Data([0x31, 0x01, 0x02, 7, 8])) == [.message("AUDIO_INPUT", Data([7, 8]))])
+        // In parts, and more in the last one than was said.
+        #expect(try channels.receive(Data([0x25, 0x01, 0x02, 4, 0, 1, 2])).isEmpty)
+        #expect(try channels.receive(Data([0x31, 0x01, 0x02, 3, 4, 5])) == [.message("AUDIO_INPUT", Data([1, 2, 3, 4]))])
+        #expect(!channels.displayControlIsOpen)
+
+        #expect(try channels.receive(Data([0x41, 0x01, 0x02])) == [.reply([0x41, 0x01, 0x02]), .closed("AUDIO_INPUT")])
+        #expect(try channels.receive(Data([0x31, 0x01, 0x02, 7, 8])).isEmpty)
+        #expect(channels.message([1, 2, 3], on: "AUDIO_INPUT").isEmpty)
+    }
+
+    /// One part takes 1,600 bytes with its header.
+    @Test(arguments: [1, 1595, 1596, 1597, 3190, 10_000])
+    func aLongMessageIsSentInParts(count: Int) throws {
+        var channels = DynamicChannels(channel: 1005, listeners: ["AUDIO_INPUT"])
+        _ = try channels.receive(Data([0x10, 0x07] + Array("AUDIO_INPUT".utf8) + [0]))
+        let message = (0..<count).map { UInt8(truncatingIfNeeded: $0) }
+        let parts = channels.message(message, on: "AUDIO_INPUT")
+        #expect(parts.allSatisfy { $0.count <= 1600 && $0[1] == 7 })
+        if parts.count == 1 {
+            #expect(parts[0].first == 0x30)
+            #expect(Array(parts[0].dropFirst(2)) == message)
+        } else {
+            #expect(count > 1590)
+            #expect(parts[0].first == 0x28)
+            #expect(Array(parts[0][2..<6]) == [UInt8(count & 0xFF), UInt8(count >> 8), 0, 0])
+            #expect(parts.dropFirst().allSatisfy { $0.first == 0x30 })
+            #expect(parts[0].dropFirst(6) + parts.dropFirst().flatMap { $0.dropFirst(2) } == message[...])
+        }
     }
 }

@@ -18,11 +18,15 @@ public struct RDPSessionOptions: Sendable, Equatable {
     public var clipboard: Bool
     /// How much of Windows' look the session keeps.
     public var look: WindowsLook
+    /// Where the sound of the session is played.
+    public var sound: WindowsSound
+    /// Programs there may record what the microphone here hears.
+    public var microphone: Bool
 
     public init(
         clientName: String, keyboardLayout: UInt32, scalePercent: Int = 100,
         keysByPosition: Bool = false, clipboard: Bool = true,
-        look: WindowsLook = WindowsLook()
+        look: WindowsLook = WindowsLook(), sound: WindowsSound = .off, microphone: Bool = false
     ) {
         self.clientName = clientName
         self.keyboardLayout = keyboardLayout
@@ -30,6 +34,8 @@ public struct RDPSessionOptions: Sendable, Equatable {
         self.keysByPosition = keysByPosition
         self.clipboard = clipboard
         self.look = look
+        self.sound = sound
+        self.microphone = microphone
     }
 }
 
@@ -43,12 +49,16 @@ public struct RDPSessionOptions: Sendable, Equatable {
 /// sends, so Windows' shadows and soft edges stay as they are.
 public final class RDPSessionDriver: ForeignSessionDriver, @unchecked Sendable {
 
-    public static func factory(options: RDPSessionOptions) -> ForeignSessionFactory {
-        { context in RDPSessionDriver(context: context, options: options) }
+    /// - Parameter devices: What of this device the session may use.
+    public static func factory(
+        options: RDPSessionOptions, devices: RDPSessionDevices = RDPSessionDevices()
+    ) -> ForeignSessionFactory {
+        { context in RDPSessionDriver(context: context, options: options, devices: devices) }
     }
 
     private let context: ForeignSessionContext
     private let options: RDPSessionOptions
+    private let devices: RDPSessionDevices
     private let lock = NSLock()
 
     // Guarded by `lock`.
@@ -71,9 +81,10 @@ public final class RDPSessionDriver: ForeignSessionDriver, @unchecked Sendable {
 
     private var pump: Task<Void, Never>?
 
-    init(context: ForeignSessionContext, options: RDPSessionOptions) {
+    init(context: ForeignSessionContext, options: RDPSessionOptions, devices: RDPSessionDevices = RDPSessionDevices()) {
         self.context = context
         self.options = options
+        self.devices = devices
     }
 
     private func locked<T>(_ body: () -> T) -> T {
@@ -105,10 +116,14 @@ public final class RDPSessionDriver: ForeignSessionDriver, @unchecked Sendable {
             animations: options.look.animations,
             visualStyles: options.look.visualStyles,
             fontSmoothing: options.look.fontSmoothing)
+        configuration.playsSoundThere = options.sound == .remoteComputer
 
         let context = self.context
         let client = RDPClient(
             configuration: configuration,
+            devices: RDPDevices(
+                player: options.sound == .thisDevice ? devices.audio.player : nil,
+                microphone: options.microphone ? devices.audio.microphone : nil),
             dial: { RFBConnectionStream(try await context.openConnection()) },
             trust: { certificate in await Self.trust(certificate, context: context) })
         let wasStopped = locked { () -> Bool in
@@ -142,6 +157,7 @@ public final class RDPSessionDriver: ForeignSessionDriver, @unchecked Sendable {
                 await self.handle(event, from: client)
             }
         }
+        await devices.use(client)
         do {
             try await client.connect()
         } catch {
@@ -212,6 +228,9 @@ public final class RDPSessionDriver: ForeignSessionDriver, @unchecked Sendable {
 
         case .bell:
             emit(.bell)
+
+        case .folderNotShared(let folder, let problem):
+            await devices.notShared(folder, problem)
 
         case .ended(let error):
             let wasStopped = locked {

@@ -61,6 +61,18 @@ public actor RDPClient {
     private(set) var channelMessages = ChannelMessages()
     private var clipboard: ClipboardChannel?
     private var dynamicChannels: DynamicChannels?
+    /// What of this device the session may use.
+    private let devices: RDPDevices
+    private var sound: [SoundRoute: SoundChannel] = [:]
+    private var microphone: MicrophoneChannel?
+    /// Hands on what the microphone hears, while a program there records.
+    private var recording: Task<Void, Never>?
+    private var deviceChannel: DeviceChannel?
+    /// The folders that are shared, by the number the server knows each by.
+    private var drives: [UInt32: (folder: RDPFolder, files: SharedFolder, shortName: String)] = [:]
+    private var lastDrive: UInt32 = 0
+    /// The folders that are to be shared.
+    private var folders: [RDPFolder]
     /// Where the client says what it is doing, step by step, for whoever is
     /// finding out why a connection does not work. Never passwords.
     private var log: (@Sendable (String) -> Void)?
@@ -79,14 +91,19 @@ public actor RDPClient {
     /// - Parameters:
     ///   - dial: Opens a byte stream to the server's RDP port. It is called
     ///     again if the server has to be tried with other TLS settings.
+    ///   - devices: What of this device the session may use: something to
+    ///     play its sound, a microphone, folders.
     ///   - trust: Asked about the server's certificate once TLS is up and
     ///     before anything secret is sent. Answering false ends the attempt.
     public init(
         configuration: RDPConfiguration,
+        devices: RDPDevices = RDPDevices(),
         dial: @escaping @Sendable () async throws -> any RDPByteStream,
         trust: @escaping @Sendable (RDPServerCertificate) async -> Bool
     ) {
         self.configuration = configuration
+        self.devices = devices
+        folders = devices.folders
         self.dial = dial
         self.trust = trust
         var continuation: AsyncStream<RDPEvent>.Continuation!
@@ -122,6 +139,7 @@ public actor RDPClient {
             // waiting for it.
             hasEnded = true
             continuation.finish()
+            letGoOfDevices()
             throw error
         }
     }
@@ -300,7 +318,10 @@ public actor RDPClient {
 
     private func connectMCS() async throws {
         continuation.yield(.phase(.startingSession))
-        var channels: [ClientData.Channel] = []
+        // A Windows server says nothing on the channel for sound without the
+        // one for devices, nor the other way round. Both are always there, so
+        // that a folder can be shared later on.
+        var channels: [ClientData.Channel] = [.devices, .sound]
         if configuration.clipboard { channels.append(.clipboard) }
         channels.append(.dynamic)
 
@@ -337,13 +358,24 @@ public actor RDPClient {
             clipboard = ClipboardChannel(channel: id)
         }
         if let id = channelIDs["drdynvc"] {
-            dynamicChannels = DynamicChannels(channel: id)
+            var listeners: Set<String> = []
+            if devices.microphone != nil { listeners.insert(MicrophoneChannel.name) }
+            if devices.player != nil { listeners.insert(SoundChannel.dynamicName) }
+            dynamicChannels = DynamicChannels(channel: id, listeners: listeners)
+        }
+        if let id = channelIDs[SoundChannel.name], devices.player != nil {
+            sound[.channel(id)] = SoundChannel()
+        }
+        if let id = channelIDs["rdpdr"] {
+            deviceChannel = DeviceChannel(channel: id, clientName: configuration.clientName)
         }
     }
 
     /// Hands over the account, and waits until the session is active.
     private func startSession() async throws {
-        try await sendIO(ClientData.clientInfo(configuration: configuration, autoLogon: true))
+        try await sendIO(ClientData.clientInfo(
+            configuration: configuration, autoLogon: true,
+            playsSound: devices.player != nil, recordsSound: devices.microphone != nil))
         receiveTask = Task { await self.receiveLoop() }
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
             if state == .active || hasEnded {
@@ -609,76 +641,326 @@ public actor RDPClient {
         var r = WireReader(data)
         let totalLength = Int(try r.u32le("a channel PDU header"))
         let flags = try r.u32le("a channel PDU header")
-        // Only these two were asked for, and only they are listened to.
-        guard channel == clipboard?.channel || channel == dynamicChannels?.channel,
+        // Only these were asked for, and only they are listened to.
+        let listened = [clipboard?.channel, dynamicChannels?.channel, deviceChannel?.channel]
+        guard listened.contains(channel) || sound[.channel(channel)] != nil,
               let message = channelMessages.add(r.rest(), total: totalLength, flags: flags, on: channel)
         else { return }
 
-        if channel == clipboard?.channel, var clipboard {
-            let (replies, text) = try clipboard.receive(message.data, isCutShort: message.isCutShort)
-            self.clipboard = clipboard
+        switch channel {
+        case clipboard?.channel:
+            let (replies, text) = try clipboard!.receive(message.data, isCutShort: message.isCutShort)
             for reply in replies { sendChannel(channel, reply, showProtocol: true) }
             if let text { continuation.yield(.clipboardText(text)) }
-        } else if channel == dynamicChannels?.channel, var dynamic = dynamicChannels {
-            let replies = try dynamic.receive(message.data)
-            dynamicChannels = dynamic
-            for reply in replies { sendChannel(channel, reply, showProtocol: false) }
+        case dynamicChannels?.channel:
+            for event in try dynamicChannels!.receive(message.data) { try handle(event) }
             flushDisplayLayout()
+        case deviceChannel?.channel:
+            guard !message.isCutShort else { break }
+            for event in try deviceChannel!.receive(message.data) { handle(event) }
+            await waitForFiles()
+            return
+        default:
+            try receiveSound(message.data, on: .channel(channel))
         }
         // A server asks for a text once and waits for it. One that asks over
         // and over would have the client keep a copy for every time.
-        while queuedBytes > 1 << 20 {
-            await withCheckedContinuation { waitingForRoom = $0 }
-        }
+        await waitForRoom(on: channel)
     }
 
     /// The last message on its way out on each channel.
     private var lastMessage: [UInt16: Task<Void, any Error>] = [:]
-    /// How much of what is on its way out still waits for its turn.
-    private(set) var queuedBytes = 0
-    /// The receive loop, while that is too much.
-    private var waitingForRoom: CheckedContinuation<Void, Never>?
+    /// How much of what is on its way out on each still waits for its turn.
+    private var queued: [UInt16: Int] = [:]
+    var queuedBytes: Int { queued.values.reduce(0, +) }
+    /// Whoever has more to send, while that is too much.
+    private var waitingForRoom: [CheckedContinuation<Void, Never>] = []
+
+    private func waitForRoom(on channel: UInt16, below limit: Int = 1 << 20) async {
+        while queued[channel, default: 0] > limit {
+            await withCheckedContinuation { waitingForRoom.append($0) }
+        }
+    }
 
     /// Sends a message on a static virtual channel once those before it have
     /// gone, as the chunks of one must not come between those of another.
     ///
-    /// Nobody waits for it. A long text takes a while to go up, and meanwhile
-    /// pictures are to be read, and keys to go between its chunks.
-    private func sendChannel(_ channel: UInt16, _ message: [UInt8], showProtocol: Bool) {
+    /// Nobody has to wait for it. A long text takes a while to go up, and
+    /// meanwhile pictures are to be read, and keys to go between its chunks.
+    @discardableResult
+    private func sendChannel(_ channel: UInt16, _ message: [UInt8], showProtocol: Bool = false) -> Task<Void, any Error> {
         let previous = lastMessage[channel]
         let size = message.count + 1024     // and what it takes to keep it
-        queuedBytes += size
-        lastMessage[channel] = Task {
+        queued[channel, default: 0] += size
+        let sending = Task {
             let before = await previous?.result
-            queuedBytes -= size
-            waitingForRoom?.resume()
-            waitingForRoom = nil
+            queued[channel]! -= size
+            let waiting = waitingForRoom
+            waitingForRoom.removeAll()
+            for sender in waiting { sender.resume() }
             // One that failed did so for good: the connection is lost, which
             // the receive loop finds out as well.
             try before?.get()
             try await sendInChunks(message, on: channel, showProtocol: showProtocol)
         }
+        lastMessage[channel] = sending
+        return sending
     }
 
     private func sendInChunks(_ message: [UInt8], on channel: UInt16, showProtocol: Bool) async throws {
         let chunkSize = Int(server.virtualChannelChunkSize)
         var offset = 0
         repeat {
-            let end = min(message.count, offset + chunkSize)
-            var flags: UInt32 = 0
-            if offset == 0 { flags |= 0x01 }
-            if end == message.count { flags |= 0x02 }
-            if showProtocol { flags |= 0x10 }
-            var w = WireWriter(capacity: end - offset + 8)
-            w.u32le(UInt32(message.count))
-            w.u32le(flags)
-            w.bytes(message[offset..<end])
+            // Several at a time, as a chunk is a tenth of what one TLS record
+            // holds. A key does not wait for more than that.
+            var chunks = Data(capacity: Self.mostTogether + chunkSize)
+            repeat {
+                let end = min(message.count, offset + chunkSize)
+                var flags: UInt32 = 0
+                if offset == 0 { flags |= 0x01 }
+                if end == message.count { flags |= 0x02 }
+                if showProtocol { flags |= 0x10 }
+                var w = WireWriter(capacity: end - offset + 8)
+                w.u32le(UInt32(message.count))
+                w.u32le(flags)
+                w.bytes(message[offset..<end])
+                chunks.append(X224.data(MCS.sendDataRequest(user: userChannel, channel: channel, Array(w.data))))
+                offset = end
+            } while offset < message.count && chunks.count + chunkSize <= Self.mostTogether
             while isConfirming {
                 await withCheckedContinuation { waitingForConfirm.append($0) }
             }
-            try await sendX224(MCS.sendDataRequest(user: userChannel, channel: channel, Array(w.data)))
-            offset = end
+            statistics.bytesSent += chunks.count
+            try await stream.send(chunks)
         } while offset < message.count
+    }
+    /// How many bytes of a long message go out in one piece.
+    private static let mostTogether = 16 << 10
+
+    // MARK: - Sound
+
+    /// The channel that sound comes on.
+    private enum SoundRoute: Hashable {
+        case channel(UInt16)
+        case dynamicChannel
+    }
+
+    private func receiveSound(_ message: Data, on route: SoundRoute) throws {
+        guard let player = devices.player, sound[route] != nil else { return }
+        for event in try sound[route]!.receive(message, canPlay: player.canPlay) {
+            switch event {
+            case .reply(let reply):
+                log?("sound: \(route): \(sound[route]!.formats.count) kinds can be played")
+                sendSound(reply, on: route)
+            case .piece(let piece):
+                statistics.soundPieces += 1
+                statistics.soundBytes += piece.data.count
+                let delay = player.play(piece.data, format: piece.format, time: piece.time)
+                let milliseconds = min(max(0, delay / .milliseconds(1)), 10_000)
+                sendSound(SoundChannel.confirm(piece, after: Int(milliseconds)), on: route)
+            case .stopped:
+                player.pause()
+            }
+        }
+    }
+
+    private func sendSound(_ message: [UInt8], on route: SoundRoute) {
+        switch route {
+        case .channel(let channel): sendChannel(channel, message)
+        case .dynamicChannel: sendDynamic(message, on: SoundChannel.dynamicName)
+        }
+    }
+
+    private func handle(_ event: DynamicChannels.Event) throws {
+        guard let channel = dynamicChannels?.channel else { return }
+        switch event {
+        case .reply(let reply):
+            sendChannel(channel, reply)
+        case .opened(MicrophoneChannel.name):
+            log?("microphone: opened")
+            microphone = MicrophoneChannel()
+        case .message(MicrophoneChannel.name, let message):
+            guard let source = devices.microphone, microphone != nil else { return }
+            for event in try microphone!.receive(message, canRecord: source.canRecord) {
+                switch event {
+                case .reply(let reply): sendDynamic(reply, on: MicrophoneChannel.name)
+                case .record(let format, let samples): record(from: source, format, samplesInPiece: samples)
+                }
+            }
+        case .closed(MicrophoneChannel.name):
+            log?("microphone: closed")
+            microphone = nil
+            endRecording()
+        case .opened(SoundChannel.dynamicName):
+            sound[.dynamicChannel] = SoundChannel()
+        case .message(SoundChannel.dynamicName, let message):
+            try receiveSound(message, on: .dynamicChannel)
+        case .closed(SoundChannel.dynamicName):
+            if sound.removeValue(forKey: .dynamicChannel) != nil { devices.player?.pause() }
+        case .refused(let name):
+            log?("dynamic channel refused: \(name)")
+        case .opened, .message, .closed:
+            break
+        }
+    }
+
+    private func sendDynamic(_ message: [UInt8], on name: String) {
+        guard let dynamicChannels else { return }
+        for part in dynamicChannels.message(message, on: name) { sendChannel(dynamicChannels.channel, part) }
+    }
+
+    /// Records until the channel is closed, or a program there wants it
+    /// another way.
+    private func record(from source: any RDPMicrophone, _ format: RDPSoundFormat, samplesInPiece: Int) {
+        log?("microphone: records \(format) in pieces of \(samplesInPiece)")
+        recording?.cancel()
+        // What cannot be sent in time is dropped, the oldest first: who
+        // listens wants to hear what is said now.
+        let mostPieces = max(4, format.samplesPerSecond / samplesInPiece / 4)
+        let (pieces, continuation) = AsyncStream.makeStream(of: Data.self, bufferingPolicy: .bufferingNewest(mostPieces))
+        recording = Task {
+            let started = await source.start(format: format, samplesInPiece: samplesInPiece) { continuation.yield($0) }
+            guard !Task.isCancelled else { return }
+            log?("microphone: \(started ? "started" : "may not record")")
+            sendDynamic(MicrophoneChannel.opened(started), on: MicrophoneChannel.name)
+            guard started else { return }
+            for await piece in pieces {
+                guard let channel = dynamicChannels?.channel, !Task.isCancelled else { return }
+                await waitForRoom(on: channel, below: 16 << 10)
+                guard !Task.isCancelled else { return }
+                statistics.recordedBytes += piece.count
+                for message in MicrophoneChannel.sound(piece) { sendDynamic(message, on: MicrophoneChannel.name) }
+            }
+        }
+    }
+
+    private func endRecording() {
+        guard let recording else { return }
+        recording.cancel()
+        self.recording = nil
+        devices.microphone?.stop()
+    }
+
+    // MARK: - Folders
+
+    private func handle(_ event: DeviceChannel.Event) {
+        guard let channel = deviceChannel?.channel else { return }
+        switch event {
+        case .reply(let reply):
+            sendChannel(channel, reply)
+        case .restarted:
+            letGoOfDrives()
+        case .ready:
+            log?("folders: the server \(deviceChannel!.takesFolders ? "takes" : "does not take") them")
+            shareFolders()
+        case .answered(let device, let status):
+            log?("folders: drive \(device) answered with \(String(status.code, radix: 16))")
+            guard status != .success, let drive = drives.removeValue(forKey: device) else { return }
+            drive.files.close()
+            continuation.yield(.folderNotShared(drive.folder, .refused))
+        case .request(let request, let device, let file, let completion):
+            // What a drive that is gone is still asked for goes unanswered.
+            guard let drive = drives[device] else { return }
+            answer(request, on: file, of: drive.files) { DeviceChannel.completion(device: device, completion: completion, $0) }
+        }
+    }
+
+    /// Shares these folders and no others, from now on.
+    public func share(_ folders: [RDPFolder]) {
+        self.folders = folders
+        guard deviceChannel?.takesDevices == true, !hasEnded else { return }
+        let gone = drives.filter { !folders.contains($0.value.folder) }
+        if let channel = deviceChannel?.channel, !gone.isEmpty {
+            sendChannel(channel, DeviceChannel.remove(gone.keys.sorted()))
+        }
+        for (device, drive) in gone {
+            drives[device] = nil
+            drive.files.close()
+        }
+        shareFolders()
+    }
+
+    /// Tells the server of the folders it does not have yet.
+    private func shareFolders() {
+        guard let deviceChannel, deviceChannel.takesDevices else { return }
+        var announced: [(device: UInt32, name: String, shortName: String)] = []
+        for folder in folders where !drives.values.contains(where: { $0.folder == folder }) {
+            guard deviceChannel.takesFolders else {
+                continuation.yield(.folderNotShared(folder, .refused))
+                continue
+            }
+            // Two folders may have one name here, but not two drives there.
+            let wanted = DeviceChannel.driveName(folder.name)
+            let names = drives.values.map(\.files.name)
+            var name = wanted, count = 1
+            while names.contains(where: { DriveName.isSame($0, name) }) {
+                count += 1
+                name = "\(wanted) \(count)"
+            }
+            do {
+                let files = try SharedFolder(path: folder.path, name: name, isReadOnly: folder.isReadOnly)
+                let shortName = DeviceChannel.shortName(of: name, besides: drives.values.map(\.shortName))
+                lastDrive += 1
+                drives[lastDrive] = (folder, files, shortName)
+                announced.append((lastDrive, name, shortName))
+            } catch {
+                log?("folders: one cannot be opened: \(String(error.code, radix: 16))")
+                continuation.yield(.folderNotShared(folder, .cannotBeOpened))
+            }
+        }
+        if !announced.isEmpty { sendChannel(deviceChannel.channel, DeviceChannel.announce(announced)) }
+    }
+
+    /// How much the requests that are being answered hold in memory.
+    private var fileBytes = 0
+    /// The receive loop, while that is too much.
+    private var waitingForFiles: CheckedContinuation<Void, Never>?
+    private static let mostFileBytes = 32 << 20
+
+    /// Answers a request about a file, whenever the disk has. Requests about
+    /// others, and the picture, do not wait for it.
+    private func answer(
+        _ request: DriveRequest, on file: UInt32, of drive: SharedFolder, _ message: @escaping (DriveAnswer) -> [UInt8]
+    ) {
+        statistics.fileRequests += 1
+        let size: Int
+        switch request {
+        case .read(let length, _): size = min(length, SharedFolder.largestRead)
+        case .write(let data, _): size = data.count
+        // It may be watched for as long as the session lasts.
+        case .notifyChange: size = 0
+        default: size = 1024
+        }
+        fileBytes += size
+        Task {
+            let answer = await drive.perform(request, on: file)
+            if let channel = deviceChannel?.channel, !hasEnded {
+                log?("file \(file): \(request.summary) \(answer.status == .success ? "ok" : String(answer.status.code, radix: 16))")
+                _ = await sendChannel(channel, message(answer)).result
+            }
+            fileBytes -= size
+            waitingForFiles?.resume()
+            waitingForFiles = nil
+        }
+    }
+
+    /// Waits while the server asks for more than there is room for. One that
+    /// waits for its answers never comes to that.
+    private func waitForFiles() async {
+        while fileBytes > Self.mostFileBytes, !hasEnded {
+            await withCheckedContinuation { waitingForFiles = $0 }
+        }
+    }
+
+    private func letGoOfDrives() {
+        for drive in drives.values { drive.files.close() }
+        drives.removeAll()
+    }
+
+    private func letGoOfDevices() {
+        endRecording()
+        letGoOfDrives()
+        devices.player?.stop()
     }
 
     // MARK: - Input
@@ -890,6 +1172,9 @@ public actor RDPClient {
         }
         pausedInput?.resume()
         pausedInput = nil
+        letGoOfDevices()
+        waitingForFiles?.resume()
+        waitingForFiles = nil
         continuation.yield(.ended(error))
         continuation.finish()
         let stream = self.stream
@@ -988,4 +1273,10 @@ public struct RDPStatistics: Sendable, Equatable {
     public var rectanglesTaken = 0
     public var serverSurfaceCommands: UInt32 = 0
     public var serverFrameAcknowledge = false
+    /// Sound that came, and sound that was recorded here and sent.
+    public var soundPieces = 0
+    public var soundBytes = 0
+    public var recordedBytes = 0
+    /// What the server has asked of the folders shared with it.
+    public var fileRequests = 0
 }

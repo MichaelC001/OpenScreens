@@ -570,7 +570,7 @@ struct SessionTests {
 
     @Test func aChannelNobodyAskedForIsNotListenedTo() async throws {
         let session = try await TestSession.start()
-        try await session.server.sendChunk(on: 1006, total: 1 << 30, flags: 0x01, [1, 2, 3])
+        try await session.server.sendChunk(on: 1010, total: 1 << 30, flags: 0x01, [1, 2, 3])
         try await session.server.sendShareData(.playSound, [UInt8](repeating: 0, count: 8))
         #expect(await session.events.include { if case .bell = $0 { true } else { false } })
         #expect(await session.client.channelMessages.unfinished.isEmpty)

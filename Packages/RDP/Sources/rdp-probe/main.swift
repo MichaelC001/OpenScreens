@@ -96,7 +96,8 @@ for setting in (ProcessInfo.processInfo.environment["RDP_EXPERIENCE"] ?? "").spl
     default: say("unknown experience setting \(parts[0])")
     }
 }
-let client = RDPClient(configuration: configuration, dial: {
+let devices = RDPDevices.fromEnvironment(ProcessInfo.processInfo.environment)
+let client = RDPClient(configuration: configuration, devices: devices, dial: {
     let stream = try await SocketByteStream.connect(host: host, port: port)
     say("\(stamp()) connected to \(host):\(port)")
     return stream
@@ -155,6 +156,8 @@ let watcher = Task {
             say("\(stamp()) server clipboard: \(text.prefix(60).debugDescription)")
         case .bell:
             say("\(stamp()) bell")
+        case .folderNotShared(let folder, let problem):
+            say("\(stamp()) folder \(folder.name) is not shared: \(problem)")
         case .ended(let error):
             say("\(stamp()) ended: \(error.map { "\($0)" } ?? "by the client")")
         }
@@ -225,6 +228,9 @@ if let script = ProcessInfo.processInfo.environment["RDP_SCRIPT"] {
             try await client.pointer(buttonMask: 0, x: xy[0], y: xy[1])
         case "clipboard":
             try await client.setClipboard(text: argument)
+        case "share":
+            // In place of the folders shared so far.
+            await client.share(RDPDevices.folders(argument))
         case "resize":
             let wh = argument.split(separator: "x").compactMap { Int($0) }
             try await client.requestDesktopSize(width: wh[0], height: wh[1], scalePercent: wh.count > 2 ? wh[2] : 100)

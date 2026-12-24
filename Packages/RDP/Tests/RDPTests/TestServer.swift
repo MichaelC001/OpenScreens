@@ -106,6 +106,11 @@ actor TestServer {
     static let ioChannel: UInt16 = 1003
     static let clipboardChannel: UInt16 = 1004
     static let dynamicChannel: UInt16 = 1005
+    static let soundChannel: UInt16 = 1006
+    static let deviceChannel: UInt16 = 1007
+    private static let channels = [
+        "cliprdr": clipboardChannel, "drdynvc": dynamicChannel, "rdpsnd": soundChannel, "rdpdr": deviceChannel,
+    ]
     private static let shareID: UInt32 = 0x0001_03EA
 
     let stream: TestStream
@@ -147,8 +152,8 @@ actor TestServer {
 
     /// Sets the channels up and takes the client info.
     func acceptAccount() async throws {
-        _ = try await next()                                    // MCS Connect Initial
-        try await sendX224(Self.connectResponse)
+        guard case .other(let initial) = try await next() else { throw RDPError.malformed("no MCS Connect Initial") }
+        try await sendX224(Self.connectResponse(channels: Self.channelNames(in: initial)))
         _ = try await next()                                    // Erect Domain Request
         _ = try await next()                                    // Attach User Request
         try await sendX224([0x2E, 0, 0, 6])
@@ -363,6 +368,21 @@ actor TestServer {
         }
     }
 
+    /// The next whole message on a static virtual channel. What comes on
+    /// others meanwhile is not looked at.
+    func nextMessage(on channel: UInt16) async throws -> [UInt8] {
+        var message: [UInt8] = []
+        while true {
+            guard case .chunk(channel, let total, let flags, let bytes) = try await next() else { continue }
+            if flags & 0x01 != 0 { message = [] }
+            message += bytes
+            if flags & 0x02 != 0 {
+                guard message.count == total else { throw RDPError.malformed("a message of \(total) bytes with \(message.count)") }
+                return message
+            }
+        }
+    }
+
     // MARK: TLS
 
     /// One thing at a time touches TLS, so that what it writes goes out in
@@ -389,13 +409,30 @@ actor TestServer {
         [0x68, 0, 1, UInt8(channel >> 8), UInt8(channel & 0xFF), 0x70] + PER.length(payload.count) + payload
     }
 
-    /// No encryption, no channel joins, the I/O channel and two others.
-    private static let connectResponse: [UInt8] = {
+    /// The static channels the client asks for, in its order.
+    static func channelNames(in connectInitial: [UInt8]) -> [String] {
+        for start in connectInitial.indices.dropLast(8) where connectInitial[start] == 0x03 && connectInitial[start + 1] == 0xC0 {
+            let length = Int(connectInitial[start + 2]) | Int(connectInitial[start + 3]) << 8
+            let count = Int(connectInitial[start + 4])
+            guard length == 8 + 12 * count, start + length <= connectInitial.count else { continue }
+            return (0..<count).map { index in
+                let name = connectInitial[(start + 8 + 12 * index)...].prefix(8).prefix { $0 != 0 }
+                return String(decoding: name, as: UTF8.self)
+            }
+        }
+        return []
+    }
+
+    /// No encryption, no channel joins, the I/O channel and those asked for.
+    private static func connectResponse(channels names: [String]) -> [UInt8] {
         var blocks = WireWriter()
         blocks.u16le(0x0C01); blocks.u16le(16); blocks.u32le(0x0008_0004); blocks.u32le(1); blocks.u32le(8)
         blocks.u16le(0x0C02); blocks.u16le(12); blocks.u32le(0); blocks.u32le(0)
-        blocks.u16le(0x0C03); blocks.u16le(12); blocks.u16le(ioChannel); blocks.u16le(2)
-        blocks.u16le(clipboardChannel); blocks.u16le(dynamicChannel)
+        let padding = names.count % 2
+        blocks.u16le(0x0C03); blocks.u16le(UInt16(8 + 2 * (names.count + padding)))
+        blocks.u16le(ioChannel); blocks.u16le(UInt16(names.count))
+        for name in names { blocks.u16le(channels[name] ?? 0) }
+        blocks.zeros(2 * padding)
         let conference: [UInt8] = [0x14, 0x76, 0x0A, 0x01, 0x01, 0x00, 0x01, 0xC0, 0x00] + Array("McDn".utf8)
             + PER.length(blocks.count) + blocks.data
         let parameters = ASN1.sequence([34, 3, 0, 1, 0, 1, 65528, 2].map(ASN1.integer))
@@ -404,7 +441,7 @@ actor TestServer {
             ASN1.enumerated(0) + ASN1.integer(0) + parameters
                 + ASN1.octetString([0x00] + PER.objectIdentifier(PER.t124Identifier)
                     + PER.length(conference.count) + conference))
-    }()
+    }
 }
 
 /// Holds up whoever comes to it until it is opened.
@@ -485,11 +522,11 @@ struct TestSession {
     let stream: TestStream
 
     static func start(
-        width: Int = 640, height: Int = 480, chunkSize: UInt32 = 1600
+        width: Int = 640, height: Int = 480, chunkSize: UInt32 = 1600, devices: RDPDevices = RDPDevices()
     ) async throws -> TestSession {
         let (clientEnd, serverEnd) = TestStream.pair()
         let server = TestServer(serverEnd, chunkSize: chunkSize)
-        let client = RDPClient(configuration: .test, dial: { clientEnd }, trust: { _ in true })
+        let client = RDPClient(configuration: .test, devices: devices, dial: { clientEnd }, trust: { _ in true })
         let events = TestEvents(of: client)
         async let accepted: Void = server.accept(width: width, height: height)
         try await client.connect()

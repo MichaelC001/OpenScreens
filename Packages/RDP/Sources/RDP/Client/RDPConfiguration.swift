@@ -35,6 +35,10 @@ public struct RDPConfiguration: Sendable, Equatable {
     /// Let the desktop follow the size of the window, where the server can.
     public var resizesDesktop: Bool
 
+    /// Without a player here, have the sound come out of the server's own
+    /// loudspeakers. Otherwise there is none.
+    public var playsSoundThere = false
+
     /// How much of Windows' look the session keeps.
     public var experience: RDPExperience
 

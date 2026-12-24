@@ -1,20 +1,39 @@
 import Foundation
 
 /// Dynamic virtual channels ([MS-RDPEDYC]), carried on the static channel
-/// `drdynvc`, and the one this client opens on them: display control
-/// ([MS-RDPEDISP]), which is how a desktop is made to fit a window.
+/// `drdynvc`, and those this client opens on them: display control
+/// ([MS-RDPEDISP]), which is how a desktop is made to fit a window, and
+/// whatever others it is told to listen to.
 struct DynamicChannels {
     let channel: UInt16
 
     static let displayControlName = "Microsoft::Windows::RDS::DisplayControl"
 
-    private var displayControl: UInt32?
+    /// The names besides display control that a server may open.
+    private let listeners: Set<String>
+
+    /// A channel that is open, and a message on it that comes in several
+    /// parts.
+    private struct Open {
+        var name: String
+        var fragment: (total: Int, data: Data)?
+    }
+    private var open: [UInt32: Open] = [:]
+    /// How long such a message may be. The longest a server sends is a list
+    /// of the kinds of sound it has.
+    private static let longestMessage = 64 << 10
+
+    enum Event: Equatable {
+        case reply([UInt8])
+        case opened(String)
+        /// One the server would have opened. Nobody listens to it here.
+        case refused(String)
+        case message(String, Data)
+        case closed(String)
+    }
+
     private var displayCapsReceived = false
     private var maximumArea = 8192 * 8192
-    /// A display control message that comes in several parts.
-    private var fragment: (total: Int, data: Data)?
-    /// How long one may be. What a server sends there takes 20 bytes.
-    private static let longestMessage = 64 << 10
 
     private struct Layout: Equatable {
         var width: Int
@@ -25,12 +44,17 @@ struct DynamicChannels {
     private var wanted: Layout?
     private var sent: Layout?
 
-    init(channel: UInt16) { self.channel = channel }
+    init(channel: UInt16, listeners: Set<String> = []) {
+        self.channel = channel
+        self.listeners = listeners
+    }
 
-    var displayControlIsOpen: Bool { displayControl != nil && displayCapsReceived }
+    var displayControlIsOpen: Bool { id(of: Self.displayControlName) != nil && displayCapsReceived }
 
-    /// A message from the server, and the replies to it.
-    mutating func receive(_ message: Data) throws -> [[UInt8]] {
+    private func id(of name: String) -> UInt32? { open.first { $0.value.name == name }?.key }
+
+    /// A message from the server, and what comes of it.
+    mutating func receive(_ message: Data) throws -> [Event] {
         var r = WireReader(message)
         let header = try r.u8("a dynamic channel header")
         let command = header >> 4
@@ -45,21 +69,21 @@ struct DynamicChannels {
             w.u8(0x50)
             w.u8(0)
             w.u16le(min(version, 2))
-            return [Array(w.data)]
+            return [.reply(Array(w.data))]
 
         case 0x01:  // create
             let id = try Self.readID(&r, size: idSize)
             let name = String(decoding: r.rest().prefix { $0 != 0 }, as: UTF8.self)
-            let accepted = name == Self.displayControlName
-            if accepted {
-                displayControl = id
-                fragment = nil
-            }
+            let isAccepted = name == Self.displayControlName || listeners.contains(name)
             var w = WireWriter(capacity: 12)
             w.u8(0x10 | UInt8(Self.idSizeCode(id)))
             Self.writeID(&w, id)
-            w.i32le(accepted ? 0 : Int32(bitPattern: 0xC000_0001))
-            return [Array(w.data)]
+            w.i32le(isAccepted ? 0 : Int32(bitPattern: 0xC000_0001))
+            guard isAccepted else { return [.reply(Array(w.data)), .refused(name)] }
+            // There is one of each: a new one takes the place of the last.
+            if let old = self.id(of: name) { open[old] = nil }
+            open[id] = Open(name: name)
+            return [.reply(Array(w.data)), .opened(name)]
 
         case 0x02:  // data, first of several
             let id = try Self.readID(&r, size: idSize)
@@ -69,44 +93,73 @@ struct DynamicChannels {
             case 1: total = Int(try r.u16le())
             default: total = Int(try r.u32le())
             }
-            guard id == displayControl else { return [] }
+            guard open[id] != nil else { return [] }
             guard total <= Self.longestMessage else {
-                throw RDPError.malformed("a display control message of \(total) bytes")
+                throw RDPError.malformed("a dynamic channel message of \(total) bytes")
             }
-            fragment = (total, r.rest())
-            return try complete()
+            open[id]!.fragment = (total, r.rest())
+            return try complete(id)
 
         case 0x03:  // data
             let id = try Self.readID(&r, size: idSize)
-            guard id == displayControl else { return [] }
-            guard fragment != nil else { return try receiveDisplayControl(r.rest()) }
-            fragment!.data.append(r.rest())
-            return try complete()
+            guard let channel = open[id] else { return [] }
+            guard channel.fragment != nil else { return try receive(r.rest(), on: channel.name) }
+            open[id]!.fragment!.data.append(r.rest())
+            return try complete(id)
 
         case 0x04:  // close
             let id = try Self.readID(&r, size: idSize)
-            if id == displayControl {
-                displayControl = nil
-                displayCapsReceived = false
-                fragment = nil
-            }
             var w = WireWriter(capacity: 5)
             w.u8(0x40 | UInt8(Self.idSizeCode(id)))
             Self.writeID(&w, id)
-            return [Array(w.data)]
+            guard let channel = open.removeValue(forKey: id) else { return [.reply(Array(w.data))] }
+            if channel.name == Self.displayControlName { displayCapsReceived = false }
+            return [.reply(Array(w.data)), .closed(channel.name)]
 
         default:
             return []
         }
     }
 
-    private mutating func complete() throws -> [[UInt8]] {
-        guard let whole = fragment, whole.data.count >= whole.total else { return [] }
-        fragment = nil
-        return try receiveDisplayControl(whole.data.prefix(whole.total))
+    private mutating func complete(_ id: UInt32) throws -> [Event] {
+        guard let channel = open[id], let whole = channel.fragment, whole.data.count >= whole.total else { return [] }
+        open[id]!.fragment = nil
+        return try receive(whole.data.prefix(whole.total), on: channel.name)
     }
 
-    private mutating func receiveDisplayControl(_ data: Data) throws -> [[UInt8]] {
+    private mutating func receive(_ message: Data, on name: String) throws -> [Event] {
+        guard name == Self.displayControlName else { return [.message(name, message)] }
+        try receiveDisplayControl(message)
+        return []
+    }
+
+    /// The most a message takes with its header, which is one chunk of a
+    /// static channel.
+    private static let largestPart = 1600
+
+    /// A message to the server, in as many parts as it takes.
+    func message(_ message: [UInt8], on name: String) -> [[UInt8]] {
+        guard let id = id(of: name) else { return [] }
+        func part(_ command: UInt8, _ size: Int?, _ bytes: ArraySlice<UInt8>) -> [UInt8] {
+            var w = WireWriter(capacity: bytes.count + 9)
+            w.u8(command << 4 | (size == nil ? 0 : 2 << 2) | UInt8(Self.idSizeCode(id)))
+            Self.writeID(&w, id)
+            if let size { w.u32le(UInt32(size)) }
+            w.bytes(bytes)
+            return Array(w.data)
+        }
+        guard message.count > Self.largestPart - 5 else { return [part(0x3, nil, message[...])] }
+        var rest = message[...]
+        var parts = [part(0x2, message.count, rest.prefix(Self.largestPart - 9))]
+        rest = rest.dropFirst(Self.largestPart - 9)
+        while !rest.isEmpty {
+            parts.append(part(0x3, nil, rest.prefix(Self.largestPart - 5)))
+            rest = rest.dropFirst(Self.largestPart - 5)
+        }
+        return parts
+    }
+
+    private mutating func receiveDisplayControl(_ data: Data) throws {
         var r = WireReader(data)
         let type = try r.u32le("a display control message")
         _ = try r.u32le()
@@ -119,7 +172,6 @@ struct DynamicChannels {
             maximumArea = Int(min(8192 * 8192, max(200 * 200, factorA * factorB * max(1, monitors))))
             displayCapsReceived = true
         }
-        return []
     }
 
     // MARK: Display layout
@@ -147,7 +199,7 @@ struct DynamicChannels {
     /// The monitor layout PDU for the size wanted, once the channel is open
     /// and when it differs from what was sent last.
     mutating func takeLayoutMessages() -> [[UInt8]] {
-        guard displayControlIsOpen, let displayControl, let wanted, wanted != sent else { return [] }
+        guard displayControlIsOpen, let wanted, wanted != sent else { return [] }
         sent = wanted
         var layout = WireWriter(capacity: 56)
         layout.u32le(0x0000_0002)
@@ -165,12 +217,7 @@ struct DynamicChannels {
         layout.u32le(0)
         layout.u32le(UInt32(wanted.scale))
         layout.u32le(UInt32(wanted.deviceScale))
-
-        var w = WireWriter(capacity: 64)
-        w.u8(0x30 | UInt8(Self.idSizeCode(displayControl)))
-        Self.writeID(&w, displayControl)
-        w.bytes(layout.data)
-        return [Array(w.data)]
+        return message(Array(layout.data), on: Self.displayControlName)
     }
 
     // MARK: Channel ids
