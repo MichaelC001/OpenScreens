@@ -997,6 +997,14 @@ final class TypingTrackpadView: UIView, UIKeyInput {
 
     // MARK: A paired keyboard
 
+    override var keyCommands: [UIKeyCommand]? {
+        HardwareKeyPresses.keyCommands(for: session, action: #selector(sendToRemote(_:)))
+    }
+
+    @objc private func sendToRemote(_ command: UIKeyCommand) {
+        hardwareKeys.tapped(command, for: session)
+    }
+
     override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
         let unhandled = hardwareKeys.began(presses, for: session)
         if !unhandled.isEmpty {

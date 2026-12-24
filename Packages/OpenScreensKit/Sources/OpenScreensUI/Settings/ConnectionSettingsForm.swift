@@ -441,6 +441,12 @@ struct ConnectionSettingsForm: View {
             if settings.captureSystemShortcuts {
                 Toggle("Include ⌘Tab and ⌘Space", isOn: $settings.captureSystemHotKeys)
             }
+            #else
+            Picker("Use ⌥ as ⌘", selection: $settings.commandStandIn) {
+                ForEach(CommandStandIn.allCases) { key in
+                    Text(key.title).tag(key)
+                }
+            }
             #endif
 
             if !kind.isApple {
@@ -467,15 +473,25 @@ struct ConnectionSettingsForm: View {
     }
 
     private var shortcutsFooter: String {
-        let footer = kind.isApple
-            ? String(localized: "With system shortcuts on, combinations such as ⌘Q and ⌘W act on the remote Mac while the pointer is over its screen.")
-            : String(localized: "With ⌘ as Control, familiar shortcuts such as ⌘C and ⌘V work as Ctrl+C and Ctrl+V on the remote computer.")
-        #if os(macOS)
-        if settings.captureSystemShortcuts, settings.captureSystemHotKeys {
-            return RemoteSession.sentences(footer, String(localized: "⌘Tab, ⌘Space, Mission Control and the other shortcuts this Mac keeps for itself go to the remote computer too while the pointer is over its screen; move the pointer off it to use them here."))
+        guard kind.isApple else {
+            return withHotKeys(String(localized: "With ⌘ as Control, familiar shortcuts such as ⌘C and ⌘V work as Ctrl+C and Ctrl+V on the remote computer."))
         }
+        #if os(macOS)
+        return withHotKeys(String(localized: "With system shortcuts on, combinations such as ⌘Q and ⌘W act on the remote Mac while the pointer is over its screen."))
+        #else
+        return withHotKeys(String(localized: "With system shortcuts on, combinations such as ⌘F and ⌘N go to the remote Mac, and not to the menus of this app."))
         #endif
-        return footer
+    }
+
+    /// Adds what becomes of the shortcuts this device keeps for itself. A Mac
+    /// can be asked for them; an iPad gives them to no app, whatever it asks.
+    private func withHotKeys(_ footer: String) -> String {
+        #if os(macOS)
+        guard settings.captureSystemShortcuts, settings.captureSystemHotKeys else { return footer }
+        return RemoteSession.sentences(footer, String(localized: "⌘Tab, ⌘Space, Mission Control and the other shortcuts this Mac keeps for itself go to the remote computer too while the pointer is over its screen; move the pointer off it to use them here."))
+        #else
+        return RemoteSession.sentences(footer, String(localized: "This device keeps ⌘Tab, ⌘Space, ⌘Q and ⌘H for itself. With ⌥ as ⌘, press ⌥ in place of ⌘ to send them to the remote computer."))
+        #endif
     }
 
     private var privacySection: some View {

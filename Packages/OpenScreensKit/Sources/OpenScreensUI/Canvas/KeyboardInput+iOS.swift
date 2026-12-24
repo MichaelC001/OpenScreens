@@ -118,6 +118,14 @@ extension RemoteCanvasView: UIKeyInput, UITextInputTraits {
 
     // MARK: Hardware keyboard
 
+    public override var keyCommands: [UIKeyCommand]? {
+        HardwareKeyPresses.keyCommands(for: session, action: #selector(sendToRemote(_:)))
+    }
+
+    @objc private func sendToRemote(_ command: UIKeyCommand) {
+        hardwareKeys.tapped(command, for: session)
+    }
+
     public override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
         let unhandled = hardwareKeys.began(presses, for: session)
         if !unhandled.isEmpty {
@@ -150,6 +158,51 @@ extension RemoteCanvasView: UIKeyInput, UITextInputTraits {
 struct HardwareKeyPresses {
     /// Hardware keys that are down and were sent to the remote computer.
     private var pressedKeys: Set<UIKeyboardHIDUsage> = []
+    /// What those of them that are modifiers were sent as.
+    private var pressedModifiers: [UIKeyboardHIDUsage: ModifierKey] = [:]
+
+    // MARK: Shortcuts of the app's menus
+
+    /// The shortcuts of the menus every app is given: Find, Spelling, the
+    /// sidebar, a new window. UIKit takes them before a view hears of the
+    /// key, unless the view asks for them by name.
+    ///
+    /// Found by typing every letter and mark with every set of modifiers on
+    /// iPadOS 27.2. ⌘Q, ⌘H, ⌘M, ⌥⌘D, ⌃⌘Q, ⌘Tab, ⌘Space and the screenshots
+    /// never arrive, asked for or not; `CommandStandIn` is for those.
+    private static let menuShortcuts: [(input: String, modifiers: UIKeyModifierFlags)] = [
+        ("f", .command), ("f", [.command, .alternate]), ("g", .command), ("g", [.command, .shift]),
+        ("e", .command), (";", .command), (";", [.command, .shift]), (":", .command), (":", [.command, .shift]),
+        ("s", [.command, .control]), ("n", .command), ("w", .command),
+    ]
+
+    /// Asks for the shortcuts of the app's menus on behalf of a view, while
+    /// they are to go to the remote computer.
+    static func keyCommands(for session: RemoteSession, action: Selector) -> [UIKeyCommand]? {
+        guard session.canSendInput, session.settings.captureSystemShortcuts else { return nil }
+        return menuShortcuts.map { shortcut in
+            let command = UIKeyCommand(input: shortcut.input, modifierFlags: shortcut.modifiers, action: action)
+            command.wantsPriorityOverSystemBehavior = true
+            command.allowsAutomaticLocalization = false
+            command.allowsAutomaticMirroring = false
+            return command
+        }
+    }
+
+    /// One of them was typed. Its modifiers are held, and were sent as any
+    /// others; of the key itself this is all there is to hear.
+    mutating func tapped(_ command: UIKeyCommand, for session: RemoteSession) {
+        guard session.canSendInput, let text = command.input, let scalar = text.unicodeScalars.first else { return }
+        // Which character it is and not which key was pressed, which nobody
+        // says. A keyboard layout that has these elsewhere is a rare one.
+        let key = KeyCodes.macKey(forKeysym: Keysym.scalar(scalar))
+        let stroke = KeyStroke(
+            key: -1, macKeyCode: key?.code, text: text, textWithoutOption: text, shortcutText: text)
+        session.hardwareKeyDown(stroke)
+        session.hardwareKeyUp(key: stroke.key)
+    }
+
+    // MARK: Presses
 
     /// Sends the presses that are for the remote computer, and returns the
     /// rest, for the responder chain.
@@ -161,8 +214,9 @@ struct HardwareKeyPresses {
                 continue
             }
             let usage = key.keyCode
-            if let modifier = ModifierKey(hidUsage: usage.rawValue) {
+            if let modifier = ModifierKey(hidUsage: usage.rawValue).map(session.settings.commandStandIn.meaning) {
                 pressedKeys.insert(usage)
+                pressedModifiers[usage] = modifier
                 session.hardwareModifier(modifier, down: true)
             } else if usage == .keyboardCapsLock {
                 // Reported as a press; the flags say which state it left
@@ -187,7 +241,7 @@ struct HardwareKeyPresses {
                 unhandled.insert(press)
                 continue
             }
-            if let modifier = ModifierKey(hidUsage: usage.rawValue) {
+            if let modifier = pressedModifiers.removeValue(forKey: usage) {
                 session.hardwareModifier(modifier, down: false)
             } else {
                 session.hardwareKeyUp(key: usage.rawValue)
@@ -199,6 +253,7 @@ struct HardwareKeyPresses {
     mutating func releaseAll(for session: RemoteSession) {
         session.releaseHardwareKeys()
         pressedKeys.removeAll()
+        pressedModifiers.removeAll()
     }
 
     /// Describes a key press by what it types on the keyboard's layout.

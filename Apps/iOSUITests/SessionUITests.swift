@@ -394,6 +394,56 @@ final class SessionUITests: XCTestCase {
         XCTAssertTrue(down.isEmpty, "keys left down: \(down)")
     }
 
+    // MARK: - Shortcuts
+
+    /// The simulator is given its keyboard with the first key that is typed,
+    /// which may be lost over that.
+    private func attachKeyboard() async {
+        for _ in 0..<10 {
+            app.typeKey("1", modifierFlags: [])
+            let hasCome = await server.waitForEvents(timeout: .seconds(1)) { $0.contains(.key(keysym: 0x31, isDown: false)) }
+            if hasCome { break }
+        }
+    }
+
+    /// The menus every app is given have shortcuts of their own, Find's among
+    /// them, and UIKit took those before the remote computer heard of them.
+    func testShortcutsOfTheAppsMenusGoToTheRemoteComputer() async throws {
+        _ = try await launch(touch: "touch")
+        await attachKeyboard()
+
+        for (key, flags, expected) in [
+            ("f", .command, ["+ffe3", "+66", "-66", "-ffe3"]),
+            ("g", .command, ["+ffe3", "+67", "-67", "-ffe3"]),
+            ("e", .command, ["+ffe3", "+65", "-65", "-ffe3"]),
+            ("n", .command, ["+ffe3", "+6e", "-6e", "-ffe3"]),
+            // One that UIKit leaves alone, to compare.
+            ("k", .command, ["+ffe3", "+6b", "-6b", "-ffe3"]),
+        ] as [(String, XCUIElement.KeyModifierFlags, [String])] {
+            server.clearEvents()
+            app.typeKey(key, modifierFlags: flags)
+            _ = await server.waitForEvents(timeout: .seconds(3)) { $0.contains(.key(keysym: 0xffe3, isDown: false)) }
+            XCTAssertEqual(keyEvents(), expected, "⌘\(key)")
+        }
+        XCTAssertEqual(app.state, .runningForeground)
+    }
+
+    /// iPadOS acts on ⌘Tab, ⌘Q and ⌘Space itself and tells no app of them.
+    /// With ⌥ in place of ⌘ they are the remote computer's.
+    func testOptionStandsInForCommand() async throws {
+        app.launchEnvironment["OPENSCREENS_COMMAND_STAND_IN"] = "leftOption"
+        _ = try await launch(touch: "touch")
+        await attachKeyboard()
+
+        for (key, keysym) in [(XCUIKeyboardKey.tab.rawValue, "ff09"), ("q", "71"), (" ", "20"), ("h", "68"), ("m", "6d")] {
+            server.clearEvents()
+            app.typeKey(key, modifierFlags: .option)
+            _ = await server.waitForEvents(timeout: .seconds(3)) { $0.contains(.key(keysym: 0xffe3, isDown: false)) }
+            XCTAssertEqual(keyEvents(), ["+ffe3", "+" + keysym, "-" + keysym, "-ffe3"])
+        }
+        XCTAssertEqual(app.state, .runningForeground)
+    }
+
     // MARK: - Leaving
 
     // MARK: - Controls

@@ -8297,6 +8297,16 @@
         }
       }
     },
+    "This device keeps ⌘Tab, ⌘Space, ⌘Q and ⌘H for itself. With ⌥ as ⌘, press ⌥ in place of ⌘ to send them to the remote computer." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此设备会为自己保留⌘Tab、⌘Space、⌘Q和⌘H。将⌥用作⌘后，用⌥代替⌘按下这些快捷键，即可发送到远程电脑。"
+          }
+        }
+      }
+    },
     "This folder could not be opened. It may have been moved or deleted." : {
       "localizations" : {
         "zh-Hans" : {
@@ -8935,6 +8945,16 @@
         }
       }
     },
+    "Use ⌥ as ⌘" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "将⌥用作⌘"
+          }
+        }
+      }
+    },
     "Used instead of an access token when both are saved. Give the client read access to devices." : {
       "localizations" : {
         "zh-Hans" : {
@@ -9297,6 +9317,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Windows会获得此屏幕的每一个像素，并相应地把所有内容画得更大，让文字清晰锐利。需要传送的数据更多。"
+          }
+        }
+      }
+    },
+    "With system shortcuts on, combinations such as ⌘F and ⌘N go to the remote Mac, and not to the menus of this app." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "打开“发送系统快捷键”后，⌘F和⌘N等组合键会发送到远程Mac，而不是此App的菜单。"
           }
         }
       }
