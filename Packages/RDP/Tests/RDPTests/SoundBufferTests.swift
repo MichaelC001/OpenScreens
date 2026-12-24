@@ -160,6 +160,25 @@ struct SoundBufferTests {
         #expect(steps.max()! < Float(Room.turn) + 2 / (0.004 * Float(Room.rate)), "\(steps.max()!)")
     }
 
+    /// The loudspeaker is let go of when it has been quiet for a while, and
+    /// takes a moment to be there again. That moment is not cut out of the
+    /// sound that woke it, whatever was played before.
+    @Test func aLoudspeakerThatWakesLateLeavesNothingOut() throws {
+        var room = Room()
+        room.play(Self.pieces(186, seconds: 3), until: 13)
+        // Seven seconds later there are three more of sound, and it takes 0.7
+        // for anybody to ask for them. Then all is there that came by then.
+        let sound = Self.pieces(186, from: 20, seconds: 3).map { ($0.length, $0.sent, max(13, $0.came - 7.7)) }
+        room.play(sound, until: 17)
+        let begin = 13 * Room.rate
+        let heard = try #require(room.played[begin...].firstIndex { ($0 * $0).sum() > 0.98 })
+        let gaps = room.gaps.filter { $0.at * Double(Room.rate) > Double(heard) }
+        let end = try #require(gaps.first).at
+        #expect(end - Double(heard) / Double(Room.rate) > 2.95, "\(end - Double(heard) / Double(Room.rate)) s of 3")
+        let speeds = room.speeds(from: Double(heard) / Double(Room.rate) + 0.01, to: end - 0.01)
+        #expect(speeds.allSatisfy { (0.985...1.015).contains($0) }, "\(speeds.max()!)")
+    }
+
     /// Whoever reads after a long time finds the beginning, and room is made.
     @Test func whatNobodyReadsIsLost() {
         let buffer = RDPSoundBuffer(samplesPerSecond: 8000)

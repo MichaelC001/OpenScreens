@@ -103,6 +103,8 @@ public final class RDPSoundBuffer: @unchecked Sendable {
     private var silence = Int.max / 2
     /// For how many it has gone well.
     private var goodSpell = 0
+    /// How many have been played since it began, with nothing missing.
+    private var sinceStart = 0
 
     /// How fast it is played, and how far between two samples it is.
     private var rate = 1.0
@@ -207,6 +209,7 @@ public final class RDPSoundBuffer: @unchecked Sendable {
         ahead += position - first - count
         lowest = min(lowest, end - position + ahead)
         goodSpell += count
+        sinceStart += count
         untilNextSecond -= count
         if untilNextSecond <= 0 {
             untilNextSecond += samplesPerSecond
@@ -260,6 +263,7 @@ public final class RDPSoundBuffer: @unchecked Sendable {
     private func start() {
         state = .playing
         (rate, fraction, isMadeUpFor, leftOut, ahead) = (1, 0, false, 0, 0)
+        sinceStart = 0
         fadeIn = fadeLength
         lowest = .max
         lowestLevels = (.max, .max, .max, .max)
@@ -282,7 +286,9 @@ public final class RDPSoundBuffer: @unchecked Sendable {
 
         let least = min(lowestLevels.0, lowestLevels.1, lowestLevels.2, lowestLevels.3) - ahead
         let excess = Double(least) - margin
-        if excess > Self.tooMuch * perSecond, goodSpell > 4 * samplesPerSecond {
+        // Not in the first seconds: a loudspeaker that woke late has all of
+        // a short sound still to play, and is to play all of it.
+        if excess > Self.tooMuch * perSecond, sinceStart > 4 * samplesPerSecond {
             leftOut = Int(excess)
             isMadeUpFor = rate != 1
         } else if rate == 1 {
