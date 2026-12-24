@@ -17,6 +17,11 @@ final class ConnectWindow: @unchecked Sendable {
     private let userEntry: UnsafeMutablePointer<GtkWidget>
     private let passwordEntry: UnsafeMutablePointer<GtkWidget>
     private let clipboardCheck: UnsafeMutablePointer<GtkWidget>
+    private let soundCheck: UnsafeMutablePointer<GtkWidget>
+    private let microphoneCheck: UnsafeMutablePointer<GtkWidget>
+    /// A row for each of the folders the PC may use.
+    private let folderRows: UnsafeMutablePointer<GtkWidget>
+    private var folders: [Settings.Folder] = []
 
     /// What the app asks of the people who use it, under everything else
     /// in the window: a star on the project's page, and to follow who makes
@@ -92,7 +97,22 @@ final class ConnectWindow: @unchecked Sendable {
         gtk_box_append(cgtk_box(object(column)), grid)
 
         clipboardCheck = gtk_check_button_new_with_label("Share the clipboard with the PC")
-        gtk_box_append(cgtk_box(object(column)), clipboardCheck)
+        soundCheck = gtk_check_button_new_with_label("Play the PC's sound here")
+        microphoneCheck = gtk_check_button_new_with_label("Let programs on the PC hear the microphone")
+        for check in [clipboardCheck, soundCheck, microphoneCheck] {
+            gtk_box_append(cgtk_box(object(column)), check)
+        }
+
+        let folderTitle = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 12)!
+        let folderCaption = gtk_label_new("Folders the PC has as drives, under This PC")!
+        gtk_label_set_xalign(cgtk_label(object(folderCaption)), 0)
+        gtk_widget_set_hexpand(folderCaption, 1)
+        gtk_box_append(cgtk_box(object(folderTitle)), folderCaption)
+        let addButton = gtk_button_new_with_label("Add Folder…")!
+        gtk_box_append(cgtk_box(object(folderTitle)), addButton)
+        folderRows = gtk_box_new(GTK_ORIENTATION_VERTICAL, 4)
+        gtk_box_append(cgtk_box(object(column)), folderTitle)
+        gtk_box_append(cgtk_box(object(column)), folderRows)
 
         let connectButton = gtk_button_new_with_label("Connect")!
         gtk_widget_add_css_class(connectButton, "suggested-action")
@@ -101,12 +121,15 @@ final class ConnectWindow: @unchecked Sendable {
         gtk_box_append(cgtk_box(object(column)), Self.support())
         gtk_window_set_child(cgtk_window(object(window)), column)
 
-        if let last = Store.load().computers.first {
-            gtk_editable_set_text(cgtk_editable(object(addressEntry)), last.address)
-            gtk_editable_set_text(cgtk_editable(object(userEntry)), last.username)
-            gtk_check_button_set_active(cgtk_check_button(object(clipboardCheck)), last.sharesClipboard ? 1 : 0)
-        }
+        let last = Store.load().computers.first ?? Settings.Computer(address: "", username: "")
+        gtk_editable_set_text(cgtk_editable(object(addressEntry)), last.address)
+        gtk_editable_set_text(cgtk_editable(object(userEntry)), last.username)
+        gtk_check_button_set_active(cgtk_check_button(object(clipboardCheck)), last.sharesClipboard ? 1 : 0)
+        gtk_check_button_set_active(cgtk_check_button(object(soundCheck)), last.playsSound ? 1 : 0)
+        gtk_check_button_set_active(cgtk_check_button(object(microphoneCheck)), last.sharesMicrophone ? 1 : 0)
+        last.folders.forEach(add)
 
+        Signal.plain(object(addButton), "clicked") { [unowned self] in self.chooseFolder() }
         Signal.plain(object(connectButton), "clicked") { [unowned self] in self.connect() }
         Signal.plain(object(passwordEntry), "activate") { [unowned self] in self.connect() }
         Signal.returning(object(window), "close-request") { [unowned self] in
@@ -116,6 +139,60 @@ final class ConnectWindow: @unchecked Sendable {
         gtk_window_present(cgtk_window(object(window)))
         gtk_widget_grab_focus(Store.load().computers.isEmpty ? addressEntry : passwordEntry)
     }
+
+    // MARK: - Folders
+
+    private func chooseFolder() {
+        let dialog = gtk_file_dialog_new()!
+        gtk_file_dialog_set_title(dialog, "Choose a Folder the PC May Use")
+        let data = Unmanaged.passRetained(Closure<String, Void> { [weak self] path in
+            self?.add(Settings.Folder(path: path))
+        }).toOpaque()
+        gtk_file_dialog_select_folder(dialog, cgtk_window(object(window)), nil, { source, result, data in
+            let handler = Unmanaged<Closure<String, Void>>.fromOpaque(data!).takeRetainedValue()
+            guard let file = gtk_file_dialog_select_folder_finish(OpaquePointer(source), result, nil) else { return }
+            defer { g_object_unref(UnsafeMutableRawPointer(file)) }
+            // One that is not on this computer has no path.
+            guard let path = g_file_get_path(file) else { return }
+            defer { g_free(path) }
+            handler.body(String(cString: path))
+        }, data)
+        g_object_unref(UnsafeMutableRawPointer(dialog))
+    }
+
+    /// Not twice, however often it is chosen.
+    private func add(_ folder: Settings.Folder) {
+        guard !folders.contains(where: { $0.path == folder.path }) else { return }
+        folders.append(folder)
+
+        let row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8)!
+        gtk_box_append(cgtk_box(object(row)), gtk_image_new_from_icon_name("folder-symbolic"))
+        let name = gtk_label_new(folder.name)!
+        gtk_label_set_xalign(cgtk_label(object(name)), 0)
+        gtk_label_set_ellipsize(cgtk_label(object(name)), PANGO_ELLIPSIZE_MIDDLE)
+        gtk_widget_set_hexpand(name, 1)
+        gtk_widget_set_tooltip_text(name, folder.path)
+        gtk_box_append(cgtk_box(object(row)), name)
+        let readOnly = gtk_check_button_new_with_label("Read only")!
+        gtk_check_button_set_active(cgtk_check_button(object(readOnly)), folder.isReadOnly ? 1 : 0)
+        gtk_box_append(cgtk_box(object(row)), readOnly)
+        let remove = gtk_button_new_from_icon_name("list-remove-symbolic")!
+        gtk_widget_set_tooltip_text(remove, "Stop Sharing \(folder.name)")
+        gtk_widget_add_css_class(remove, "flat")
+        gtk_box_append(cgtk_box(object(row)), remove)
+        gtk_box_append(cgtk_box(object(folderRows)), row)
+
+        Signal.plain(object(readOnly), "toggled") { [unowned self] in
+            guard let index = self.folders.firstIndex(where: { $0.path == folder.path }) else { return }
+            self.folders[index].isReadOnly = gtk_check_button_get_active(cgtk_check_button(object(readOnly))) != 0
+        }
+        Signal.plain(object(remove), "clicked") { [unowned self] in
+            self.folders.removeAll { $0.path == folder.path }
+            gtk_box_remove(cgtk_box(object(self.folderRows)), row)
+        }
+    }
+
+    // MARK: - Connecting
 
     private func connect() {
         guard let address = Address(text(of: addressEntry), defaultPort: 3389) else {
@@ -130,7 +207,10 @@ final class ConnectWindow: @unchecked Sendable {
         let computer = Settings.Computer(
             address: text(of: addressEntry).trimmingCharacters(in: .whitespaces),
             username: username,
-            sharesClipboard: gtk_check_button_get_active(cgtk_check_button(object(clipboardCheck))) != 0)
+            sharesClipboard: gtk_check_button_get_active(cgtk_check_button(object(clipboardCheck))) != 0,
+            playsSound: gtk_check_button_get_active(cgtk_check_button(object(soundCheck))) != 0,
+            sharesMicrophone: gtk_check_button_get_active(cgtk_check_button(object(microphoneCheck))) != 0,
+            folders: folders)
         Store.remember(computer)
         let password = text(of: passwordEntry)
         gtk_editable_set_text(cgtk_editable(object(passwordEntry)), "")

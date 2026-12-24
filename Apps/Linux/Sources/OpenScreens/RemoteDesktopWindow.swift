@@ -106,6 +106,10 @@ final class RemoteDesktopWindow: @unchecked Sendable {
         let port = address.port
         let client = RDPClient(
             configuration: configuration,
+            devices: RDPDevices(
+                player: computer.playsSound ? Loudspeaker() : nil,
+                microphone: computer.sharesMicrophone ? Microphone() : nil,
+                folders: computer.folders.map { RDPFolder(name: $0.name, path: $0.path, isReadOnly: $0.isReadOnly) }),
             dial: { try await SocketByteStream.connect(host: host, port: port) },
             trust: { [weak self] certificate in await self?.vouch(for: certificate) ?? false })
         self.client = client
@@ -137,6 +141,12 @@ final class RemoteDesktopWindow: @unchecked Sendable {
                     whileOpen { self.setLocalClipboard(text) }
                 case .bell:
                     whileOpen { gtk_widget_error_bell(self.area) }
+                case .folderNotShared(let folder, let problem):
+                    whileOpen {
+                        Dialog.tell(
+                            on: self.window, message: "The PC does not have “\(folder.name)”",
+                            detail: Messages.describe(problem))
+                    }
                 case .ended(let error):
                     whileOpen { self.end(error) }
                     return

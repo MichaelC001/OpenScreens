@@ -4,16 +4,44 @@ import Foundation
 /// computers connected to, without their passwords, and the certificates
 /// they presented.
 struct Settings: Codable {
+    /// A folder here that the PC may use.
+    struct Folder: Codable, Equatable {
+        var path: String
+        /// Whether it may look at what is in it and change nothing.
+        var isReadOnly = false
+
+        var name: String { URL(fileURLWithPath: path).lastPathComponent }
+    }
+
     struct Computer: Codable, Equatable {
         var address: String
         var username: String
         var sharesClipboard = false
+        /// Whether what the PC plays is heard here.
+        var playsSound = true
+        /// Whether programs there may record what the microphone here hears.
+        var sharesMicrophone = false
+        var folders: [Folder] = []
     }
 
     /// Most recent first.
     var computers: [Computer] = []
     /// The SHA-256 of each server's certificate, by `host:port`.
     var knownHosts: [String: String] = [:]
+}
+
+extension Settings.Computer {
+    /// What an earlier version saved has less in it.
+    init(from decoder: any Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            address: try values.decode(String.self, forKey: .address),
+            username: try values.decode(String.self, forKey: .username))
+        sharesClipboard = try values.decodeIfPresent(Bool.self, forKey: .sharesClipboard) ?? sharesClipboard
+        playsSound = try values.decodeIfPresent(Bool.self, forKey: .playsSound) ?? playsSound
+        sharesMicrophone = try values.decodeIfPresent(Bool.self, forKey: .sharesMicrophone) ?? sharesMicrophone
+        folders = try values.decodeIfPresent([Settings.Folder].self, forKey: .folders) ?? folders
+    }
 }
 
 enum Store {

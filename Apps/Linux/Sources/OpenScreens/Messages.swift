@@ -67,6 +67,13 @@ enum Messages {
         }
     }
 
+    static func describe(_ problem: RDPFolderProblem) -> String {
+        switch problem {
+        case .refused: "It did not accept this folder. Its settings may not allow any."
+        case .cannotBeOpened: "This folder could not be opened. It may have been moved or deleted."
+        }
+    }
+
     static func phase(_ phase: RDPPhase) -> String {
         switch phase {
         case .negotiating: "Reaching the computer…"
