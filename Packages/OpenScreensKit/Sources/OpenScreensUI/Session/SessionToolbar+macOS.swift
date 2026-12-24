@@ -145,6 +145,7 @@ private struct SessionMoreToolbarItem: ToolbarContent {
                 Button("Connection Settings…", systemImage: "slider.horizontal.3") {
                     showsInspector = true
                 }
+                ReconnectButton(session: session)
                 if !session.isSaved {
                     Divider()
                     Button("Save to Library", systemImage: "plus.square.on.square") {

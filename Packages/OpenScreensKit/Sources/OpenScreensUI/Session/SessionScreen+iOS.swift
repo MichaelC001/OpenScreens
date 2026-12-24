@@ -635,6 +635,7 @@ struct SessionControls: View {
                 Label("Show Statistics", systemImage: "chart.bar")
             }
             Button("Connection Settings…", systemImage: "slider.horizontal.3", action: onSettings)
+            ReconnectButton(session: session)
             if !session.isSaved {
                 Button("Save to Library", systemImage: "plus.square.on.square") {
                     session.saveToLibrary()
@@ -874,6 +875,7 @@ private struct ExternalDisplayControls: View {
                     }
                     Divider()
                     Button("Connection Settings…", systemImage: "slider.horizontal.3", action: onSettings)
+                    ReconnectButton(session: session)
                 } label: {
                     ToolbarIcon(systemName: "ellipsis.circle")
                 }

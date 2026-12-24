@@ -274,6 +274,18 @@ struct RemoteActionMenuItems: View {
     }
 }
 
+/// Starts the session anew where it is.
+struct ReconnectButton: View {
+    let session: RemoteSession
+
+    var body: some View {
+        Button("Reconnect", systemImage: "arrow.clockwise") {
+            session.reconnect()
+        }
+        .disabled(!session.isConnected)
+    }
+}
+
 /// Asks for the optional lock-screen message before curtaining the remote Mac.
 struct CurtainPrompt: ViewModifier {
     let session: RemoteSession

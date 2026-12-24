@@ -484,6 +484,20 @@ final class SessionUITests: XCTestCase {
         }
     }
 
+    /// A session is begun again from its menu, and stays where it is.
+    func testReconnectingStartsAnewOnTheSameScreen() async throws {
+        let canvas = try await launch(touch: "touch")
+        showControls()
+        app.buttons["More"].firstMatch.tap()
+        let reconnect = app.buttons["Reconnect"].firstMatch
+        XCTAssertTrue(reconnect.waitForExistence(timeout: 5), "there is no way to connect again")
+        reconnect.tap()
+
+        let hasReconnected = await server.waitForEvents(timeout: .seconds(15)) { $0.contains(.connected) }
+        XCTAssertTrue(hasReconnected, "the app did not connect again")
+        XCTAssertTrue(canvas.waitForExistence(timeout: 10), "the remote screen is gone")
+    }
+
     func testDisconnectingClosesTheConnection() async throws {
         _ = try await launch(touch: "touch")
 

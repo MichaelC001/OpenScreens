@@ -5479,6 +5479,16 @@
         }
       }
     },
+    "Reconnect" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "重新连接"
+          }
+        }
+      }
+    },
     "Reconnect Automatically" : {
       "localizations" : {
         "zh-Hans" : {

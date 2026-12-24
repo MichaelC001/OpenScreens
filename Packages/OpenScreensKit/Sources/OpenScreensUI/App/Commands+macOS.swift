@@ -173,6 +173,12 @@ struct SessionCommands: Commands {
 
             Divider()
 
+            Button("Reconnect") {
+                live?.reconnect()
+            }
+            .keyboardShortcut("r", modifiers: Self.local)
+            .disabled(live == nil)
+
             Button("Disconnect") {
                 NSApp.keyWindow?.performClose(nil)
             }

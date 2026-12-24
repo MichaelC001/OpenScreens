@@ -1292,6 +1292,17 @@ public final class RemoteSession: Identifiable {
         configuredSettings = computer.settings
     }
 
+    /// Connects again in the same window, which starts everything anew.
+    ///
+    /// A Mac sends a whole picture in High Performance only as a session
+    /// begins. What was lost on the way, and has not changed there since,
+    /// stays wrong until then.
+    public func reconnect() {
+        guard isConnected, engine.reconnect(with: configurationForReconnecting()) else { return }
+        configuredSettings = computer.settings
+        requestDisplaySize()
+    }
+
     private func configurationForReconnecting() -> VNCConfiguration {
         var configuration = sessionConfiguration()
         // The tunnel, if there is one, carries the new connection too.
@@ -1511,9 +1522,7 @@ public final class RemoteSession: Identifiable {
             || newSettings.syncVideoToAudio != old.syncVideoToAudio
             || newSettings.frameRate != old.frameRate
         if needsReconnect, isConnected {
-            engine.reconnect(with: configurationForReconnecting())
-            configuredSettings = newSettings
-            requestDisplaySize()
+            reconnect()
         } else {
             engine.configuration.promptForLoginPasswordAtLoginWindow =
                 newSettings.offerPasswordAtLoginWindow

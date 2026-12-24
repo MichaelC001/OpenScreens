@@ -942,6 +942,28 @@ struct SessionEndToEndTests {
         #expect(await waitUntil { session.phase == .connected })
     }
 
+    /// What went wrong with a picture that has not changed since is only set
+    /// right by the whole of it, which a Mac sends as a session begins.
+    @Test func reconnectingStartsAnewInTheSameSession() async throws {
+        let (session, server, model) = try await makeSession()
+        defer {
+            model.sessions.close(session)
+            server.stop()
+        }
+        session.reconnect()
+        #expect(session.phase == .idle)
+        session.start()
+        #expect(await waitUntil { session.phase == .connected })
+        #expect(await waitUntil { session.screenshot() != nil })
+        server.clearEvents()
+
+        session.reconnect()
+        #expect(await server.waitForEvents(timeout: .seconds(15)) { $0.contains(.connected) })
+        #expect(await waitUntil { session.phase == .connected })
+        #expect(await waitUntil { session.screenshot() != nil })
+        #expect(model.sessions.sessions.map(\.id) == [session.id])
+    }
+
     /// Folding a phone is not an edit to how the computer connects.
     @Test func aChangeOfPostureIsNotSavedAsASetting() async throws {
         let (session, server, model) = try await makeSession { computer in
