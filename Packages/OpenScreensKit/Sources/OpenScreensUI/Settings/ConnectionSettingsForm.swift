@@ -12,6 +12,11 @@ struct ConnectionSettingsForm: View {
     var kind: ComputerKind = .mac
     /// How its screen is shared. Remote Desktop has no modes to choose.
     var remoteProtocol: ScreenSharingProtocol = .vnc
+    /// The folders of this device it may use. Nil where no computer is being
+    /// configured.
+    var folders: Binding<[SharedFolder]>?
+    /// Those an open session does without, and why.
+    var folderProblems: [SharedFolder.ID: SharedFolderProblem] = [:]
     #if os(iOS)
     /// The posture the folding section is editing the settings of.
     @State private var editedPosture: DevicePosture = .folded
@@ -19,6 +24,8 @@ struct ConnectionSettingsForm: View {
     /// Windows' scale is being chosen by the percent rather than from the
     /// list, which a scale on the list would otherwise be shown as.
     @State private var choosesOwnWindowsScale = false
+    /// Whether the user has said that the app may not hear the microphone.
+    @State private var mayNotRecord = false
 
     private var isHighPerformance: Bool {
         settings.quality == .highPerformance
@@ -36,6 +43,12 @@ struct ConnectionSettingsForm: View {
         #endif
         if kind.isApple {
             soundSection
+        }
+        if remoteProtocol == .rdp {
+            windowsSoundSection
+            if let folders {
+                SharedFoldersSection(folders: folders, problems: folderProblems)
+            }
         }
         controlSection
         #if os(iOS)
@@ -270,6 +283,35 @@ struct ConnectionSettingsForm: View {
         .disabled(!isHighPerformance || settings.resolution != .matchWindow)
     }
 
+    private var windowsSoundSection: some View {
+        Section {
+            Picker("Play Sound", selection: $settings.windowsSound) {
+                ForEach(WindowsSound.allCases) { place in
+                    Text(place.title).tag(place)
+                }
+            }
+            Toggle(isOn: $settings.windowsMicrophone) {
+                Text("Use This Device's Microphone")
+                Text("Programs on the computer hear it while they record, as in a call, and at no other time.")
+            }
+            if settings.windowsMicrophone, mayNotRecord {
+                Button("Allow the Microphone in Settings…") { MicrophoneSettings.open() }
+            }
+        } header: {
+            Text("Sound")
+        } footer: {
+            Text("A change reconnects the session.")
+        }
+        .onChange(of: settings.windowsMicrophone, initial: true) { old, isOn in
+            guard isOn else { return }
+            mayNotRecord = SessionAudio.mayNotRecord
+            // Asked here, where it is clear what for, and not in the middle
+            // of the first call.
+            guard !old else { return }
+            Task { mayNotRecord = await !SessionAudio.askToRecord() }
+        }
+    }
+
     private var controlSection: some View {
         Section {
             Toggle("Observe Only", isOn: $settings.observeOnly)
@@ -464,6 +506,19 @@ struct ConnectionSettingsForm: View {
                     .disabled(!isHighPerformance)
             }
         }
+    }
+}
+
+/// Where the user says which apps may hear the microphone.
+enum MicrophoneSettings {
+    static func open() {
+        #if os(macOS)
+        guard let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone") else { return }
+        NSWorkspace.shared.open(url)
+        #else
+        guard let url = URL(string: UIApplication.openSettingsURLString) else { return }
+        UIApplication.shared.open(url)
+        #endif
     }
 }
 

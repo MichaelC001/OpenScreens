@@ -36,6 +36,24 @@
           }
         }
       }
+    },
+    "NSMicrophoneUsageDescription" : {
+      "comment" : "Privacy - Microphone Usage Description",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "OpenScreens lets programs on a computer you are connected to hear this microphone while they record, as in a call. It does so only for the computers you turn this on for."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OpenScreens可以让你所连接电脑上的程序在录音时使用此麦克风，例如进行通话。只有你为其开启此功能的电脑才能使用。"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

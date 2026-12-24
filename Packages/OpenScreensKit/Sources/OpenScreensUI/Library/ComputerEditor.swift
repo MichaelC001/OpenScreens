@@ -29,6 +29,8 @@ struct ComputerEditor: View {
     @State private var sshPassword = ""
     @State private var sshPasswordEdited = false
     @State private var tagsText: String
+    /// The folders of this device it may use, once they have been looked up.
+    @State private var folders: [SharedFolder] = []
 
     init(request: Request) {
         isNew = request.isNew
@@ -52,11 +54,13 @@ struct ComputerEditor: View {
             Form {
                 computerSection
                 signInSection
-                ConnectionSettingsForm(settings: $draft.settings, kind: draft.kind, remoteProtocol: draft.remoteProtocol)
+                ConnectionSettingsForm(
+                    settings: $draft.settings, kind: draft.kind, remoteProtocol: draft.remoteProtocol, folders: $folders)
                 tunnelSection
                 organizeSection
             }
             .formStyle(.grouped)
+            .onAppear { folders = model.sharedFolders.folders(for: draft.id) }
             .navigationTitle(isNew ? "New Computer" : "Edit Computer")
             #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
@@ -323,6 +327,8 @@ struct ComputerEditor: View {
             model.library.update(draft)
             saved = draft
         }
+        model.sharedFolders.setFolders(folders, for: saved.id)
+        model.sessions.session(for: saved.id)?.share(folders)
         if passwordEdited {
             try? model.credentials.setPassword(password, for: saved.id, kind: .screenSharing)
         }

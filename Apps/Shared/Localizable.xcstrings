@@ -507,6 +507,16 @@
         }
       }
     },
+    "A change reconnects the session." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "更改后会重新连接会话。"
+          }
+        }
+      }
+    },
     "A desktop wide enough for every Mac window, even on a phone. Text is smaller and the picture takes more to send." : {
       "localizations" : {
         "zh-Hans" : {
@@ -627,6 +637,16 @@
         }
       }
     },
+    "Access to %@" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "对%@的访问权限"
+          }
+        }
+      }
+    },
     "Acknowledgements" : {
       "localizations" : {
         "zh-Hans" : {
@@ -673,6 +693,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "添加电脑"
+          }
+        }
+      }
+    },
+    "Add Folder…" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "添加文件夹…"
           }
         }
       }
@@ -783,6 +813,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "所有显示器"
+          }
+        }
+      }
+    },
+    "Allow the Microphone in Settings…" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在“设置”中允许使用麦克风…"
           }
         }
       }
@@ -2575,6 +2615,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "合上"
+          }
+        }
+      }
+    },
+    "Folders" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "文件夹"
           }
         }
       }
@@ -5089,6 +5139,16 @@
         }
       }
     },
+    "Play Sound" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "播放声音"
+          }
+        }
+      }
+    },
     "Play Sound from the Remote Mac" : {
       "localizations" : {
         "zh-Hans" : {
@@ -5229,6 +5289,16 @@
         }
       }
     },
+    "Programs on the computer hear it while they record, as in a call, and at no other time." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这台电脑上的程序只有在录音时（例如通话中）才能听到它，其他时候都不能。"
+          }
+        }
+      }
+    },
     "Protocol" : {
       "localizations" : {
         "zh-Hans" : {
@@ -5345,6 +5415,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "RSA密钥"
+          }
+        }
+      }
+    },
+    "Read & Write" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "读与写"
+          }
+        }
+      }
+    },
+    "Read Only" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "只读"
           }
         }
       }
@@ -6739,6 +6829,16 @@
         }
       }
     },
+    "Stop Sharing %@" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "停止共享%@"
+          }
+        }
+      }
+    },
     "Stopped" : {
       "localizations" : {
         "zh-Hans" : {
@@ -7381,6 +7481,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "这台电脑不接受用该用户名和密码进行远程登录。"
+          }
+        }
+      }
+    },
+    "The computer did not accept this folder. Its settings may not allow any." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这台电脑没有接受此文件夹。它的设置可能不允许任何文件夹。"
           }
         }
       }
@@ -8187,6 +8297,16 @@
         }
       }
     },
+    "This folder could not be opened. It may have been moved or deleted." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法打开此文件夹。它可能已被移动或删除。"
+          }
+        }
+      }
+    },
     "This iPad" : {
       "localizations" : {
         "zh-Hans" : {
@@ -8775,6 +8895,16 @@
         }
       }
     },
+    "Use This Device's Microphone" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "使用此设备的麦克风"
+          }
+        }
+      }
+    },
     "Use native touch when available" : {
       "localizations" : {
         "zh-Hans" : {
@@ -9097,6 +9227,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "手机状态"
+          }
+        }
+      }
+    },
+    "While you are connected, the computer has these folders as drives. Windows shows them under This PC. The list stays on this device." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "连接期间，这台电脑会将这些文件夹作为驱动器使用。Windows将它们显示在“此电脑”下。此列表只保存在此设备上。"
           }
         }
       }
@@ -9620,6 +9760,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "“%1$@:%2$@”不是有效的目标。"
+          }
+        }
+      }
+    },
+    "“%@” could not be added: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "“%1$@” could not be added: %2$@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法添加“%1$@”：%2$@"
           }
         }
       }

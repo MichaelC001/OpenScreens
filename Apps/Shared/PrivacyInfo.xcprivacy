@@ -22,12 +22,14 @@
 			</array>
 		</dict>
 		<dict>
-			<!-- Dates of the app's own library backups. -->
+			<!-- Dates of the app's own library backups, and dates and sizes
+			     in the folders the user shares with a computer. -->
 			<key>NSPrivacyAccessedAPIType</key>
 			<string>NSPrivacyAccessedAPICategoryFileTimestamp</string>
 			<key>NSPrivacyAccessedAPITypeReasons</key>
 			<array>
 				<string>C617.1</string>
+				<string>3B52.1</string>
 			</array>
 		</dict>
 		<dict>

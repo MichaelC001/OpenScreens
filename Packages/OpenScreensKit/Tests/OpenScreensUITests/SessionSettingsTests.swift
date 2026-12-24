@@ -124,4 +124,60 @@ struct SessionSettingsTests {
 
         #expect(model.previews.image(for: computer.id) == nil)
     }
+
+    // MARK: Folders
+
+    /// Any folder does: nobody connects, so nobody looks at what is in it.
+    private func folder(isReadOnly: Bool = false) throws -> SharedFolder {
+        try SharedFolder(FileManager.default.temporaryDirectory, isReadOnly: isReadOnly)
+    }
+
+    @Test func foldersChosenInASessionAreThereInTheNext() throws {
+        let model = try SessionTesting.model()
+        let computer = model.library.add(SessionTesting.computer(port: 3389, kind: .windows))
+        let folders = [try folder(), try folder(isReadOnly: true)]
+        let session = model.sessions.open(computer)
+        #expect(session.folders.isEmpty)
+        session.share(folders)
+        model.sessions.close(session)
+
+        let next = model.sessions.open(computer)
+        #expect(next.folders == folders)
+        next.share([])
+        model.sessions.close(next)
+        #expect(model.sharedFolders.folders(for: computer.id).isEmpty)
+    }
+
+    /// Nothing of a computer that is not in the library stays on this device.
+    @Test func foldersOfAQuickConnectionAreKeptOnceItIsSaved() throws {
+        let model = try SessionTesting.model()
+        let session = model.sessions.open(ConnectionTarget(host: "windows-pc", kind: .windows))
+        defer { model.sessions.close(session) }
+        let folders = [try folder()]
+        session.share(folders)
+        #expect(session.folders == folders)
+        #expect(model.sharedFolders.folders(for: session.computer.id).isEmpty)
+
+        session.saveToLibrary()
+        #expect(model.sharedFolders.folders(for: session.computer.id) == folders)
+    }
+
+    enum Removal: CaseIterable { case here, onAnotherDevice, everything }
+
+    @Test(arguments: Removal.allCases)
+    func foldersAreForgottenWithTheirComputer(removed: Removal) throws {
+        let model = try SessionTesting.model()
+        let gone = model.library.add(SessionTesting.computer(port: 3389, kind: .windows))
+        let kept = model.library.add(SessionTesting.computer(port: 3390, kind: .windows))
+        let folders = [try folder()]
+        model.sharedFolders.setFolders(folders, for: gone.id)
+        model.sharedFolders.setFolders(folders, for: kept.id)
+        switch removed {
+        case .here: model.delete([gone.id])
+        case .onAnotherDevice: #expect(model.library.merge(library(of: model, without: gone.id)))
+        case .everything: model.eraseAllContent(everywhere: false)
+        }
+        #expect(model.sharedFolders.folders(for: gone.id).isEmpty)
+        #expect(model.sharedFolders.folders(for: kept.id) == (removed == .everything ? [] : folders))
+    }
 }

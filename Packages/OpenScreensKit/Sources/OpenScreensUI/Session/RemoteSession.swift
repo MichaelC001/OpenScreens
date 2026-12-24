@@ -152,6 +152,14 @@ public final class RemoteSession: Identifiable {
     @ObservationIgnored private let sshKeys: SSHKeyStore
     @ObservationIgnored private let knownHosts: KnownHostsStore
     @ObservationIgnored private let trustedServers: KnownHostsStore
+    /// Where the folders are kept for the next session, if they are.
+    @ObservationIgnored private let sharedFolders: SharedFolderStore?
+    /// What of this device a Remote Desktop session uses.
+    @ObservationIgnored private let devices: RDPSessionDevices
+    /// The folders of this device the computer may use.
+    public private(set) var folders: [SharedFolder]
+    /// Those it does without, and why.
+    public private(set) var folderProblems: [SharedFolder.ID: SharedFolderProblem] = [:]
     @ObservationIgnored private let previews: PreviewStore
     /// Why an attempt ended, when it ended over the computer's certificate
     /// or key and not over a password.
@@ -178,6 +186,7 @@ public final class RemoteSession: Identifiable {
     @ObservationIgnored private var connectTask: Task<Void, Never>?
     @ObservationIgnored private var connectAttempt = 0
     @ObservationIgnored private var observationTask: Task<Void, Never>?
+    @ObservationIgnored private var devicesTask: Task<Void, Never>?
     @ObservationIgnored private var statisticsTask: Task<Void, Never>?
     @ObservationIgnored private var pendingCredentials: (username: String?, password: String, remember: Bool)?
     /// A quick connection's password belongs only to its live session.
@@ -258,7 +267,8 @@ public final class RemoteSession: Identifiable {
         sshKeys: SSHKeyStore = SSHKeyStore(storage: InMemorySecretStorage()),
         knownHosts: KnownHostsStore = KnownHostsStore(fileURL: nil),
         trustedServers: KnownHostsStore = .screenSharingServers(fileURL: nil),
-        previews: PreviewStore = PreviewStore(directory: nil)
+        previews: PreviewStore = PreviewStore(directory: nil),
+        sharedFolders: SharedFolderStore? = nil
     ) {
         self.computer = computer
         self.isSaved = isSaved
@@ -272,16 +282,22 @@ public final class RemoteSession: Identifiable {
         self.knownHosts = knownHosts
         self.trustedServers = trustedServers
         self.previews = previews
+        self.sharedFolders = sharedFolders
+        self.folders = isSaved ? sharedFolders?.folders(for: computer.id) ?? [] : []
         if let initialPassword, !initialPassword.isEmpty, !isSaved {
             let username = computer.username?.trimmingCharacters(in: .whitespaces) ?? ""
             self.quickCredentials = (username.isEmpty ? nil : username, initialPassword)
         }
         self.requestedQuality = computer.settings.quality
-        let engine = VNCSession(configuration: Self.configuration(for: computer))
+        let devices = RDPSessionDevices()
+        self.devices = devices
+        let engine = VNCSession(configuration: Self.configuration(for: computer, devices: devices))
         self.engine = engine
         self.clipboard = VNCClipboardSynchronizer(session: engine)
         self.viewport.scaling = computer.settings.scaling
         observeEngine()
+        devices.share(folders)
+        observeDevices()
         #if os(iOS)
         observeApplicationLifecycle()
         #endif
@@ -290,6 +306,7 @@ public final class RemoteSession: Identifiable {
     isolated deinit {
         connectTask?.cancel()
         observationTask?.cancel()
+        devicesTask?.cancel()
         curtainTask?.cancel()
         statisticsTask?.cancel()
         desktopSizeCheck?.cancel()
@@ -582,6 +599,7 @@ public final class RemoteSession: Identifiable {
     private func followSight() {
         let paused = isPausedOutOfSight
         engine.suspendsRemoteAudio = paused
+        devices.audio.isSuspended = paused
         if paused {
             engine.suspendsDisplayPresentation = true
         } else if engine.suspendsDisplayPresentation {
@@ -937,7 +955,7 @@ public final class RemoteSession: Identifiable {
     /// The engine's configuration for this computer, with the questions the
     /// engine has for the user routed to this session.
     private func sessionConfiguration() -> VNCConfiguration {
-        var configuration = Self.configuration(for: computer)
+        var configuration = Self.configuration(for: computer, devices: devices)
         configuration.certificateValidationHandler = { [weak self] request in
             guard let self, let certificate = request.certificateChainDER.first else { return .reject }
             return await self.decide(
@@ -1476,9 +1494,12 @@ public final class RemoteSession: Identifiable {
         let needsReconnect = newSettings.quality != old.quality
             || newSettings.requestsHDR != old.requestsHDR
             // The Remote Desktop driver is told how keys go when it starts,
-            // and Windows takes its look only as a session is connected to.
+            // and Windows takes its look, and where the sound is, only as a
+            // session is connected to.
             || (computer.remoteProtocol == .rdp && newSettings.keyboardInput != old.keyboardInput)
             || (computer.remoteProtocol == .rdp && newSettings.windowsLook != old.windowsLook)
+            || (computer.remoteProtocol == .rdp && newSettings.windowsSound != old.windowsSound)
+            || (computer.remoteProtocol == .rdp && newSettings.windowsMicrophone != old.windowsMicrophone)
             || (newSettings.resolution != old.resolution && !resizesInPlace)
             || newSettings.displays != old.displays
             // The display One Display shows is chosen as the session starts.
@@ -1556,6 +1577,29 @@ public final class RemoteSession: Identifiable {
         library.markConnected(computer.id)
         if let quickCredentials {
             try? credentials.setPassword(quickCredentials.password, for: computer.id)
+        }
+        sharedFolders?.setFolders(folders, for: computer.id)
+    }
+
+    // MARK: - Shared folders
+
+    /// Lets the computer use these folders of this device and no others,
+    /// from now on.
+    public func share(_ folders: [SharedFolder]) {
+        guard folders != self.folders else { return }
+        self.folders = folders
+        devices.share(folders)
+        if isSaved, persistsSettings {
+            sharedFolders?.setFolders(folders, for: computer.id)
+        }
+    }
+
+    private func observeDevices() {
+        devicesTask = Task { [weak self, problems = devices.folderProblems] in
+            for await problems in problems {
+                guard let self else { return }
+                self.folderProblems = problems
+            }
         }
     }
 
@@ -2500,7 +2544,9 @@ public final class RemoteSession: Identifiable {
         return trimmed.isEmpty ? "OpenScreens" : trimmed
     }
 
-    static func configuration(for computer: Computer) -> VNCConfiguration {
+    static func configuration(
+        for computer: Computer, devices: RDPSessionDevices = RDPSessionDevices()
+    ) -> VNCConfiguration {
         let settings = computer.settings
         let quality: VNCConfiguration.VideoQualityMode = switch settings.quality {
         case .highPerformance: .adaptive
@@ -2552,7 +2598,9 @@ public final class RemoteSession: Identifiable {
                 scalePercent: settings.windowsScale,
                 keysByPosition: settings.keyboardInput == .keystrokes,
                 clipboard: true,
-                look: settings.windowsLook))
+                look: settings.windowsLook,
+                sound: settings.windowsSound,
+                microphone: settings.windowsMicrophone), devices: devices)
         }
         return configuration
     }

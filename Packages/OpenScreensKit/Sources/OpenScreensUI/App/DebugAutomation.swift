@@ -19,12 +19,17 @@ import SwiftUI
 ///     OPENSCREENS_LOG_KEYS=1                          print the keys the canvas sends (macOS)
 ///     OPENSCREENS_ALWAYS_TOOLBAR=1                    keep the toolbar in full screen (macOS)
 ///     OPENSCREENS_KEYBOARD=automatic|keystrokes|unicode
+///     OPENSCREENS_COMMAND_STAND_IN=leftOption|rightOption   the key that is ⌘ there (iOS)
 ///     OPENSCREENS_OBSERVE=1                           watch without sending input
 ///     OPENSCREENS_REMOTE_AUDIO=0|1                    play the Mac's sound here
 ///     OPENSCREENS_WINDOWS_SCALE=150                   the scale Windows draws at, in percent
 ///     OPENSCREENS_WINDOWS_FULL_RESOLUTION=1           every pixel of the screen for Windows
 ///     OPENSCREENS_WINDOWS_LOOK="wallpaper=0,…"        Windows' look: wallpaper, dragging,
 ///                                                     animations, styles, smoothing (1 or 0)
+///     OPENSCREENS_WINDOWS_SOUND=thisDevice|remoteComputer|off   where its sound is played
+///     OPENSCREENS_WINDOWS_MICROPHONE=1                let its programs record this microphone
+///     OPENSCREENS_FOLDERS=/some/folder,/another:ro    folders it may use, the second only to read
+///     OPENSCREENS_SILENT=1                            play its sound without a sound
 ///     OPENSCREENS_SHARED_CLIPBOARD=1                  share the clipboard (off unless asked for)
 ///     OPENSCREENS_LOCK_ON_DISCONNECT=1                lock the remote Mac on leaving
 ///     OPENSCREENS_TOUCH=trackpad|touch                how touches drive the pointer
@@ -173,6 +178,13 @@ enum DebugAutomation {
             if let audio = environment["OPENSCREENS_REMOTE_AUDIO"] {
                 settings.remoteAudio = audio == "1"
             }
+            if let sound = environment["OPENSCREENS_WINDOWS_SOUND"].flatMap(WindowsSound.init(rawValue:)) {
+                settings.windowsSound = sound
+            }
+            settings.windowsMicrophone = environment["OPENSCREENS_WINDOWS_MICROPHONE"] == "1"
+            if let key = environment["OPENSCREENS_COMMAND_STAND_IN"].flatMap(CommandStandIn.init(rawValue:)) {
+                settings.commandStandIn = key
+            }
             if let scale = environment["OPENSCREENS_WINDOWS_SCALE"].flatMap(Int.init) {
                 settings.windowsScale = scale
             }
@@ -202,6 +214,10 @@ enum DebugAutomation {
                 settings.pictureInPicture = mode
             }
         }
+        session.share((environment["OPENSCREENS_FOLDERS"] ?? "").split(separator: ",").compactMap { entry in
+            let path = entry.hasSuffix(":ro") ? String(entry.dropLast(3)) : String(entry)
+            return try? SharedFolder(URL(filePath: path, directoryHint: .isDirectory), isReadOnly: entry.hasSuffix(":ro"))
+        })
         present(session)
 
         guard let reportPrefix = environment["OPENSCREENS_REPORT"] else { return }

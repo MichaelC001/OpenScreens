@@ -282,12 +282,14 @@ struct SessionSettingsSheet: View {
     @Environment(\.dismiss) private var dismiss
     let session: RemoteSession
     @State private var draft = ConnectionSettings()
+    @State private var folders: [SharedFolder] = []
 
     var body: some View {
         NavigationStack {
             Form {
                 ConnectionSettingsForm(
-                    settings: $draft, kind: session.computer.kind, remoteProtocol: session.computer.remoteProtocol)
+                    settings: $draft, kind: session.computer.kind, remoteProtocol: session.computer.remoteProtocol,
+                    folders: $folders, folderProblems: session.folderProblems)
             }
             .navigationTitle(session.computer.displayName)
             .navigationBarTitleDisplayMode(.inline)
@@ -297,10 +299,11 @@ struct SessionSettingsSheet: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Apply") {
+                        session.share(folders)
                         session.apply(draft)
                         dismiss()
                     }
-                    .disabled(draft == session.computer.settings)
+                    .disabled(draft == session.computer.settings && folders == session.folders)
                 }
             }
         }
@@ -308,7 +311,10 @@ struct SessionSettingsSheet: View {
         // device is folded, what a session works to has the folded posture's
         // changes over the top, and applying that would save a fold as an
         // edit someone made.
-        .onAppear { draft = session.computer.settings }
+        .onAppear {
+            draft = session.computer.settings
+            folders = session.folders
+        }
     }
 }
 

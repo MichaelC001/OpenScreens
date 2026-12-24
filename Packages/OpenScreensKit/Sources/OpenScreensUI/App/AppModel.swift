@@ -28,6 +28,8 @@ public final class AppModel {
     public let trustedServers: KnownHostsStore
     /// Last-seen pictures of the computers in the library.
     public let previews: PreviewStore
+    /// The folders of this device that each computer may use.
+    public let sharedFolders: SharedFolderStore
     /// The optional lock in front of everything, shared by every window.
     public let lock: AppLock
     /// Where an update to the app stands. The Mac app gives it something to
@@ -103,6 +105,9 @@ public final class AppModel {
         let previews = isIsolated && !StorageLocation.isIsolated
             ? PreviewStore(directory: nil)
             : PreviewStore.shared
+        let sharedFolders = isIsolated && !StorageLocation.isIsolated
+            ? SharedFolderStore(fileURL: nil)
+            : SharedFolderStore()
         self.library = library
         self.settings = settings
         self.credentials = credentials
@@ -110,11 +115,12 @@ public final class AppModel {
         self.knownHosts = knownHosts
         self.trustedServers = trustedServers
         self.previews = previews
+        self.sharedFolders = sharedFolders
         self.lock = AppLock(startsUnlocked: !settings.requiresAuthentication)
         self.sessions = SessionManager(
             library: library, credentials: credentials, settings: settings,
             sshKeys: sshKeys, knownHosts: knownHosts, trustedServers: trustedServers,
-            previews: previews)
+            previews: previews, sharedFolders: sharedFolders)
         self.nearby = NearbyBrowser()
         self.tailscale = tailscale ?? TailscaleDirectory(credentials: credentials) { [settings] in
             settings.tailscaleEnabled ? .automatic(tailnet: settings.tailnet) : .off
@@ -142,8 +148,9 @@ public final class AppModel {
         library.onChange = { [sync] document in
             sync.libraryDidChange(document)
         }
-        library.onRemoval = { [previews] ids in
+        library.onRemoval = { [previews, sharedFolders] ids in
             for id in ids { previews.remove(for: id) }
+            sharedFolders.removeAll(for: ids)
         }
         sync.isEnabled = settings.syncsWithICloud
         library.writeAutomaticBackupIfNeeded()
@@ -390,6 +397,7 @@ public final class AppModel {
             credentials.deleteAll(for: id)
             previews.remove(for: id)
         }
+        sharedFolders.removeAll(for: ids)
         library.delete(ids)
     }
 
@@ -414,6 +422,7 @@ public final class AppModel {
         try? knownHosts.removeAll()
         try? trustedServers.removeAll()
         previews.removeAll()
+        sharedFolders.removeAll()
         settings.reset()
         if !everywhere {
             settings.syncsWithICloud = false
@@ -444,6 +453,7 @@ public final class SessionManager {
     @ObservationIgnored private let knownHosts: KnownHostsStore
     @ObservationIgnored private let trustedServers: KnownHostsStore
     @ObservationIgnored private let previews: PreviewStore
+    @ObservationIgnored private let sharedFolders: SharedFolderStore
     /// Asked whether a session counts as a use of the app, with how long
     /// ago it connected: when it is closed while it is connected, and when
     /// the app is left with it open.
@@ -456,7 +466,8 @@ public final class SessionManager {
         sshKeys: SSHKeyStore,
         knownHosts: KnownHostsStore,
         trustedServers: KnownHostsStore,
-        previews: PreviewStore
+        previews: PreviewStore,
+        sharedFolders: SharedFolderStore
     ) {
         self.library = library
         self.credentials = credentials
@@ -465,6 +476,7 @@ public final class SessionManager {
         self.knownHosts = knownHosts
         self.trustedServers = trustedServers
         self.previews = previews
+        self.sharedFolders = sharedFolders
     }
 
     public func session(_ id: RemoteSession.ID?) -> RemoteSession? {
@@ -509,7 +521,8 @@ public final class SessionManager {
             sshKeys: sshKeys,
             knownHosts: knownHosts,
             trustedServers: trustedServers,
-            previews: previews)
+            previews: previews,
+            sharedFolders: sharedFolders)
         follow(session)
         sessions.append(session)
         return session
@@ -561,7 +574,8 @@ public final class SessionManager {
             sshKeys: sshKeys,
             knownHosts: knownHosts,
             trustedServers: trustedServers,
-            previews: previews)
+            previews: previews,
+            sharedFolders: sharedFolders)
         follow(session)
         sessions.append(session)
         return session
