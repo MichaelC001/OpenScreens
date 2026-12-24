@@ -1255,6 +1255,9 @@ public final class VNCSession {
     /// The desktop size wanted from a conventional VNC server.
     @ObservationIgnored
     private var wantedStandardDesktopSize: StandardDesktopSize?
+    /// The one the present transport has been told of.
+    @ObservationIgnored
+    private var toldStandardDesktopSize: StandardDesktopSize?
     @ObservationIgnored
     private var standardDesktopSizeTask: Task<Void, Never>?
 
@@ -2289,7 +2292,14 @@ public final class VNCSession {
             scalePercent: scalePercent)
         guard wanted != wantedStandardDesktopSize else { return }
         wantedStandardDesktopSize = wanted
-        guard connectionState.isConnected, let transport = transportSession else { return }
+        requestWantedDesktopIfNeeded()
+    }
+
+    private func requestWantedDesktopIfNeeded() {
+        guard connectionState.isConnected, let transport = transportSession,
+              let wanted = wantedStandardDesktopSize,
+              wanted != toldStandardDesktopSize else { return }
+        toldStandardDesktopSize = wanted
         standardDesktopSizeTask?.cancel()
         standardDesktopSizeTask = Task { [weak self, weak transport] in
             do {
@@ -2744,6 +2754,7 @@ public final class VNCSession {
         // A fold or rotation during authentication may have superseded the
         // opening request. No further layout pass is guaranteed.
         requestPreparedDisplayIfNeeded()
+        requestWantedDesktopIfNeeded()
     }
 
     /// A key that was down when the connection was lost, and has been let go
@@ -4664,6 +4675,7 @@ public final class VNCSession {
                 pointWidth: preparedClientDisplaySize.pointWidth,
                 pointHeight: preparedClientDisplaySize.pointHeight)
         }
+        toldStandardDesktopSize = wantedStandardDesktopSize
         if let wantedStandardDesktopSize {
             try await transport.requestStandardDesktopSize(
                 pixelWidth: wantedStandardDesktopSize.width,
@@ -4710,6 +4722,7 @@ public final class VNCSession {
         // The other protocol sends the pointer's shape; it is drawn here.
         negotiatedCursorRendering = .client
         transportSession = transport
+        toldStandardDesktopSize = wantedStandardDesktopSize
         if let wantedStandardDesktopSize {
             try await transport.requestStandardDesktopSize(
                 pixelWidth: wantedStandardDesktopSize.width,
