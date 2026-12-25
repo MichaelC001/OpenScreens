@@ -3,6 +3,35 @@
 Notable changes to OpenScreens. Versions follow
 [Semantic Versioning](https://semver.org).
 
+## 1.10.0
+
+- **A computer to try it on.** Try the Demo Computer opens a small computer
+  that the app draws by itself. There is text to write and to copy, something
+  to draw on, a tune to hear and a recorder for the microphone, so typing,
+  touch, the clipboard, sound and Picture in Picture can be tried with no
+  other computer and no network. It is in a library that is still empty, in
+  Settings on iPhone and iPad, and in the Help menu on a Mac.
+- **See that your microphone is heard, and mute it.** For as long as a
+  program on a Windows PC records you, there is a red microphone in the
+  session, and in its Picture in Picture window. A press on the one in the
+  session mutes it, as ⌃⌥⌘M does on a Mac, and another lets you be heard
+  again. While it is muted the microphone is closed, and the program there
+  goes on and hears nothing. Not tried yet with a real microphone.
+- **Whose work is in the app, and what it does with your data.** Settings
+  shows the license of every part of the app in full, and links to the new
+  [privacy policy](https://github.com/burakgon/OpenScreens/blob/main/PRIVACY.md).
+  In short: OpenScreens collects nothing.
+- **Put right on iPhone and iPad.** Settings has a Done button. The fields
+  of a computer say what they are for once something is written in them, too.
+  Save Image keeps a screenshot of a session among your photos. A menu opened
+  in the first seconds of a session no longer closes by itself, and with
+  VoiceOver or Switch Control the controls stay. The card that asked for a
+  star is gone. What's New leaves out what only the other apps have, and the
+  notes of all releases are in Settings.
+- **Your keyboards stay yours.** On iPhone and iPad the app looked up which
+  keyboards you have, to name a layout to a Windows PC. It goes by the
+  languages of your device now, and what you type arrives as before.
+
 ## 1.9.0
 
 - **A Windows PC's sound, and your voice there.** Over Remote Desktop, what

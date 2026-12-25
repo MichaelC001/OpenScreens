@@ -28,17 +28,21 @@ No account, no subscription, and nothing of this project's between you and your 
 </div>
 
 - **Windows, with nothing to install.** Remote Desktop as Windows itself
-  speaks it, with every pixel as Windows drew it. New in 1.9: its sound
-  comes out here, its programs can hear your microphone, as a call needs,
-  and folders of yours are drives in its File Explorer.
+  speaks it, with every pixel as Windows drew it. Its sound comes out here,
+  its programs can hear your microphone, as a call needs, and folders of
+  yours are drives in its File Explorer. New in 1.10: you see for as long as
+  your microphone is heard that it is, and mute it with a press.
   [More](#windows-with-nothing-to-install-on-it).
 - **Linux and Raspberry Pi, over VNC.** TigerVNC, TurboVNC and wayvnc send
   what changes as it changes. With a tenth of a second there and back, text
   on a TigerVNC desktop comes 50 times a second.
   [Set one up](#windows-linux-and-raspberry-pi).
 - **From Linux, too.** A preview of the app for Linux connects to Windows
-  PCs, and new in 1.9 it has their sound, the microphone and folders as
-  well. [Get it](Apps/Linux/README.md).
+  PCs, with their sound, the microphone and your folders.
+  [Get it](Apps/Linux/README.md).
+- **Try it with nothing to connect to.** New in 1.10: a demo computer, drawn
+  by the app itself, to type, draw, copy and hear something on.
+  [Where it is](#getting-started).
 - **High Performance, from a phone.** HEVC video at up to 60 frames a
   second, with the Mac's sound, on a desktop made for the screen in your
   hand. Apple makes no Screen Sharing app for iPhone or iPad.
@@ -211,6 +215,10 @@ with your Windows account. Nothing goes on the PC.
   there has it as a recording device: it hears you while it records, and at
   no other time. Both work at once, and on an iPhone or iPad the system is
   asked to keep what comes out of the loudspeaker out of the microphone.
+- **You see that you are heard.** A red microphone is in the session for as
+  long as a program there records you, and in its Picture in Picture window.
+  Press it, or ⌃⌥⌘M on a Mac, and the microphone is closed until you press
+  again.
 - **Your folders as its drives.** Choose folders in the PC's settings, and
   Windows has each as a drive under This PC, to read and write or only to
   read. File Explorer and programs open, copy, rename and delete there as
@@ -508,6 +516,11 @@ to the same Macs. What OpenScreens adds:
   after an update says what changed.
 
 ## Getting started
+
+Only looking? **Try the Demo Computer** opens a small computer that the app
+draws by itself, with something to type, draw, copy and hear, and needs no
+network. It is in a library that is still empty, in Settings on iPhone and
+iPad, and in the Help menu on a Mac.
 
 On the Mac you want to control, open **System Settings › General › Sharing**
 and turn on **Screen Sharing**. For High Performance mode that Mac needs
