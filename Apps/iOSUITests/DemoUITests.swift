@@ -74,6 +74,22 @@ final class DemoUITests: XCTestCase {
         XCTAssertTrue(item.exists, "the menu was closed under whoever was reading it")
     }
 
+    /// The system offers to put a picture among someone's photos only for an
+    /// app that says what it does there, and leaves it out without a word.
+    func testAScreenshotCanBeKeptAmongThePhotos() async throws {
+        app.launch()
+        XCTAssertTrue(offer.waitForExistence(timeout: 20))
+        offer.tap()
+        _ = try await screen()
+        showControls()
+        app.buttons["More"].firstMatch.tap()
+        let take = app.buttons["Take Screenshot"].firstMatch
+        XCTAssertTrue(take.waitForExistence(timeout: 5))
+        take.tap()
+        let save = app.descendants(matching: .any)["Save Image"].firstMatch
+        XCTAssertTrue(save.waitForExistence(timeout: 15), "it cannot be saved to Photos")
+    }
+
     /// Whoever has computers of their own finds it in Settings.
     func testItIsOpenedFromSettings() async throws {
         app.launchEnvironment["OPENSCREENS_SAMPLE_DATA"] = "1"

@@ -54,6 +54,24 @@
           }
         }
       }
+    },
+    "NSPhotoLibraryAddUsageDescription" : {
+      "comment" : "Privacy - Photo Library Additions Usage Description",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "OpenScreens adds a screenshot of a remote computer to your photos when you choose Save Image."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "当你选择“存储图像”时，OpenScreens会将远程电脑的屏幕截图添加到你的照片中。"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"
