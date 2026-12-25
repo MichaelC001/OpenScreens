@@ -39,7 +39,10 @@ final class SettingsUITests: XCTestCase {
             .matching(NSPredicate(format: "label CONTAINS %@", "TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION"))
         XCTAssertTrue(terms.firstMatch.exists, "the license is not whole")
 
-        page.buttons.firstMatch.tap()
+        // An iPhone Duo has the buttons of a bar at its side, and the library
+        // behind this has a way back as well.
+        let back = app.buttons.matching(identifier: "BackButton").allElementsBoundByIndex.first { $0.isHittable }
+        try XCTUnwrap(back, "there is no way back").tap()
         XCTAssertTrue(app.navigationBars["About"].waitForExistence(timeout: 5), "Settings went away")
     }
 }

@@ -119,7 +119,8 @@ final class LibraryUITests: XCTestCase {
         let address = app.textFields.firstMatch
         XCTAssertTrue(address.waitForExistence(timeout: 10), "Quick Connect never opened")
         address.typeText("studio.local")
-        XCUIDevice.shared.press(.home)
+        // An iPhone Duo in the Simulator does not go home when it is told to.
+        XCUIApplication(bundleIdentifier: "com.apple.Preferences").activate()
         XCTAssertTrue(app.wait(for: .runningBackground, timeout: 10))
         app.activate()
 
