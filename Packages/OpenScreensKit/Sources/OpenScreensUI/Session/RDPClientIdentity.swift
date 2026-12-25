@@ -35,12 +35,10 @@ enum RDPClientIdentity {
                 if let language = languages?.first, let layout = layout(forLanguage: language) { return layout }
             }
         }
-        #else
-        if let language = UITextInputMode.activeInputModes.first?.primaryLanguage,
-           let layout = layout(forLanguage: language) {
-            return layout
-        }
         #endif
+        // On iPhone and iPad this is all there is to go by. Which keyboards
+        // someone has turned on may be read there to fit the app's own
+        // interface to them, and not to be told to another computer.
         return Locale.preferredLanguages.first.flatMap(layout(forLanguage:)) ?? 0x0409
     }
 
