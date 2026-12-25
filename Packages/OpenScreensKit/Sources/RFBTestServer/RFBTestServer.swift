@@ -234,6 +234,11 @@ public final class RFBTestServer: @unchecked Sendable {
     // MARK: - Connections
 
     private func accept(_ connection: NWConnection) {
+        // It came as the server was stopped, and would be served for good.
+        guard listener != nil else {
+            connection.cancel()
+            return
+        }
         let client = Client(connection: connection, server: self, configuration: configuration, queue: queue)
         clients[ObjectIdentifier(client)] = client
         client.onClose = { [weak self, weak client] in

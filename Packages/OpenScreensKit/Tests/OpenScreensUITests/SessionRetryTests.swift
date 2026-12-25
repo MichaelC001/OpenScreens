@@ -144,7 +144,10 @@ struct SessionRetryTests {
         session.engine.configuration.reconnectionPolicy = VNCReconnectionPolicy(maximumAttempts: 0)
         session.engine.forceMediaBootstrapReconnect(reason: "a test")
         #expect(session.engine.configuration.videoQualityMode == .standard)
-        try #require(await SessionTesting.waitUntil { session.phase == .connected })
+        // It is called connected for a moment longer, as it was before.
+        try #require(await SessionTesting.waitUntil {
+            server.events.count { $0 == .connected } == 2 && session.phase == .connected
+        })
 
         session.update { $0.scrollSpeed = 1.5 }
         session.engine.configuration.reconnectionPolicy = VNCReconnectionPolicy(
