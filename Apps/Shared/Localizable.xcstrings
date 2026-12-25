@@ -657,12 +657,12 @@
         }
       }
     },
-    "Acknowledgements" : {
+    "Acknowledgements and Licenses" : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "致谢"
+            "value" : "致谢与许可证"
           }
         }
       }
@@ -1893,6 +1893,16 @@
         }
       }
     },
+    "Cryptography, with Swift Atomics and Swift Collections. Apache License 2.0, © Apple Inc. and the project authors." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "加密算法，以及Swift Atomics与Swift Collections。Apache许可证2.0，© Apple Inc.与各项目作者。"
+          }
+        }
+      }
+    },
     "Curtain Mode" : {
       "localizations" : {
         "zh-Hans" : {
@@ -2427,6 +2437,16 @@
         }
       }
     },
+    "Encryption of connections to computers with a certificate. Apache License 2.0, © The OpenSSL Project Authors, The BoringSSL Authors and others." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "加密与使用证书的电脑之间的连接。Apache许可证2.0，© The OpenSSL Project Authors、The BoringSSL Authors及其他作者。"
+          }
+        }
+      }
+    },
     "End" : {
       "localizations" : {
         "zh-Hans" : {
@@ -2904,6 +2924,16 @@
         }
       }
     },
+    "GNU General Public License, version 3 or later, © Burak Goncu and the OpenScreens contributors." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GNU通用公共许可证第3版或更高版本，© Burak Goncu与OpenScreens贡献者。"
+          }
+        }
+      }
+    },
     "General" : {
       "localizations" : {
         "zh-Hans" : {
@@ -3101,6 +3131,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "HDR"
+          }
+        }
+      }
+    },
+    "Help and Support" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "帮助与支持"
           }
         }
       }
@@ -4289,12 +4329,12 @@
         }
       }
     },
-    "Networking and SSH transport. Apache License 2.0, © Apple Inc. and the SwiftNIO project authors." : {
+    "Networking, with SwiftNIO SSH, SwiftNIO SSL and SwiftNIO Transport Services. Apache License 2.0, © Apple Inc. and the SwiftNIO project authors." : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "网络与SSH传输。Apache许可证2.0，© Apple Inc.与SwiftNIO项目作者。"
+            "value" : "网络，以及SwiftNIO SSH、SwiftNIO SSL与SwiftNIO Transport Services。Apache许可证2.0，© Apple Inc.与SwiftNIO项目作者。"
           }
         }
       }
@@ -5505,6 +5545,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "隐私与备份"
+          }
+        }
+      }
+    },
+    "Privacy Policy" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "隐私政策"
           }
         }
       }
@@ -6829,6 +6879,16 @@
         }
       }
     },
+    "Shows the license" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "显示许可证"
+          }
+        }
+      }
+    },
     "Sign In" : {
       "localizations" : {
         "zh-Hans" : {
@@ -7135,16 +7195,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "已停止"
-          }
-        }
-      }
-    },
-    "SwiftNIO and SwiftNIO SSH" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "SwiftNIO和SwiftNIO SSH"
           }
         }
       }
@@ -9251,6 +9301,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "更新"
+          }
+        }
+      }
+    },
+    "Updates of the Mac app. MIT License, © Andy Matuschak and others." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac App的更新。MIT许可证，© Andy Matuschak等人。"
           }
         }
       }

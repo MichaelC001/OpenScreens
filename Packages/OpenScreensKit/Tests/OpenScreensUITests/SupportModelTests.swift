@@ -168,9 +168,9 @@ import Testing
 @Suite struct AppLinksTests {
     @Test func everyLinkIsASecureAddressWithNothingTackedOn() throws {
         let links: [URL] = [
-            AppLinks.repository, AppLinks.issues, AppLinks.documentation, AppLinks.releases,
-            AppLinks.latestRelease, AppLinks.tailscaleKeys, AppLinks.developerOnGitHub,
-            AppLinks.developerOnX, AppLinks.developerOnLinkedIn,
+            AppLinks.repository, AppLinks.files, AppLinks.issues, AppLinks.documentation, AppLinks.support,
+            AppLinks.privacyPolicy, AppLinks.releases, AppLinks.latestRelease, AppLinks.tailscaleKeys,
+            AppLinks.developerOnGitHub, AppLinks.developerOnX, AppLinks.developerOnLinkedIn,
         ]
         for link in links {
             let parts = try #require(URLComponents(url: link, resolvingAgainstBaseURL: false))
@@ -181,6 +181,18 @@ import Testing
             // Plain ASCII as it is written, so that every browser and every
             // toolkit reads the same address.
             #expect(link.absoluteString.allSatisfy { $0.isASCII }, "\(link)")
+        }
+    }
+
+    /// App Store Connect sends people to these two as well, and neither
+    /// Apple nor anybody else is to find nothing there.
+    @Test func theProjectsOwnPagesAreThere() throws {
+        var root = URL(filePath: #filePath)
+        for _ in 0..<5 { root.deleteLastPathComponent() }
+        for link in [AppLinks.support, AppLinks.privacyPolicy] {
+            #expect(link.absoluteString.hasPrefix(AppLinks.files.absoluteString))
+            let page = root.appending(path: link.lastPathComponent)
+            #expect(try String(contentsOf: page, encoding: .utf8).hasPrefix("# "), "\(page.path) is not there")
         }
     }
 

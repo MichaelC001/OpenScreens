@@ -522,6 +522,9 @@ computer on your network, and a connection to one just never answers. The
 switch is under **Privacy & Security › Local Network** in System Settings if
 you change your mind.
 
+What your fingers do on an iPhone or iPad, and what to look at when
+something does not work, is in [Help and support](SUPPORT.md).
+
 ### Windows, Linux and Raspberry Pi
 
 **Windows** is reached with Remote Desktop:
@@ -774,8 +777,9 @@ to GitHub, for updates to the Mac app; and to Tailscale's API, if you give
 it a key for that. Each can be turned off. Passwords stay in your keychain.
 [How a session is protected](#how-a-session-is-protected) says what is
 encrypted and what is not, [the security policy](SECURITY.md) says what an
-update has to pass, and since 1.2.0 the notes of a release say what was
-tried and what was not.
+update has to pass, [the privacy policy](PRIVACY.md) says what is kept on
+your device and what goes where, and since 1.2.0 the notes of a release say
+what was tried and what was not.
 
 ## Contributing
 

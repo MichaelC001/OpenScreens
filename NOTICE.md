@@ -11,7 +11,19 @@ merchantability or fitness for a particular purpose. The license is in
 Copyright © 2026 Burak Goncu and the OpenScreens contributors.
 
 Releases up to 1.6.5 were made under the MIT License. Two parts of
-OpenScreens are still under it, as their authors gave them.
+OpenScreens are still under it, as their authors gave them. The work of
+others that the app is built with is listed in its settings, under
+**About**, with the license of each in full.
+
+## On the App Store and TestFlight
+
+Apple's terms for the apps it hands out allow less than the GPL does. What
+comes from there therefore comes from those who hold the rights in it, and
+not under the GPL: from Burak Goncu, with the permission that everyone who
+contributes gives for this ([CONTRIBUTING.md](CONTRIBUTING.md#licence)). The
+MIT License and the Apache License, which the other parts are under, allow
+it too. Nothing is taken away by that: the source of every version is here,
+under its tag, for anyone under the GPL.
 
 ## rootshellVNC
 

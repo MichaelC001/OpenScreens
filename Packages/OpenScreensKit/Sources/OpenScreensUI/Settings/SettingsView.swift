@@ -495,6 +495,14 @@ struct PrivacySettingsPane: View {
                 Button("Clear Saved Previews") {
                     model.previews.removeAll()
                 }
+                Link(destination: AppLinks.privacyPolicy) {
+                    OutsideLinkLabel {
+                        Text("Privacy Policy")
+                            .foregroundStyle(Color.primary)
+                    } icon: {
+                        Image(systemName: "hand.raised")
+                    }
+                }
             } header: {
                 Text("Privacy")
             } footer: {
@@ -680,8 +688,6 @@ struct AboutPane: View {
             #endif
 
             Section {
-                outsideLink("Source Code on GitHub", "chevron.left.forwardslash.chevron.right", AppLinks.repository)
-                outsideLink("Report a Problem", "ladybug", AppLinks.issues)
                 #if os(iOS)
                 NavigationLink {
                     ChangeLogView()
@@ -691,26 +697,13 @@ struct AboutPane: View {
                 #else
                 outsideLink("Release Notes", "sparkles", AppLinks.releases)
                 #endif
+                outsideLink("Help and Support", "questionmark.circle", AppLinks.support)
+                outsideLink("Report a Problem", "ladybug", AppLinks.issues)
+                outsideLink("Privacy Policy", "hand.raised", AppLinks.privacyPolicy)
+                outsideLink("Source Code on GitHub", "chevron.left.forwardslash.chevron.right", AppLinks.repository)
             }
 
-            Section {
-                acknowledgement(
-                    "rootshellVNC",
-                    "RFB protocol engine with Apple Screen Sharing support. MIT License, © Rootshell LLC, Kit Knox.")
-                acknowledgement(
-                    String(localized: "SwiftNIO and SwiftNIO SSH"),
-                    "Networking and SSH transport. Apache License 2.0, © Apple Inc. and the SwiftNIO project authors.")
-                acknowledgement(
-                    "BigInt",
-                    "Arbitrary-precision arithmetic. MIT License, © Károly Lőrentey.")
-                acknowledgement(
-                    String(localized: "Contributors"),
-                    "Code contributed before OpenScreens moved to the GPL. MIT License, © Justus Tan, anatoly505, Aland Baban, Zach Langbert, Sangrak Choi, Pilar Perez, Mohammad Abu-Garbeyyeh.")
-            } header: {
-                Text("Acknowledgements")
-            } footer: {
-                Text("OpenScreens is released under the GNU General Public License, version 3 or later. It is an independent project and is not affiliated with Apple Inc. or any other remote-desktop vendor.")
-            }
+            AcknowledgementsSection()
         }
         .formStyle(.grouped)
     }
@@ -723,17 +716,6 @@ struct AboutPane: View {
             } icon: {
                 Image(systemName: systemImage)
             }
-        }
-    }
-
-    private func acknowledgement(_ name: String, _ detail: LocalizedStringKey) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(name)
-                .font(.body.weight(.medium))
-            Text(detail)
-                .font(.callout)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
         }
     }
 }
