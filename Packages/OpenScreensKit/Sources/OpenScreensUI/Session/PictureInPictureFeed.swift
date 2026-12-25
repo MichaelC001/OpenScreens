@@ -41,8 +41,22 @@ final class PictureInPictureFeed {
         }
     }
 
+    /// Whether the other computer hears this device's microphone. The
+    /// session's screen says so, and is out of sight while the window is
+    /// looked at, so the pictures say it as well.
+    var isMicrophoneHeard = false {
+        didSet {
+            guard isMicrophoneHeard != oldValue, let last,
+                  !VNCPresentationPolicy.isPresentationProhibited() else { return }
+            pass(last)
+        }
+    }
+
     private weak var session: RemoteSession?
     private let give: (CVPixelBuffer) -> Void
+    private let mark = MicrophoneMark()
+    /// The last picture handed on, as it is without the mark.
+    private var last: CVPixelBuffer?
     private var pacer = PictureInPicturePacer<CVPixelBuffer>(interval: 0)
     /// Hands on the picture waiting, when its turn comes.
     private var turn: Task<Void, Never>?
@@ -103,6 +117,7 @@ final class PictureInPictureFeed {
         turn = nil
         cancelConversion()
         lastHDR = nil
+        last = nil
         pacer.reset()
     }
 
@@ -133,7 +148,7 @@ final class PictureInPictureFeed {
         lastHDR = isHDR ? picture : nil
         guard isHDR, !isInBackground else {
             cancelConversion()
-            give(picture)
+            pass(picture)
             return
         }
         // A busy GPU may take longer than a frame. Keep at most the
@@ -154,9 +169,14 @@ final class PictureInPictureFeed {
             let next = nextHDR
             nextHDR = nil
             guard !VNCPresentationPolicy.isPresentationProhibited() else { return }
-            if let mapped { give(mapped) }
+            if let mapped { pass(mapped) }
             if let next, isFollowing { hand(next) }
         }
+    }
+
+    private func pass(_ picture: CVPixelBuffer) {
+        last = picture
+        give(isMicrophoneHeard ? mark.on(picture) ?? picture : picture)
     }
 
     private func cancelConversion() {

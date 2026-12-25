@@ -180,12 +180,22 @@ struct SessionWindow: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismissWindow) private var dismissWindow
     let sessionID: RemoteSession.ID?
+    @State private var isFullScreen = false
 
     var body: some View {
         if let session = model.sessions.session(sessionID) {
             SessionView(session: session) {
                 close(session)
             }
+            // Where the toolbar is not there to say it.
+            .overlay(alignment: .top) {
+                if isFullScreen, !model.settings.alwaysShowsToolbarInFullScreen {
+                    MicrophoneBadge(session: session)
+                        .padding(.top, 6)
+                }
+            }
+            .animation(.smooth(duration: 0.25), value: session.microphoneUse)
+            .onWindowFullScreenChange { isFullScreen = $0 }
             .navigationTitle(session.computer.displayName)
             .navigationSubtitle(subtitle(for: session))
             .sessionToolbar(for: session)

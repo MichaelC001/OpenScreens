@@ -29,6 +29,10 @@ private struct SessionToolbar: ToolbarContent {
 
     var body: some ToolbarContent {
         SessionModeToolbarItem(session: session)
+        if session.microphoneUse != .off {
+            SessionMicrophoneToolbarItem(session: session)
+            ToolbarSpacer(.fixed, placement: .primaryAction)
+        }
         SessionInputToolbarItems(session: session)
         ToolbarSpacer(.fixed, placement: .primaryAction)
         SessionDisplayToolbarItems(session: session)
@@ -44,6 +48,9 @@ private struct LegacySessionToolbar: ToolbarContent {
 
     var body: some ToolbarContent {
         SessionModeToolbarItem(session: session)
+        if session.microphoneUse != .off {
+            SessionMicrophoneToolbarItem(session: session)
+        }
         SessionInputToolbarItems(session: session)
         SessionDisplayToolbarItems(session: session)
         SessionMoreToolbarItem(session: session)
@@ -63,6 +70,17 @@ private struct SessionModeToolbarItem: ToolbarContent {
             .menuIndicator(.hidden)
             .help("Connection mode")
             .disabled(!session.isConnected)
+        }
+    }
+}
+
+/// There for as long as a program on the other computer records.
+private struct SessionMicrophoneToolbarItem: ToolbarContent {
+    let session: RemoteSession
+
+    var body: some ToolbarContent {
+        ToolbarItem(placement: .primaryAction) {
+            MicrophoneButton(session: session)
         }
     }
 }

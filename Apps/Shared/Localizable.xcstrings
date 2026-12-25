@@ -3959,6 +3959,26 @@
         }
       }
     },
+    "Microphone Muted" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "麦克风已静音"
+          }
+        }
+      }
+    },
+    "Microphone On" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "麦克风已打开"
+          }
+        }
+      }
+    },
     "Millions of Colours" : {
       "localizations" : {
         "zh-Hans" : {
@@ -4085,6 +4105,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "单指移动，双指滚动。\n三指轻扫可打开调度中心或切换空间。"
+          }
+        }
+      }
+    },
+    "Mute Microphone" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "将麦克风静音"
           }
         }
       }
@@ -8841,6 +8871,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "正在解锁密钥…"
+          }
+        }
+      }
+    },
+    "Unmute Microphone" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "取消麦克风静音"
           }
         }
       }

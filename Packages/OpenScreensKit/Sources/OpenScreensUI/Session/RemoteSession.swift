@@ -160,6 +160,9 @@ public final class RemoteSession: Identifiable {
     public private(set) var folders: [SharedFolder]
     /// Those it does without, and why.
     public private(set) var folderProblems: [SharedFolder.ID: SharedFolderProblem] = [:]
+    /// What the session does with this device's microphone. Whoever is heard
+    /// by another computer is to see it, for as long as they are.
+    public private(set) var microphoneUse: MicrophoneUse = .off
     @ObservationIgnored private let previews: PreviewStore
     /// Why an attempt ended, when it ended over the computer's certificate
     /// or key and not over a password.
@@ -186,7 +189,7 @@ public final class RemoteSession: Identifiable {
     @ObservationIgnored private var connectTask: Task<Void, Never>?
     @ObservationIgnored private var connectAttempt = 0
     @ObservationIgnored private var observationTask: Task<Void, Never>?
-    @ObservationIgnored private var devicesTask: Task<Void, Never>?
+    @ObservationIgnored private var devicesTasks: [Task<Void, Never>] = []
     @ObservationIgnored private var statisticsTask: Task<Void, Never>?
     @ObservationIgnored private var pendingCredentials: (username: String?, password: String, remember: Bool)?
     /// A quick connection's password belongs only to its live session.
@@ -306,7 +309,7 @@ public final class RemoteSession: Identifiable {
     isolated deinit {
         connectTask?.cancel()
         observationTask?.cancel()
-        devicesTask?.cancel()
+        devicesTasks.forEach { $0.cancel() }
         curtainTask?.cancel()
         statisticsTask?.cancel()
         desktopSizeCheck?.cancel()
@@ -1604,12 +1607,26 @@ public final class RemoteSession: Identifiable {
     }
 
     private func observeDevices() {
-        devicesTask = Task { [weak self, problems = devices.folderProblems] in
-            for await problems in problems {
-                guard let self else { return }
-                self.folderProblems = problems
-            }
-        }
+        devicesTasks = [
+            Task { [weak self, problems = devices.folderProblems] in
+                for await problems in problems {
+                    guard let self else { return }
+                    self.folderProblems = problems
+                }
+            },
+            Task { [weak self, uses = devices.audio.microphoneUses] in
+                for await use in uses {
+                    guard let self else { return }
+                    self.microphoneUse = use
+                }
+            },
+        ]
+    }
+
+    /// Closes the microphone to a program on the other computer, or opens it
+    /// again. The program goes on recording, and hears nothing.
+    public func setMicrophoneMuted(_ isMuted: Bool) {
+        devices.audio.isMicrophoneMuted = isMuted
     }
 
     /// Tells the remote computer how much room there is, so a desktop that

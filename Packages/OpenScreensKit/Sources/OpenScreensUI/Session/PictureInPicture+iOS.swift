@@ -142,6 +142,12 @@ final class PictureInPicture: NSObject {
                     stop()
                 }
             },
+            Task { [weak self] in
+                await observeValues({ [weak self] in self?.session?.microphoneUse }) { [weak self] use in
+                    self?.feed?.isMicrophoneHeard = use == .heard
+                    return self != nil
+                }
+            },
         ]
     }
 

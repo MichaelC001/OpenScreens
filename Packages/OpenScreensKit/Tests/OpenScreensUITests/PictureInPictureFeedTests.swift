@@ -179,6 +179,54 @@ struct PictureInPictureFeedTests {
         feed.interval = nil
     }
 
+    /// The red of a picture at a place of it, from its lower left corner.
+    private func isRed(_ picture: CVPixelBuffer, _ place: CGPoint) -> Bool {
+        CVPixelBufferLockBaseAddress(picture, .readOnly)
+        defer { CVPixelBufferUnlockBaseAddress(picture, .readOnly) }
+        guard let base = CVPixelBufferGetBaseAddress(picture) else { return false }
+        let row = CVPixelBufferGetHeight(picture) - 1 - Int(place.y)
+        let pixel = base.advanced(by: row * CVPixelBufferGetBytesPerRow(picture) + Int(place.x) * 4)
+            .assumingMemoryBound(to: UInt8.self)
+        return pixel[2] > 200 && pixel[1] < 90 && pixel[0] < 90
+    }
+
+    /// While the window is looked at, the session's screen is not, and with
+    /// it the sign that somebody hears this device's microphone.
+    @Test func theWindowSaysThatTheMicrophoneIsHeard() async throws {
+        let (session, server, model) = try await connectedSession()
+        defer {
+            model.sessions.close(session)
+            server.stop()
+        }
+        let presenter = session.engine.framebufferPresenter
+        var given: [CVPixelBuffer] = []
+        let feed = PictureInPictureFeed(session: session) { given.append($0) }
+        feed.interval = 0
+        let plain = try #require(given.last)
+        let width = CVPixelBufferGetWidth(plain), height = CVPixelBufferGetHeight(plain)
+        let place = MicrophoneMark.place(width: width, height: height)
+        // Beside the microphone, on what is behind it.
+        let red = CGPoint(x: place.minX + place.width * 0.2, y: place.midY)
+        #expect(!isRed(plain, red))
+
+        // On a screen that is still, which shows no other picture.
+        feed.isMicrophoneHeard = true
+        #expect(given.count == 2)
+        let marked = try #require(given.last)
+        #expect(marked !== plain)
+        #expect(CVPixelBufferGetWidth(marked) == width && CVPixelBufferGetHeight(marked) == height)
+        #expect(isRed(marked, red))
+        #expect(!isRed(plain, red), "The picture on the session's own screen was drawn on")
+
+        // On each that comes, for as long as it is so.
+        server.setImage(try desktop(.sunrise))
+        #expect(await waitUntil { given.count >= 3 })
+        #expect(given.dropFirst().allSatisfy { isRed($0, red) })
+        feed.isMicrophoneHeard = false
+        #expect(given.last === presenter.presentedPicture)
+        feed.interval = nil
+    }
+
     @Test func aWindowThatWantsNoPicturesIsGivenNone() async throws {
         let (session, server, model) = try await connectedSession()
         defer {

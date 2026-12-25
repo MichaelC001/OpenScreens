@@ -9,6 +9,48 @@ extension View {
     func onWindowVisibilityChange(_ action: @escaping (_ canBeSeen: Bool) -> Void) -> some View {
         background(WindowVisibility(action: action))
     }
+
+    /// Says whether the window this is in fills the screen, now and each time
+    /// that changes.
+    func onWindowFullScreenChange(_ action: @escaping (_ isFullScreen: Bool) -> Void) -> some View {
+        background(WindowFullScreen(action: action))
+    }
+}
+
+private struct WindowFullScreen: NSViewRepresentable {
+    let action: (Bool) -> Void
+
+    func makeNSView(context: Context) -> WindowFullScreenReportingView {
+        WindowFullScreenReportingView()
+    }
+
+    func updateNSView(_ view: WindowFullScreenReportingView, context: Context) {
+        view.action = action
+    }
+}
+
+final class WindowFullScreenReportingView: NSView {
+    var action: ((Bool) -> Void)?
+
+    isolated deinit {
+        NotificationCenter.default.removeObserver(self)
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        NotificationCenter.default.removeObserver(self)
+        guard let window else { return }
+        for name in [NSWindow.didEnterFullScreenNotification, NSWindow.didExitFullScreenNotification] {
+            NotificationCenter.default.addObserver(
+                self, selector: #selector(fullScreenDidChange), name: name, object: window)
+        }
+        // Not while the view is being put there.
+        Task { [weak self] in self?.fullScreenDidChange() }
+    }
+
+    @objc private func fullScreenDidChange() {
+        action?(window?.styleMask.contains(.fullScreen) ?? false)
+    }
 }
 
 private struct WindowVisibility: NSViewRepresentable {

@@ -2,6 +2,17 @@ import AVFAudio
 import Foundation
 import RDP
 
+/// What a session does with this device's microphone.
+public enum MicrophoneUse: Sendable {
+    /// Nothing on the other computer records, or there is nothing to record
+    /// with. The microphone is closed.
+    case off
+    /// A program there hears what is said here.
+    case heard
+    /// One would, and the user has closed the microphone to it.
+    case muted
+}
+
 /// The sound of a Remote Desktop session on this device: what programs there
 /// play comes out here, and what they record is heard here.
 ///
@@ -20,6 +31,7 @@ public final class SessionAudio: @unchecked Sendable {
     init(mayRecord: @escaping @Sendable () async -> Bool, makeChain: @escaping MakeChain) {
         self.mayRecord = mayRecord
         self.makeChain = makeChain
+        (microphoneUses, microphoneUse) = AsyncStream.makeStream(bufferingPolicy: .bufferingNewest(1))
         #if DEBUG
         // For looking at a session where nobody is to hear it.
         volume = ProcessInfo.processInfo.environment["OPENSCREENS_SILENT"] == "1" ? 0 : 1
@@ -31,6 +43,11 @@ public final class SessionAudio: @unchecked Sendable {
 
     typealias MakeChain = (RDPSoundBuffer?, MicrophoneFeed?, Float, @escaping @Sendable () -> Void) throws -> AudioChain
 
+    /// What becomes of the microphone, whenever that changes. The user is to
+    /// see it, for as long as somebody else can hear them.
+    public let microphoneUses: AsyncStream<MicrophoneUse>
+
+    private let microphoneUse: AsyncStream<MicrophoneUse>.Continuation
     private let mayRecord: @Sendable () async -> Bool
     private let makeChain: MakeChain
     private let volume: Float
@@ -44,6 +61,7 @@ public final class SessionAudio: @unchecked Sendable {
     /// to wait for the user first, and knows by it whether that still holds.
     private var recordingTurn = 0
     private var isSuspendedNow = false
+    private var isMutedNow = false
     /// How long it takes from the engine to the ear. Nil while there is no
     /// engine, and nothing is heard.
     private var latency: Duration?
@@ -54,6 +72,7 @@ public final class SessionAudio: @unchecked Sendable {
     // Only used on `queue`.
     private var chains: [AudioChain] = []
     private var lastFailure: ContinuousClock.Instant?
+    private var lastMicrophoneUse = MicrophoneUse.off
     private var observers: [any NSObjectProtocol] = []
 
     /// How long nothing has to come for the loudspeaker to be let go of,
@@ -64,13 +83,23 @@ public final class SessionAudio: @unchecked Sendable {
     /// hear anything.
     public var isSuspended: Bool {
         get { lock.withLock { isSuspendedNow } }
-        set {
-            let changed = lock.withLock {
-                defer { isSuspendedNow = newValue }
-                return isSuspendedNow != newValue
-            }
-            if changed { queue.async { self.update() } }
+        set { change(\.isSuspendedNow, to: newValue) }
+    }
+
+    /// Whether the microphone is kept closed although a program there
+    /// records. It goes on recording and hears nothing, and the user may
+    /// have it hear them again.
+    public var isMicrophoneMuted: Bool {
+        get { lock.withLock { isMutedNow } }
+        set { change(\.isMutedNow, to: newValue) }
+    }
+
+    private func change(_ state: ReferenceWritableKeyPath<SessionAudio, Bool>, to value: Bool) {
+        let changed = lock.withLock {
+            defer { self[keyPath: state] = value }
+            return self[keyPath: state] != value
         }
+        if changed { queue.async { self.update() } }
     }
 
     // MARK: Playing
@@ -152,8 +181,8 @@ public final class SessionAudio: @unchecked Sendable {
         return await withCheckedContinuation { continuation in
             queue.async {
                 self.update()
-                let isSuspended = self.lock.withLock { self.isSuspendedNow }
-                let records = isSuspended || self.chains.contains { $0.feed === feed }
+                let isClosed = self.lock.withLock { self.isSuspendedNow || self.isMutedNow }
+                let records = isClosed || self.chains.contains { $0.feed === feed }
                 if !records { self.giveUp(feed) }
                 continuation.resume(returning: records)
             }
@@ -189,8 +218,9 @@ public final class SessionAudio: @unchecked Sendable {
     /// - Parameter again: Also when it is already, because the device it is
     ///   done with is another one now.
     private func update(again: Bool = false) {
+        defer { tellOfMicrophone() }
         let (buffer, feed) = lock.withLock {
-            isSuspendedNow ? (nil, nil) : (isPlaying ? decoder?.buffer : nil, self.feed)
+            isSuspendedNow ? (nil, nil) : (isPlaying ? decoder?.buffer : nil, isMutedNow ? nil : self.feed)
         }
         #if os(iOS)
         // One engine for both. What it plays is then left out of what it
@@ -234,6 +264,16 @@ public final class SessionAudio: @unchecked Sendable {
         if lastFailure != nil { queue.asyncAfter(deadline: .now() + 2) { self.update() } }
     }
 
+    /// Goes by what is open, and not by what was asked for: it is never said
+    /// to be closed while it is not.
+    private func tellOfMicrophone() {
+        let wouldRecord = lock.withLock { isMutedNow && !isSuspendedNow && feed != nil }
+        let use: MicrophoneUse = chains.contains { $0.feed != nil } ? .heard : wouldRecord ? .muted : .off
+        guard use != lastMicrophoneUse else { return }
+        lastMicrophoneUse = use
+        microphoneUse.yield(use)
+    }
+
     private func lookWhetherToRest() {
         rest()
         if lock.withLock({ isPlaying }) { queue.asyncAfter(deadline: .now() + 5) { self.lookWhetherToRest() } }
@@ -261,6 +301,7 @@ public final class SessionAudio: @unchecked Sendable {
     deinit {
         observers.forEach(NotificationCenter.default.removeObserver)
         chains.forEach { $0.stop() }
+        microphoneUse.finish()
     }
 
     // MARK: For the client
@@ -482,6 +523,14 @@ final class AudioChain {
         ) { _ in
             whenItChanges()
         }
+    }
+
+    /// One on an engine that is set up already.
+    init(playing buffer: RDPSoundBuffer?, recording feed: MicrophoneFeed?, on engine: AVAudioEngine) {
+        self.buffer = buffer
+        self.feed = feed
+        self.engine = engine
+        latency = .zero
     }
 
     func stop() {

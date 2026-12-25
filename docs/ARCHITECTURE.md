@@ -117,7 +117,11 @@ for by playing half a percent faster for a while.
 
 **The microphone** is opened when a program there begins to record and
 closed when none does any more. The user is asked for it where they turn it
-on, in the settings, and not in the middle of the first call.
+on, in the settings, and not in the middle of the first call. For as long as
+it is open the session shows it: `SessionAudio` says `heard` when there is an
+engine that records, and not when one was asked for, so the sign cannot be
+missing while somebody is heard. Muting closes the microphone and sends
+nothing, while the program there goes on recording.
 
 **A folder** is a drive to the server, by [MS-RDPEFS]. Every request names a
 file by a path from another computer, so `FolderTree` looks each part of it

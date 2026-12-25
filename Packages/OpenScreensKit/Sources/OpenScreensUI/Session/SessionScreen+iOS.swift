@@ -367,9 +367,13 @@ struct SessionControls: View {
                     in: strip, avoiding: cameraRegions(in: geometry))
                 if frame.height >= 58 {
                     let avoidsCamera = frame != strip.insetBy(dx: 0, dy: 22)
-                    bar(.vertical, availableHeight: avoidsCamera ? frame.height : nil)
-                        .frame(width: frame.width, height: frame.height)
-                        .position(x: frame.midX, y: frame.midY)
+                    let badgeHeight: CGFloat = session.microphoneUse == .off ? 0 : 38
+                    VStack(spacing: 8) {
+                        MicrophoneBadge(session: session, isAlwaysBrief: true)
+                        bar(.vertical, availableHeight: avoidsCamera ? frame.height - badgeHeight : nil)
+                    }
+                    .frame(width: frame.width, height: frame.height)
+                    .position(x: frame.midX, y: frame.midY)
                 } else {
                     floating(layout)
                 }
@@ -380,6 +384,7 @@ struct SessionControls: View {
         .animation(.smooth(duration: 0.25), value: isOut)
         .animation(.smooth(duration: 0.25), value: staysOut)
         .animation(.smooth(duration: 0.3), value: edge)
+        .animation(.smooth(duration: 0.25), value: session.microphoneUse)
         .task(id: session.id) {
             try? await Task.sleep(for: Self.introduction)
             if !wasUsed {
@@ -432,11 +437,20 @@ struct SessionControls: View {
             if edge == .bottom { Spacer(minLength: 0) }
             Group {
                 if shown {
-                    bar(.horizontal)
-                        .padding(.top, layout.pictureInsets.top + 8)
-                        .padding(.bottom, covered + 8)
+                    VStack(spacing: 6) {
+                        if edge == .bottom { MicrophoneBadge(session: session) }
+                        bar(.horizontal)
+                        if edge == .top { MicrophoneBadge(session: session) }
+                    }
+                    .padding(.top, layout.pictureInsets.top + 8)
+                    .padding(.bottom, covered + 8)
                 } else {
                     handle
+                        // Beside it, with the handle where it always is.
+                        .overlay(alignment: .trailing) {
+                            MicrophoneBadge(session: session)
+                                .alignmentGuide(.trailing) { $0[.leading] }
+                        }
                         // Beside a sensor housing the handle is mostly
                         // above the picture, just clear of the housing.
                         // Anywhere else it sits on the top of the picture,
@@ -851,6 +865,7 @@ private struct ExternalDisplayControls: View {
                 .padding(.leading, 14)
             Spacer(minLength: 8)
             if session.isConnected {
+                MicrophoneBadge(session: session, isAlwaysBrief: true)
                 ToolbarButton(
                     showsKeyboard ? "Hide Keyboard" : "Keyboard",
                     systemName: showsKeyboard ? "keyboard.chevron.compact.down" : "keyboard",

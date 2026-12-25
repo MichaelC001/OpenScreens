@@ -154,6 +154,13 @@ struct SessionCommands: Commands {
                 }
                 .keyboardShortcut("l", modifiers: Self.local)
                 .disabled(!(live?.supportsCurtain ?? false))
+
+                Button(live?.microphoneUse == .muted ? "Unmute Microphone" : "Mute Microphone") {
+                    guard let live else { return }
+                    live.setMicrophoneMuted(live.microphoneUse != .muted)
+                }
+                .keyboardShortcut("m", modifiers: Self.local)
+                .disabled((live?.microphoneUse ?? .off) == .off)
             }
 
             if let live {
