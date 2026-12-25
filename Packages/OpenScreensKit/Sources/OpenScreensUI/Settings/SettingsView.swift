@@ -8,6 +8,8 @@ public struct SettingsView: View {
     @Environment(AppModel.self) private var model
     #if os(macOS)
     @State private var pane = SettingsView.initialPane
+    #else
+    @Environment(\.dismiss) private var dismiss
     #endif
 
     public init() {}
@@ -81,6 +83,11 @@ public struct SettingsView: View {
                 FollowSection()
             }
             .navigationTitle("Settings")
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { dismiss() }
+                }
+            }
         }
         #endif
     }
