@@ -501,6 +501,7 @@ struct ConnectionSettingsForm: View {
                 Toggle("Turn On Curtain Mode When Connecting", isOn: $settings.curtainOnConnect)
                 if settings.curtainOnConnect {
                     TextField("Message on the Locked Screen", text: $settings.curtainMessage, prompt: Text("Optional"))
+                        .named("Message on the Locked Screen")
                 }
                 Toggle("Lock the Mac When Disconnecting", isOn: $settings.lockOnDisconnect)
                 Toggle("Offer to Type the Password at the Login Window", isOn: $settings.offerPasswordAtLoginWindow)

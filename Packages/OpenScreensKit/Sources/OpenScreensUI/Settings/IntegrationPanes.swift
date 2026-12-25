@@ -48,11 +48,13 @@ struct TailscaleSettingsPane: View {
                         prompt: Text(savedPrompt(Names.accessToken, otherwise: "tskey-api-…")))
                         .textContentType(.password)
                         .autocorrectionDisabled()
+                        .named("Access Token")
                     TextField("Tailnet", text: $settings.tailnet, prompt: Text("-"))
                         .autocorrectionDisabled()
                         #if os(iOS)
                         .textInputAutocapitalization(.never)
                         #endif
+                        .named("Tailnet")
                     Link(destination: AppLinks.tailscaleKeys) {
                         Label("Create an Access Token", systemImage: "arrow.up.forward.square")
                     }
@@ -70,11 +72,13 @@ struct TailscaleSettingsPane: View {
                         #if os(iOS)
                         .textInputAutocapitalization(.never)
                         #endif
+                        .named("Client ID")
                     SecureField(
                         "Client Secret", text: $clientSecret,
                         prompt: Text(savedPrompt(Names.oauthClientSecret, otherwise: "tskey-client-…")))
                         .textContentType(.password)
                         .autocorrectionDisabled()
+                        .named("Client Secret")
                 } header: {
                     Text("OAuth Client")
                 } footer: {

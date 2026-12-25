@@ -85,16 +85,19 @@ struct ComputerEditor: View {
     private var computerSection: some View {
         Section {
             TextField("Name", text: $draft.name, prompt: Text("Optional"))
+                .named("Name")
             TextField("Address", text: $draft.host, prompt: Text("Host name or IP address"))
                 .autocorrectionDisabled()
                 #if os(iOS)
                 .textInputAutocapitalization(.never)
                 .keyboardType(.URL)
                 #endif
+                .named("Address")
             TextField("Port", text: $portText, prompt: Text(verbatim: String(draft.remoteProtocol.defaultPort)))
                 #if os(iOS)
                 .keyboardType(.numberPad)
                 #endif
+                .named("Port")
             Picker("Kind", selection: $draft.kind) {
                 ForEach(ComputerKind.allCases) { kind in
                     Label(kind.title, systemImage: kind.symbolName).tag(kind)
@@ -154,6 +157,7 @@ struct ComputerEditor: View {
                 #if os(iOS)
                 .textInputAutocapitalization(.never)
                 #endif
+                .named("User Name")
             SecureField(
                 "Password",
                 text: Binding(
@@ -164,6 +168,7 @@ struct ComputerEditor: View {
                     }),
                 prompt: Text(storedPasswordPrompt(kind: .screenSharing)))
                 .textContentType(.password)
+                .named("Password")
         } header: {
             Text("Sign In")
         } footer: {
@@ -180,6 +185,7 @@ struct ComputerEditor: View {
                     #if os(iOS)
                     .textInputAutocapitalization(.never)
                     #endif
+                    .named("SSH Server")
                 TextField(
                     "SSH Port",
                     text: Binding(
@@ -188,11 +194,13 @@ struct ComputerEditor: View {
                     #if os(iOS)
                     .keyboardType(.numberPad)
                     #endif
+                    .named("SSH Port")
                 TextField("SSH User Name", text: $draft.ssh.username, prompt: Text("Same as above"))
                     .autocorrectionDisabled()
                     #if os(iOS)
                     .textInputAutocapitalization(.never)
                     #endif
+                    .named("SSH User Name")
                 Picker("Authentication", selection: $draft.ssh.authentication) {
                     ForEach(SSHAuthentication.allCases) { method in
                         Text(method.title).tag(method)
@@ -208,6 +216,7 @@ struct ComputerEditor: View {
                                 sshPasswordEdited = true
                             }),
                         prompt: Text(storedPasswordPrompt(kind: .ssh)))
+                        .named("SSH Password")
                 } else {
                     SSHKeyPicker(selection: $draft.ssh.keyID)
                 }
@@ -254,6 +263,7 @@ struct ComputerEditor: View {
                 #if os(iOS)
                 .textInputAutocapitalization(.never)
                 #endif
+                .named("Tags")
             let suggestions = suggestedTags
             if !suggestions.isEmpty {
                 ScrollView(.horizontal, showsIndicators: false) {

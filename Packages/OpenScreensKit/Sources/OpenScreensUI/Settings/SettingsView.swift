@@ -366,6 +366,7 @@ private struct ShortcutEditor: View {
             Form {
                 Section {
                     TextField("Name", text: $shortcut.name, prompt: Text("Show Launchpad"))
+                        .named("Name")
                 }
                 Section("Modifiers") {
                     modifierToggle("⌃  Control", .control)

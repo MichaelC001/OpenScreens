@@ -45,6 +45,21 @@ final class LibraryUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Connect"].firstMatch.isEnabled)
     }
 
+    /// A form on iPhone and iPad shows only the example in a text field, and
+    /// a new computer's said “Optional” with no word of what was.
+    func testTheFieldsOfANewComputerSayWhatTheyAreFor() throws {
+        app.launch()
+        let add = app.buttons["Add Computer"].firstMatch
+        XCTAssertTrue(add.waitForExistence(timeout: 20))
+        add.tap()
+        XCTAssertTrue(app.textFields.firstMatch.waitForExistence(timeout: 10), "the editor never opened")
+        for name in ["Name", "Address", "Port", "User Name", "Password"] {
+            let label = app.staticTexts[name].firstMatch
+            for _ in 0..<3 where !label.exists { app.swipeUp() }
+            XCTAssertTrue(label.exists, "nothing says which field is for: \(name)")
+        }
+    }
+
     /// Whether to connect to the address of a link was asked over the
     /// library, for which the screen of the session went away. It ran on
     /// without one, whatever the answer was, with nowhere to end it from.
