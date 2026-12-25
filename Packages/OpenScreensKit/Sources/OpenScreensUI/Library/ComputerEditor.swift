@@ -289,14 +289,15 @@ struct ComputerEditor: View {
                     .padding(.vertical, 2)
                 }
             }
+            #if os(macOS)
+            // Waking is the Mac app's: an iPhone or iPad app may not send
+            // to everyone on a network. What a Mac has written here stays.
             TextField("Wake-on-LAN Address", text: Binding(
                 get: { draft.macAddress ?? "" },
                 set: { draft.macAddress = $0.isEmpty ? nil : $0 }),
                 prompt: Text("aa:bb:cc:dd:ee:ff"))
                 .autocorrectionDisabled()
-                #if os(iOS)
-                .textInputAutocapitalization(.never)
-                #endif
+            #endif
             TextField("Notes", text: $draft.notes, axis: .vertical)
                 .lineLimit(2...5)
         }
