@@ -59,6 +59,21 @@ final class DemoUITests: XCTestCase {
         XCTAssertFalse(app.staticTexts["Demo Computer"].exists)
     }
 
+    /// The controls are shown as a session opens and put away after a few
+    /// seconds. A menu somebody had opened from them by then went with them.
+    func testAMenuOpenedAtOnceStaysOpen() async throws {
+        app.launch()
+        XCTAssertTrue(offer.waitForExistence(timeout: 20))
+        offer.tap()
+        let more = app.buttons["More"].firstMatch
+        XCTAssertTrue(more.waitForExistence(timeout: 10))
+        more.tap()
+        let item = app.buttons["Take Screenshot"].firstMatch
+        XCTAssertTrue(item.waitForExistence(timeout: 5), "the menu never opened")
+        try await Task.sleep(for: .seconds(6))
+        XCTAssertTrue(item.exists, "the menu was closed under whoever was reading it")
+    }
+
     /// Whoever has computers of their own finds it in Settings.
     func testItIsOpenedFromSettings() async throws {
         app.launchEnvironment["OPENSCREENS_SAMPLE_DATA"] = "1"

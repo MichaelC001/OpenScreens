@@ -339,6 +339,8 @@ struct SessionControls: View {
     let onSettings: () -> Void
     let onClose: () -> Void
 
+    @Environment(\.accessibilityVoiceOverEnabled) private var isVoiceOverOn
+    @Environment(\.accessibilitySwitchControlEnabled) private var isSwitchControlOn
     /// Whether the controls are out, where they can be put away.
     @State private var isOut = true
     /// Whether the controls have been touched since they came out.
@@ -387,7 +389,8 @@ struct SessionControls: View {
         .animation(.smooth(duration: 0.25), value: session.microphoneUse)
         .task(id: session.id) {
             try? await Task.sleep(for: Self.introduction)
-            if !wasUsed {
+            // Whoever does not touch the screen is not seen using them.
+            if !wasUsed, !isVoiceOverOn, !isSwitchControlOn {
                 isOut = false
             }
         }
@@ -536,7 +539,11 @@ struct SessionControls: View {
         .clipShape(.capsule)
         .contentShape(.capsule)
         .glassEffect(.regular, in: .capsule)
-        .simultaneousGesture(TapGesture().onEnded { wasUsed = true })
+        .onTouchDown {
+            wasUsed = true
+            // Touched as they were going away.
+            isOut = true
+        }
         .transition(.opacity.combined(with: .scale(scale: 0.9)))
     }
 
