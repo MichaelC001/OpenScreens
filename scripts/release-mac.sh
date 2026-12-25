@@ -114,7 +114,8 @@ DOWNLOADS=https://github.com/burakgon/OpenScreens/releases/download/v$VERSION/
 }
 # What the app shows as new after an update is its own copy of the change
 # log, and what the feed says about this release is this release's part of
-# it. Neither may be out of date.
+# it. Neither may be out of date. Comments in it are for the app's copy: a
+# version before 1.10 would show them.
 cmp -s CHANGELOG.md Packages/OpenScreensKit/Sources/OpenScreensUI/Resources/CHANGELOG.md || {
     echo "The change log in the app is not the one at the top. Run scripts/sync-changelog.sh." >&2
     exit 1
@@ -123,7 +124,7 @@ NOTES="$WORK/notes.md"
 awk -v version="$VERSION" '
     /^## / { printing = ($2 == version); next }
     printing { print }
-' CHANGELOG.md | sed -e '/./,$!d' > "$NOTES"
+' CHANGELOG.md | sed -e '/./,$!d' -e '/^ *<!--.*--> *$/d' > "$NOTES"
 [ -s "$NOTES" ] || { echo "CHANGELOG.md says nothing about $VERSION." >&2; exit 1; }
 
 echo "Archiving OpenScreens ${VERSION} (${BUILD})..."

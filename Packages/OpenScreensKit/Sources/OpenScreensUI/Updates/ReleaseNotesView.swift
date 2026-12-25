@@ -36,9 +36,42 @@ struct ReleaseNotesView: View {
     static func inline(_ text: String) -> AttributedString {
         let options = AttributedString.MarkdownParsingOptions(
             interpretedSyntax: .inlineOnlyPreservingWhitespace)
-        return (try? AttributedString(markdown: text, options: options)) ?? AttributedString(text)
+        guard var text = try? AttributedString(markdown: text, options: options, baseURL: AppLinks.files) else {
+            return AttributedString(text)
+        }
+        // The change log names files of the project by where they are in it.
+        for run in text.runs where run.link?.baseURL != nil {
+            text[run.range].link = run.link?.absoluteURL
+        }
+        return text
     }
 }
+
+#if os(iOS)
+/// Every release and what it changed on iPhone and iPad.
+struct ChangeLogView: View {
+    var body: some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 28) {
+                ForEach(AppModel.bundledChangeLog.entries, id: \.version.description) { entry in
+                    let notes = entry.notes
+                    if !notes.isEmpty {
+                        VStack(alignment: .leading, spacing: 12) {
+                            Text("Version \(entry.version.description)")
+                                .font(.title3.weight(.semibold))
+                                .accessibilityAddTraits(.isHeader)
+                            ReleaseNotesView(notes: notes)
+                        }
+                    }
+                }
+            }
+            .padding()
+        }
+        .navigationTitle("Release Notes")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+#endif
 
 /// The app's own icon, as the system draws it now.
 struct AppIconImage: View {

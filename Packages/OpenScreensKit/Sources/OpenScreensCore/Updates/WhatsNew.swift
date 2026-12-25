@@ -14,17 +14,18 @@ public enum WhatsNew {
     ///     for someone coming from one of them this is all there is to tell
     ///     an update from a first launch.
     /// - Returns: Newest first. Empty when there is nothing new to this
-    ///   person: a first launch, or a version already seen.
+    ///   person: a first launch, a version already seen, or one that
+    ///   changed nothing on this kind of device.
     public static func entries(
         in changeLog: ChangeLog, current: AppVersion, lastSeen: AppVersion?, hasBeenUsed: Bool
     ) -> [ChangeLog.Entry] {
         if let lastSeen {
             guard lastSeen < current else { return [] }
-            return changeLog.entries(after: lastSeen, upTo: current)
+            return changeLog.entries(after: lastSeen, upTo: current).filter { !$0.notes.isEmpty }
         }
         // Someone opening the app for the first time has nothing to compare
         // it with, and is not kept from it by a list of changes.
         guard hasBeenUsed else { return [] }
-        return changeLog.entries(after: nil, upTo: current)
+        return changeLog.entries(after: nil, upTo: current).filter { !$0.notes.isEmpty }
     }
 }

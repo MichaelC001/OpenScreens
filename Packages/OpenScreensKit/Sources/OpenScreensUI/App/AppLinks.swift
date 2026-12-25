@@ -3,6 +3,8 @@ import Foundation
 /// Where the app points people for more.
 public enum AppLinks {
     public static let repository = URL(string: "https://github.com/burakgon/OpenScreens")!
+    /// Where the files of the project are, for a link from one to another.
+    static let files = URL(string: "https://github.com/burakgon/OpenScreens/blob/main/")!
     public static let issues = URL(string: "https://github.com/burakgon/OpenScreens/issues")!
     public static let documentation = URL(string: "https://github.com/burakgon/OpenScreens#readme")!
     public static let releases = URL(string: "https://github.com/burakgon/OpenScreens/releases")!

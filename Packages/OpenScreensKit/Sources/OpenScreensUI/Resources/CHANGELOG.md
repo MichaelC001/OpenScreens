@@ -31,6 +31,7 @@ Notable changes to OpenScreens. Versions follow
   microphone once you turn that on, and shares folders with it. Sound goes
   through PulseAudio or PipeWire. Tried on Ubuntu 24.04 with a sound card
   and a microphone made of software, against Windows 11.
+  <!-- not on iPhone and iPad -->
 - **An iPad's keyboard sends its shortcuts there.** ⌘F, ⌥⌘F, ⌘G, ⇧⌘G, ⌘E,
   ⌃⌘S and the ones for spelling went to the menus iPadOS gives every app,
   and now go to the other computer. iPadOS gives no app ⌘Tab, ⌘Space, ⌘Q,
@@ -149,11 +150,13 @@ Notable changes to OpenScreens. Versions follow
   on disconnecting. A Mac's curtain is drawn again after a reconnect. What
   Shortcuts and the MCP server ask for opens with the library's window
   closed.
+  <!-- not on iPhone and iPad -->
 - **A stricter MCP server.** The address of a computer with a saved password
   can only be changed in the app, so that no program can have the password
   sent elsewhere. Arguments that make no sense are refused with a reason,
   null means the same as leaving a field out, and one request can no longer
   end the app or be waited for without end.
+  <!-- not on iPhone and iPad -->
 - **Safer with a server that means harm.** Weak numbers in a Mac's key
   exchange are refused, and so is anything sent ahead of the encryption. A
   link in a downloaded folder cannot point out of it. A desktop, a picture,
@@ -195,6 +198,7 @@ Notable changes to OpenScreens. Versions follow
   with the remaining macOS 26 glass buttons updated alongside. Built and
   tested against the macOS 15 deployment target; not yet tried on a Mac
   running Sequoia itself.
+  <!-- not on iPhone and iPad -->
 - **Native touch on Macs running macOS 27.3 or later.** On iPhone and iPad,
   Touch mode in a single-display session with a Mac running macOS 27.3 or
   later now sends finger input directly to the Mac as multitouch reports
@@ -230,6 +234,7 @@ Notable changes to OpenScreens. Versions follow
   Switching tabs keeps every session connected. Turn on **Open New Sessions
   in Tabs** under **Settings > General** to open each new session as a tab
   in an existing session window. This follows chris-20's #36.
+  <!-- not on iPhone and iPad -->
 - **Tags per group, card and list tags, and more ways to sort.** Groups can
   now own tags (**Group Tags…** in a group's menu, or **Only in [Group]**
   when adding a new tag) that appear only inside that group while global
@@ -247,6 +252,7 @@ Notable changes to OpenScreens. Versions follow
   open a session, and add or edit entries. Passwords never leave
   OpenScreens, and requests are refused while the app is locked. This
   follows chris-20's #35.
+  <!-- not on iPhone and iPad -->
 
 ## 1.6.6
 
@@ -260,11 +266,13 @@ Notable changes to OpenScreens. Versions follow
   Mac again; if OpenScreens quits, even unexpectedly, your Mac has them
   back. It is off until you turn it on. Tried on macOS 27. An iPad keeps
   these shortcuts for itself. This follows djholt's #27.
+  <!-- not on iPhone and iPad -->
 - **Full screen is all remote screen.** In full screen a session window
   kept its title and toolbar, and the remote screen lost a strip at the top.
   They now go away with the menu bar and come back when you move the pointer
   to the top of the screen. To keep them, choose View > Always Show Toolbar
   in Full Screen. This follows V55555V's #28.
+  <!-- not on iPhone and iPad -->
 - **Choose which of a Mac's displays to show.** In Standard and Full
   Quality, One Display showed a Mac's main display, the one with the menu
   bar, and no other. The Display menu (on a Mac, Remote > Display) now lists
@@ -416,6 +424,7 @@ Notable changes to OpenScreens. Versions follow
   types, as the Mac's menus read them, so ⌘K on Dvorak is not taken for
   ⌘V. A copy made on the remote computer and pasted there is not replaced
   by this Mac's older clipboard on the way.
+  <!-- not on iPhone and iPad -->
 - **A link asks before it connects.** An `openscreens://` link, or any
   other way in from outside the app, names the computer it wants and says
   whether it is in the library, whose saved settings and password are then
@@ -436,6 +445,7 @@ Notable changes to OpenScreens. Versions follow
   twice, only ever in the library, and never in the way of anything. The
   sessions are counted on the device and nothing is sent; whether a star
   was given is not looked up.
+  <!-- not on iPhone and iPad -->
 - **Who makes it.** Settings, and the Help menu on the Mac, say who makes
   OpenScreens and where to follow what comes next: GitHub, X and LinkedIn.
 
@@ -514,6 +524,7 @@ Notable changes to OpenScreens. Versions follow
   of the window, the clipboard both ways and the PC's certificate checked
   as the other apps check it. It is a download beside the Mac app's on the
   project's releases. VNC and Macs are not in it yet.
+  <!-- not on iPhone and iPad -->
 
 ## 1.5.1
 
@@ -652,12 +663,14 @@ repository for anyone to run.
   which is off, and **Check Now**, which the OpenScreens menu has as
   **Check for Updates…**. From 1.2.0 or earlier this one update still has
   to be downloaded by hand.
+  <!-- not on iPhone and iPad -->
 - **What is new, after an update.** On Mac, iPhone and iPad the first
   launch after an update says what changed.
 - **A new icon**, in layers the system lights: light, dark, tinted or clear,
   as the Mac or iPhone is set.
 - The disk image the Mac app comes in is signed and notarised, as the app
   in it has always been.
+  <!-- not on iPhone and iPad -->
 - The About pane shows the app's own icon.
 
 ## 1.2.0

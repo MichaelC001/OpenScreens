@@ -22,17 +22,26 @@ public struct ReleaseNotes: Equatable, Sendable {
         self.blocks = blocks
     }
 
+    /// What is written about a change that iPhone and iPad have nothing of,
+    /// in a comment anywhere in its text: `<!-- not on iPhone and iPad -->`.
+    /// Comments are not shown, here or on GitHub.
+    public static let notOnMobile = "not on iPhone and iPad"
+
     /// Reads notes written in Markdown.
-    public init(markdown: String) {
+    ///
+    /// - Parameter forMobile: Leaves out what iPhone and iPad have nothing
+    ///   of.
+    public init(markdown: String, forMobile: Bool = false) {
         var blocks: [Block] = []
         /// The lines of the paragraph or list item being put together.
         var pending: [String] = []
         var pendingIsBullet = false
 
         func flush() {
-            guard !pending.isEmpty else { return }
-            let text = pending.joined(separator: " ")
-            blocks.append(pendingIsBullet ? .bullet(text) : .paragraph(text))
+            let (text, comments) = Self.apart(pending.joined(separator: " "))
+            if !text.isEmpty, !(forMobile && comments.contains(Self.notOnMobile)) {
+                blocks.append(pendingIsBullet ? .bullet(text) : .paragraph(text))
+            }
             pending = []
             pendingIsBullet = false
         }
@@ -62,6 +71,16 @@ public struct ReleaseNotes: Equatable, Sendable {
         self.blocks = blocks
     }
 
+    /// A text without the comments in it, and what they say.
+    private static func apart(_ text: String) -> (text: String, comments: [String]) {
+        var comments: [String] = []
+        let rest = text.replacing(/\s*<!--(.*?)-->/) { match in
+            comments.append(match.output.1.trimmingCharacters(in: .whitespaces))
+            return ""
+        }
+        return (rest.trimmingCharacters(in: .whitespaces), comments)
+    }
+
     private static func listItem(_ line: String) -> String? {
         for marker in ["- ", "* ", "+ "] where line.hasPrefix(marker) {
             return String(line.dropFirst(marker.count)).trimmingCharacters(in: .whitespaces)
@@ -78,7 +97,14 @@ public struct ChangeLog: Equatable, Sendable {
         /// The Markdown under the release's heading.
         public var markdown: String
 
-        public var notes: ReleaseNotes { ReleaseNotes(markdown: markdown) }
+        /// What there is to say of it on the device this runs on.
+        public var notes: ReleaseNotes {
+            #if os(iOS)
+            ReleaseNotes(markdown: markdown, forMobile: true)
+            #else
+            ReleaseNotes(markdown: markdown)
+            #endif
+        }
     }
 
     /// Newest first, as the file has them.

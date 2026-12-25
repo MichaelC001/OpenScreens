@@ -663,7 +663,15 @@ struct AboutPane: View {
             Section {
                 outsideLink("Source Code on GitHub", "chevron.left.forwardslash.chevron.right", AppLinks.repository)
                 outsideLink("Report a Problem", "ladybug", AppLinks.issues)
+                #if os(iOS)
+                NavigationLink {
+                    ChangeLogView()
+                } label: {
+                    Label("Release Notes", systemImage: "sparkles")
+                }
+                #else
                 outsideLink("Release Notes", "sparkles", AppLinks.releases)
+                #endif
             }
 
             Section {
