@@ -281,15 +281,14 @@ public final class RDPSessionDriver: ForeignSessionDriver, @unchecked Sendable {
 
     // MARK: Pointer
 
-    /// Apple's CursorImageAlpha record (pseudo-encoding 1104): a cache id,
-    /// then zlib holding BGRA and a separate alpha plane. An empty record
-    /// recalls an id sent before.
+    /// The pointer as the engine takes it, by an id that it is known by if
+    /// it comes back.
     private func cursorRect(_ update: RDPPointerUpdate) -> (FramebufferRect, Data)? {
         let pointer: RDPPointer
         let identifier: UInt32
         switch update {
         case .hidden:
-            return (FramebufferRect(x: 0, y: 0, width: 0, height: 0, encoding: .cursor), Data())
+            return CursorRecord.hidden
         case .systemDefault:
             pointer = Self.arrow
             identifier = 0xFFFF_FFFE
@@ -299,35 +298,11 @@ public final class RDPSessionDriver: ForeignSessionDriver, @unchecked Sendable {
         case .cached:
             return nil
         }
-        guard pointer.width > 0, pointer.height > 0 else {
-            return (FramebufferRect(x: 0, y: 0, width: 0, height: 0, encoding: .cursor), Data())
-        }
         let alreadySent = locked {
             defer { sentPointers[identifier] = pointer.bgra }
             return sentPointers[identifier] == pointer.bgra
         }
-        var payload = Data()
-        payload.append(contentsOf: Self.bigEndian(identifier))
-        if alreadySent {
-            payload.append(contentsOf: Self.bigEndian(0))
-        } else {
-            let count = pointer.width * pointer.height
-            var raw = [UInt8](repeating: 0, count: count * 5)
-            for i in 0..<count {
-                raw[i * 4] = pointer.bgra[i * 4]
-                raw[i * 4 + 1] = pointer.bgra[i * 4 + 1]
-                raw[i * 4 + 2] = pointer.bgra[i * 4 + 2]
-                raw[i * 4 + 3] = 0xFF
-                raw[count * 4 + i] = pointer.bgra[i * 4 + 3]
-            }
-            let compressed = Self.zlibStored(raw)
-            payload.append(contentsOf: Self.bigEndian(UInt32(compressed.count)))
-            payload.append(contentsOf: compressed)
-        }
-        return (FramebufferRect(
-            x: UInt16(clamping: pointer.hotspotX), y: UInt16(clamping: pointer.hotspotY),
-            width: UInt16(clamping: pointer.width), height: UInt16(clamping: pointer.height),
-            encoding: .unknown(1104)), payload)
+        return CursorRecord.rect(pointer, id: identifier, isKnown: alreadySent)
     }
 
     /// The pointer Windows means by "the default one": its arrow, drawn here.
@@ -349,31 +324,6 @@ public final class RDPSessionDriver: ForeignSessionDriver, @unchecked Sendable {
         }
         return RDPPointer(width: width, height: height, hotspotX: 0, hotspotY: 0, bgra: bgra)
     }()
-
-    private static func bigEndian(_ value: UInt32) -> [UInt8] {
-        [UInt8(value >> 24), UInt8((value >> 16) & 0xFF), UInt8((value >> 8) & 0xFF), UInt8(value & 0xFF)]
-    }
-
-    /// A zlib stream of stored blocks: pointers are small, and a decoder
-    /// that inflates takes it as it is.
-    static func zlibStored(_ data: [UInt8]) -> [UInt8] {
-        var out: [UInt8] = [0x78, 0x01]
-        var offset = 0
-        repeat {
-            let count = min(65535, data.count - offset)
-            out.append(offset + count == data.count ? 1 : 0)
-            out += [UInt8(count & 0xFF), UInt8(count >> 8), UInt8(~count & 0xFF), UInt8((~count >> 8) & 0xFF)]
-            out += data[offset..<offset + count]
-            offset += count
-        } while offset < data.count
-        var a: UInt32 = 1, b: UInt32 = 0
-        for byte in data {
-            a = (a + UInt32(byte)) % 65521
-            b = (b + a) % 65521
-        }
-        out += bigEndian(b << 16 | a)
-        return out
-    }
 
     /// BGRA, as the RDP client keeps it, in the pixel format the engine
     /// asked for. That is BGRA itself unless something changes it.
