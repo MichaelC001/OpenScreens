@@ -41,6 +41,7 @@ jobs:
           -project OpenScreens.xcodeproj
           -scheme "OpenScreens"
           -destination "platform=macOS"
+          -derivedDataPath build/apps
           CODE_SIGNING_ALLOWED=NO
       - name: Build the iPhone and iPad app
         run: >
@@ -48,4 +49,9 @@ jobs:
           -project OpenScreens.xcodeproj
           -scheme "OpenScreens iOS"
           -destination "generic/platform=iOS Simulator"
+          -derivedDataPath build/apps
           CODE_SIGNING_ALLOWED=NO
+      - name: Check it for system APIs that Apple asks about
+        run: >
+          scripts/check-ios-app.sh --development
+          build/apps/Build/Products/Debug-iphonesimulator/OpenScreens.app

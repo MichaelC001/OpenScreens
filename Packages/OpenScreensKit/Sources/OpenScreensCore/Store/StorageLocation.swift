@@ -5,18 +5,28 @@ public enum StorageLocation {
     /// App group shared with the widget and intents on iOS.
     public static let appGroupID = "group.com.burakgon.openscreens"
 
+    #if os(macOS) || DEBUG
     /// Environment variable naming a directory to keep all app data in.
     ///
     /// Setting it gives a run its own private library, preferences and
     /// in-memory secrets, leaving the real ones untouched. Development and
     /// automated checks use it; it is equally handy for trying things out.
+    ///
+    /// Nobody can set one for an app that came from the App Store or from
+    /// TestFlight, so what goes there does not look for it. The Mac app does
+    /// as it is released: its update is tried with a library of its own.
     public static let dataDirectoryVariable = "OPENSCREENS_DATA_DIR"
+    #endif
 
-    /// The directory named by ``dataDirectoryVariable``, when set.
+    /// The directory named by `dataDirectoryVariable`, when set.
     public static var overrideDirectory: URL? {
+        #if os(macOS) || DEBUG
         guard let path = ProcessInfo.processInfo.environment[dataDirectoryVariable],
               !path.isEmpty else { return nil }
         return URL(fileURLWithPath: path, isDirectory: true)
+        #else
+        return nil
+        #endif
     }
 
     /// Whether this run is isolated from the user's real data.

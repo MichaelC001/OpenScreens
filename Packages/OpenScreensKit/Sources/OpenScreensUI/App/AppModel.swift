@@ -211,8 +211,12 @@ public final class AppModel {
     /// A run that was told what to show or where to connect is a test or a
     /// demonstration, as one with its own data folder is.
     static var isDemonstration: Bool {
+        #if os(macOS) || DEBUG
         let environment = ProcessInfo.processInfo.environment
         return environment["OPENSCREENS_SAMPLE_DATA"] != nil || environment["OPENSCREENS_CONNECT"] != nil
+        #else
+        return false
+        #endif
     }
 
     /// Finds out whether the app was updated since it last ran, and if so

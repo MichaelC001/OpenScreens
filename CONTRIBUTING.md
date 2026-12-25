@@ -96,6 +96,13 @@ The Mac release is three files, and installed copies of the app find the
 third, `appcast.xml`, on the newest release: a release published without it
 is one they never hear of.
 
+`release-ios.sh` looks at the app before it uploads it, with
+`check-ios-app.sh`: whether the privacy manifest,
+`Apps/Shared/PrivacyInfo.xcprivacy`, names every system API the app calls
+that Apple wants a reason for, and whether any of the variables that drive a
+debug build was left in. CI looks at the first of the two for every pull
+request.
+
 `update-trial.sh` is the release being taken as an update, by a copy of the
 release people have, on your Mac and without touching the app you have
 installed. It is the older version that does the updating, so this is the
