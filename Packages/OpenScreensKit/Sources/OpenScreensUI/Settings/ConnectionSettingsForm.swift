@@ -12,6 +12,9 @@ struct ConnectionSettingsForm: View {
     var kind: ComputerKind = .mac
     /// How its screen is shared. Remote Desktop has no modes to choose.
     var remoteProtocol: ScreenSharingProtocol = .vnc
+    /// Whether it is the computer in the app itself. Of a connection it has
+    /// nothing to choose.
+    var isDemo = false
     /// The folders of this device it may use. Nil where no computer is being
     /// configured.
     var folders: Binding<[SharedFolder]>?
@@ -44,11 +47,11 @@ struct ConnectionSettingsForm: View {
         if kind.isApple {
             soundSection
         }
-        if remoteProtocol == .rdp {
+        if remoteProtocol == .rdp || isDemo {
             windowsSoundSection
-            if let folders {
-                SharedFoldersSection(folders: folders, problems: folderProblems)
-            }
+        }
+        if remoteProtocol == .rdp, let folders {
+            SharedFoldersSection(folders: folders, problems: folderProblems)
         }
         controlSection
         #if os(iOS)
@@ -60,15 +63,43 @@ struct ConnectionSettingsForm: View {
         #endif
         keyboardSection
         privacySection
-        reliabilitySection
+        if !isDemo {
+            reliabilitySection
+        }
     }
 
     @ViewBuilder
     private var pictureSection: some View {
-        if remoteProtocol == .rdp {
+        if isDemo {
+            Section("Picture") {
+                desktopSizeAndScaling
+            }
+        } else if remoteProtocol == .rdp {
             remoteDesktopPictureSection
         } else {
             vncPictureSection
+        }
+    }
+
+    /// What there is to choose about a picture that comes without loss and
+    /// a pointer that comes as its shape.
+    @ViewBuilder
+    private var desktopSizeAndScaling: some View {
+        Picker("Desktop Size", selection: $settings.resolution) {
+            ForEach(ResolutionMode.allCases) { mode in
+                Text(mode.title).tag(mode)
+            }
+        }
+        if settings.resolution == .matchWindow {
+            Toggle(isOn: $settings.moreSpace) {
+                Text("More Space on Small Screens")
+                Text("A wider desktop on a phone. What is on it is smaller.")
+            }
+        }
+        Picker("Scaling", selection: $settings.scaling) {
+            ForEach(ScalingMode.allCases) { mode in
+                Text(mode.title).tag(mode)
+            }
         }
     }
 
@@ -77,22 +108,7 @@ struct ConnectionSettingsForm: View {
     /// are anyone's to choose.
     private var remoteDesktopPictureSection: some View {
         Section {
-            Picker("Desktop Size", selection: $settings.resolution) {
-                ForEach(ResolutionMode.allCases) { mode in
-                    Text(mode.title).tag(mode)
-                }
-            }
-            if settings.resolution == .matchWindow {
-                Toggle(isOn: $settings.moreSpace) {
-                    Text("More Space on Small Screens")
-                    Text("A wider desktop on a phone. What is on it is smaller.")
-                }
-            }
-            Picker("Scaling", selection: $settings.scaling) {
-                ForEach(ScalingMode.allCases) { mode in
-                    Text(mode.title).tag(mode)
-                }
-            }
+            desktopSizeAndScaling
             Picker("Windows Scale", selection: windowsScaleChoice) {
                 ForEach(ConnectionSettings.windowsScales, id: \.self) { percent in
                     Text(Double(percent) / 100, format: .percent).tag(percent)
@@ -287,7 +303,10 @@ struct ConnectionSettingsForm: View {
         Section {
             Picker("Play Sound", selection: $settings.windowsSound) {
                 ForEach(WindowsSound.allCases) { place in
-                    Text(place.title).tag(place)
+                    // The demo is on this device, and has no other.
+                    if !isDemo || place != .remoteComputer {
+                        Text(place.title).tag(place)
+                    }
                 }
             }
             Toggle(isOn: $settings.windowsMicrophone) {
@@ -300,7 +319,9 @@ struct ConnectionSettingsForm: View {
         } header: {
             Text("Sound")
         } footer: {
-            Text("A change reconnects the session.")
+            if !isDemo {
+                Text("A change reconnects the session.")
+            }
         }
         .onChange(of: settings.windowsMicrophone, initial: true) { old, isOn in
             guard isOn else { return }
@@ -316,9 +337,11 @@ struct ConnectionSettingsForm: View {
         Section {
             Toggle("Observe Only", isOn: $settings.observeOnly)
 
-            Picker("Pointer", selection: $settings.cursor) {
-                ForEach(CursorMode.allCases) { mode in
-                    Text(mode.title).tag(mode)
+            if !isDemo {
+                Picker("Pointer", selection: $settings.cursor) {
+                    ForEach(CursorMode.allCases) { mode in
+                        Text(mode.title).tag(mode)
+                    }
                 }
             }
 

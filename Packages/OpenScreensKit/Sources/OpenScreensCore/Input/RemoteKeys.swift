@@ -165,6 +165,15 @@ public enum Keysym {
         }
     }
 
+    /// The character a keysym types, or nil for a key that types none.
+    static func scalar(of keysym: UInt32) -> Unicode.Scalar? {
+        switch keysym {
+        case 0x20...0x7E, 0xA0...0xFF: Unicode.Scalar(keysym)
+        case 0x0100_0100...0x0110_FFFF: Unicode.Scalar(keysym & 0xFF_FFFF)
+        default: nil
+        }
+    }
+
     public static func isModifier(_ keysym: UInt32) -> Bool {
         (shiftLeft...superRight).contains(keysym)
     }

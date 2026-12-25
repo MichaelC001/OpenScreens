@@ -8,11 +8,18 @@ public struct SettingsView: View {
     @Environment(AppModel.self) private var model
     #if os(macOS)
     @State private var pane = SettingsView.initialPane
-    #else
-    @Environment(\.dismiss) private var dismiss
-    #endif
 
     public init() {}
+    #else
+    @Environment(\.dismiss) private var dismiss
+    private let onDemo: () -> Void
+
+    /// - Parameter onDemo: Told as this closes for the demo computer, which
+    ///   is to be opened then.
+    public init(onDemo: @escaping () -> Void) {
+        self.onDemo = onDemo
+    }
+    #endif
 
     #if os(macOS)
     /// The panes of the Mac's Settings window.
@@ -79,6 +86,10 @@ public struct SettingsView: View {
                 Section {
                     link("Privacy & Backup", "hand.raised") { PrivacySettingsPane() }
                     link("About", "info.circle") { AboutPane() }
+                    Button("Try the Demo Computer", systemImage: "play.desktopcomputer") {
+                        onDemo()
+                        dismiss()
+                    }
                 }
                 FollowSection()
             }

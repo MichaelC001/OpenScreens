@@ -211,7 +211,7 @@ struct SessionWindow: View {
             // switching to another tab in the same window.
             .sessionWindowTabbing(
                 opensInTabs: model.settings.opensSessionsInTabs,
-                tabToolTip: session.computer.displayAddress
+                tabToolTip: session.isDemo ? session.computer.displayName : session.computer.displayAddress
             ) {
                 model.sessions.close(session)
             }

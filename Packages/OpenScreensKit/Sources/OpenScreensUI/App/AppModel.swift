@@ -532,7 +532,15 @@ public final class SessionManager {
         return session
     }
 
+    /// Opens a session on the computer that is in the app itself.
+    @discardableResult
+    public func openDemo() -> RemoteSession {
+        open(DemoComputer.make())
+    }
+
     private func follow(_ session: RemoteSession) {
+        // Trying the demo is not using the app yet.
+        guard !session.isDemo else { return }
         session.countsAsUse = { [weak self] duration in
             self?.sessionCountsAsUse?(duration) ?? false
         }

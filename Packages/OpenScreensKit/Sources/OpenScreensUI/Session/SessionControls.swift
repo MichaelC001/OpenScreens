@@ -11,7 +11,9 @@ struct QualityMenuItems: View {
     let session: RemoteSession
 
     var body: some View {
-        if session.computer.remoteProtocol == .rdp {
+        if session.isDemo {
+            Text("OpenScreens draws the demo computer itself. There is no mode to choose.")
+        } else if !session.hasModes {
             Text("Remote Desktop sends the picture without losing any of its detail. There is no mode to choose.")
         } else {
             qualityPicker
@@ -256,7 +258,7 @@ struct RemoteActionMenuItems: View {
             .disabled(session.settings.quality != .highPerformance)
         }
 
-        if session.computer.remoteProtocol == .rdp {
+        if session.usesDevicesForSound {
             Toggle(isOn: Binding(
                 get: { session.settings.windowsSound == .thisDevice },
                 set: { enabled in session.update { $0.windowsSound = enabled ? .thisDevice : .off } })
@@ -328,11 +330,9 @@ struct ConnectionBadge: View {
     let session: RemoteSession
 
     var body: some View {
-        let quality = session.activeQuality
-        let isRemoteDesktop = session.computer.remoteProtocol == .rdp
         HStack(spacing: 5) {
             Image(systemName: session.modeSymbolName)
-                .foregroundStyle(isRemoteDesktop ? .blue : quality.color)
+                .foregroundStyle(session.hasModes ? session.activeQuality.color : .blue)
             Text(session.modeTitle)
             if session.engine.negotiatedContentEncryption.map({ $0 != .none }) ?? false
                 || session.computer.ssh.isEnabled {

@@ -23,6 +23,8 @@ public struct LibraryView: View {
     #if os(iOS)
     @State private var presented: PresentedSession?
     @State private var showsSettings = false
+    /// Whether Settings was closed to open the demo computer.
+    @State private var opensDemoNext = false
     @State private var filesComputer: Computer?
     #endif
 
@@ -146,7 +148,13 @@ public struct LibraryView: View {
             .environment(model)
         }
         .sheet(isPresented: $showsSettings) {
-            SettingsView()
+            // One thing takes the place of another here once it is gone.
+            if opensDemoNext {
+                opensDemoNext = false
+                present(model.sessions.openDemo())
+            }
+        } content: {
+            SettingsView { opensDemoNext = true }
                 .environment(model)
         }
         .sheet(item: $filesComputer) { computer in
@@ -168,7 +176,8 @@ public struct LibraryView: View {
         } else if model.library.computers.isEmpty {
             EmptyLibraryView(
                 onAdd: { addComputer() },
-                onQuickConnect: { showsQuickConnect = true })
+                onQuickConnect: { showsQuickConnect = true },
+                onDemo: { present(model.sessions.openDemo()) })
         } else {
             VStack(spacing: 0) {
                 if let group = activeGroup {
@@ -744,6 +753,7 @@ extension EnvironmentValues {
 private struct EmptyLibraryView: View {
     let onAdd: () -> Void
     let onQuickConnect: () -> Void
+    let onDemo: () -> Void
 
     var body: some View {
         // A scroll view, so that the text is never squeezed and a short
@@ -788,6 +798,16 @@ private struct EmptyLibraryView: View {
                 }
             }
             .controlSize(.large)
+
+            VStack(spacing: 4) {
+                Button("Try the Demo Computer", systemImage: "play.desktopcomputer", action: onDemo)
+                    .buttonStyle(.borderless)
+                    .font(.body.weight(.medium))
+                Text("No computer at hand? This one is in the app.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+            }
 
             VStack(alignment: .leading, spacing: 8) {
                 tip("macbook", "On the Mac you want to control, turn on Screen Sharing in System Settings › General › Sharing.")

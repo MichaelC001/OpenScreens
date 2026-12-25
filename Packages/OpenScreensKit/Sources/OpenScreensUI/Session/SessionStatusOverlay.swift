@@ -97,11 +97,13 @@ private struct CardHeader: View {
             Text(title)
                 .font(.title3.weight(.semibold))
                 .multilineTextAlignment(.center)
-            Text(computer.displayAddress)
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-                .truncationMode(.middle)
+            if !DemoComputer.isDemo(computer) {
+                Text(computer.displayAddress)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+            }
         }
     }
 }

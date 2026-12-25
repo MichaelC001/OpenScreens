@@ -9,7 +9,8 @@ import SwiftUI
 /// Debug builds read a few environment variables at launch so a connection
 /// can be opened, exercised and reported on without touching the interface:
 ///
-///     OPENSCREENS_CONNECT=vnc://user:password@host   open this address
+///     OPENSCREENS_CONNECT=vnc://user:password@host   open this address, or "demo" for the
+///                                                     computer that is in the app
 ///     OPENSCREENS_QUALITY=highPerformance|standard|fullQuality
 ///     OPENSCREENS_RESOLUTION=matchWindow|remote
 ///     OPENSCREENS_MORE_SPACE=1                        a desktop at least 1024 points wide
@@ -144,7 +145,7 @@ enum DebugAutomation {
             target.kind = kind
         }
 
-        let session = model.sessions.open(target)
+        let session = address == "demo" ? model.sessions.openDemo() : model.sessions.open(target)
         session.update { settings in
             if let quality = environment["OPENSCREENS_QUALITY"].flatMap(QualityMode.init(rawValue:)) {
                 settings.quality = quality

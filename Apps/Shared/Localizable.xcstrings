@@ -517,6 +517,16 @@
         }
       }
     },
+    "A computer to try things on" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "一台供你试用的电脑"
+          }
+        }
+      }
+    },
     "A desktop wide enough for every Mac window, even on a phone. Text is smaller and the picture takes more to send." : {
       "localizations" : {
         "zh-Hans" : {
@@ -1077,6 +1087,16 @@
         }
       }
     },
+    "Change Background" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "更换背景"
+          }
+        }
+      }
+    },
     "Changes to your library are not being saved" : {
       "localizations" : {
         "zh-Hans" : {
@@ -1617,6 +1637,16 @@
         }
       }
     },
+    "Copy" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "拷贝"
+          }
+        }
+      }
+    },
     "Copy Address" : {
       "localizations" : {
         "zh-Hans" : {
@@ -1903,6 +1933,16 @@
         }
       }
     },
+    "Cut" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "剪切"
+          }
+        }
+      }
+    },
     "Decoder" : {
       "localizations" : {
         "zh-Hans" : {
@@ -1997,6 +2037,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "删除…"
+          }
+        }
+      }
+    },
+    "Demo" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "演示"
+          }
+        }
+      }
+    },
+    "Demo Computer" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "演示电脑"
           }
         }
       }
@@ -2227,6 +2287,16 @@
         }
       }
     },
+    "Drag a window by its title, scroll this text, draw in Sketch, right-click for a menu." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "拖移标题来移动窗口，滚动这段文字，在“涂鸦”中画画，右键点按以打开菜单。"
+          }
+        }
+      }
+    },
     "Drag computers here, or choose Move to Group from a computer's menu." : {
       "localizations" : {
         "zh-Hans" : {
@@ -2243,6 +2313,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "拖移以移动指针。轻点以点按。用两个手指滚动。"
+          }
+        }
+      }
+    },
+    "Draw something here" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在这里画点什么"
           }
         }
       }
@@ -3639,6 +3719,16 @@
         }
       }
     },
+    "Linux and Raspberry Pi: turn on Remote Desktop or a VNC server." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Linux和Raspberry Pi：打开“远程桌面”或VNC服务器。"
+          }
+        }
+      }
+    },
     "List" : {
       "localizations" : {
         "zh-Hans" : {
@@ -3855,6 +3945,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Mac手势"
+          }
+        }
+      }
+    },
+    "Mac: turn on Screen Sharing in System Settings › General › Sharing." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac：在“系统设置”>“通用”>“共享”中打开“屏幕共享”。"
           }
         }
       }
@@ -4109,6 +4209,16 @@
         }
       }
     },
+    "Music" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "音乐"
+          }
+        }
+      }
+    },
     "Mute Microphone" : {
       "localizations" : {
         "zh-Hans" : {
@@ -4305,6 +4415,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "没有广告，无需账户，也不用付费。如果它对你有用，在GitHub上点一颗星标，能让更多人发现它。"
+          }
+        }
+      }
+    },
+    "No computer at hand? This one is in the app." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "手边没有电脑？这一台就在App里。"
           }
         }
       }
@@ -4833,6 +4953,26 @@
         }
       }
     },
+    "OpenScreens draws the demo computer itself. There is no mode to choose." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "演示电脑由OpenScreens自行绘制，无需选择模式。"
+          }
+        }
+      }
+    },
+    "OpenScreens draws this desktop itself, on this device. There is no other computer, and nothing you do here is sent anywhere." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这个桌面由OpenScreens在此设备上自行绘制。这里没有另一台电脑，你在此处所做的一切都不会发送到任何地方。"
+          }
+        }
+      }
+    },
     "OpenScreens has not connected to %@ before. To be sure it is the right server, compare this fingerprint with the one the server reports for its %@ key." : {
       "localizations" : {
         "en" : {
@@ -5059,6 +5199,16 @@
         }
       }
     },
+    "Part of OpenScreens. Nothing here leaves this device." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OpenScreens的一部分。这里的一切都不会离开此设备。"
+          }
+        }
+      }
+    },
     "Passphrase" : {
       "localizations" : {
         "zh-Hans" : {
@@ -5095,6 +5245,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "密码存储在你的钥匙串中，绝不会存入资料库文件。将密码留空则每次连接时都会询问。"
+          }
+        }
+      }
+    },
+    "Paste" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "粘贴"
           }
         }
       }
@@ -5159,6 +5319,16 @@
         }
       }
     },
+    "Play" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "播放"
+          }
+        }
+      }
+    },
     "Play Remote Sound" : {
       "localizations" : {
         "zh-Hans" : {
@@ -5185,6 +5355,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "播放远程Mac的声音"
+          }
+        }
+      }
+    },
+    "Play the tune in Music and start Picture in Picture. You can see and hear this desktop while you use another app." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在“音乐”中播放曲子，然后启动画中画。使用其他App时，你仍能看到并听到这个桌面。"
+          }
+        }
+      }
+    },
+    "Play the tune in Music. It is heard here, as the sound of a remote computer is." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在“音乐”中播放曲子。它会在这里播放，就像远程电脑的声音一样。"
           }
         }
       }
@@ -5535,6 +5725,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "正在重新连接…"
+          }
+        }
+      }
+    },
+    "Record" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "录音"
+          }
+        }
+      }
+    },
+    "Record a few seconds and play them back. They are kept in memory only, until the session ends." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "录几秒钟，然后播放出来。录音只保存在内存中，会话结束后即消失。"
+          }
+        }
+      }
+    },
+    "Recorder" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "录音机"
           }
         }
       }
@@ -6269,6 +6489,16 @@
         }
       }
     },
+    "Select All" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "全选"
+          }
+        }
+      }
+    },
     "Send Clipboard" : {
       "localizations" : {
         "zh-Hans" : {
@@ -6649,6 +6879,16 @@
         }
       }
     },
+    "Sketch" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "涂鸦"
+          }
+        }
+      }
+    },
     "Skip This Version" : {
       "localizations" : {
         "zh-Hans" : {
@@ -6725,6 +6965,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "声音"
+          }
+        }
+      }
+    },
+    "Sound is off in Connection Settings" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已在“连接设置”中关闭声音"
           }
         }
       }
@@ -7141,6 +7391,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "截屏"
+          }
+        }
+      }
+    },
+    "Tap to click. Tap with two fingers for a menu, and drag with two to scroll this text." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "轻点以点按。用两个手指轻点可打开菜单，用两个手指拖移可滚动这段文字。"
           }
         }
       }
@@ -7857,6 +8117,16 @@
         }
       }
     },
+    "The microphone could not be used. OpenScreens may not be allowed to, or there is none." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法使用麦克风。可能未允许OpenScreens使用，或者没有麦克风。"
+          }
+        }
+      }
+    },
     "The network could not be used to send the wake-up packet (%@)." : {
       "localizations" : {
         "zh-Hans" : {
@@ -8237,6 +8507,16 @@
         }
       }
     },
+    "Then add the computer to the library in OpenScreens." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "然后在OpenScreens中将这台电脑添加到资料库。"
+          }
+        }
+      }
+    },
     "There is already something called “%@” here." : {
       "localizations" : {
         "zh-Hans" : {
@@ -8457,6 +8737,16 @@
         }
       }
     },
+    "To be heard here, turn on “Use This Device's Microphone” in Connection Settings." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "若要在这里录下你的声音，请在“连接设置”中打开“使用此设备的麦克风”。"
+          }
+        }
+      }
+    },
     "Toggle Dock" : {
       "localizations" : {
         "zh-Hans" : {
@@ -8503,6 +8793,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "触摸模式"
+          }
+        }
+      }
+    },
+    "Touch and hold, then drag, to move a window by its title or to draw in Sketch." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "按住后再拖移，可通过标题移动窗口，或在“涂鸦”中画画。"
           }
         }
       }
@@ -8617,6 +8917,16 @@
         }
       }
     },
+    "Try the Demo Computer" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "试用演示电脑"
+          }
+        }
+      }
+    },
     "Turn Off Curtain Mode" : {
       "localizations" : {
         "zh-Hans" : {
@@ -8673,6 +8983,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "打开帐幕模式…"
+          }
+        }
+      }
+    },
+    "Turn on the microphone in Connection Settings and record yourself in Recorder." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在“连接设置”中打开麦克风，然后在“录音机”中录下自己的声音。"
           }
         }
       }
@@ -9231,6 +9551,16 @@
         }
       }
     },
+    "Welcome" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "欢迎"
+          }
+        }
+      }
+    },
     "Welcome to OpenScreens" : {
       "localizations" : {
         "zh-Hans" : {
@@ -9247,6 +9577,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "手机以这种方式握持时要更改的设置；设为“保持原设置”的项目沿用上方的设置。建议设置为：合上时使用触摸和适合屏幕的桌面，半开时显示触控板面板，展开时使用触控板和更多空间。"
+          }
+        }
+      }
+    },
+    "What to try" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "可以试试"
           }
         }
       }
@@ -9371,6 +9711,16 @@
         }
       }
     },
+    "Windows: turn on Remote Desktop in Settings › System." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Windows：在“设置”>“系统”中打开“远程桌面”。"
+          }
+        }
+      }
+    },
     "With system shortcuts on, combinations such as ⌘F and ⌘N go to the remote Mac, and not to the menus of this app." : {
       "localizations" : {
         "zh-Hans" : {
@@ -9417,6 +9767,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "没有此列表，OpenScreens就无法判断这些电脑是否更改了证书或密钥，因此不会连接到它们。新列表一开始是空的，旧列表会作为文件保留在它旁边。"
+          }
+        }
+      }
+    },
+    "Write in Notes. Copy text here and paste it in another app, or the other way round." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在“笔记”中书写。在这里拷贝文字，粘贴到其他App，反过来也可以。"
+          }
+        }
+      }
+    },
+    "Write something here" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在这里写点什么"
           }
         }
       }
@@ -9547,6 +9917,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "无法读取你的资料库"
+          }
+        }
+      }
+    },
+    "Your own computer" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你自己的电脑"
           }
         }
       }
@@ -9720,6 +10100,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "此客户端不会发出的扩展请求"
+          }
+        }
+      }
+    },
+    "demo.notes" : {
+      "comment" : "A program to write in, on the demo computer.",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Notes"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "笔记"
           }
         }
       }

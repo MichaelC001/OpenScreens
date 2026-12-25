@@ -146,8 +146,10 @@ private struct SessionMoreToolbarItem: ToolbarContent {
                     showsTypeText = true
                 }
                 .disabled(!session.canSendInput)
-                Button("Browse Files…", systemImage: "folder") {
-                    openWindow(id: WindowID.files, value: session.computer)
+                if !session.isDemo {
+                    Button("Browse Files…", systemImage: "folder") {
+                        openWindow(id: WindowID.files, value: session.computer)
+                    }
                 }
                 if session.fileTransfers.canUpload {
                     Button("Send Files…", systemImage: "arrow.up.doc") {
@@ -164,7 +166,7 @@ private struct SessionMoreToolbarItem: ToolbarContent {
                     showsInspector = true
                 }
                 ReconnectButton(session: session)
-                if !session.isSaved {
+                if !session.isSaved, !session.isDemo {
                     Divider()
                     Button("Save to Library", systemImage: "plus.square.on.square") {
                         session.saveToLibrary()
@@ -203,7 +205,7 @@ struct SessionSettingsSheet: View {
             Form {
                 ConnectionSettingsForm(
                     settings: $draft, kind: session.computer.kind, remoteProtocol: session.computer.remoteProtocol,
-                    folders: $folders, folderProblems: session.folderProblems)
+                    isDemo: session.isDemo, folders: $folders, folderProblems: session.folderProblems)
             }
             .formStyle(.grouped)
             .navigationTitle(session.computer.displayName)

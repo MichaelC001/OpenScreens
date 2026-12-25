@@ -289,7 +289,7 @@ struct SessionSettingsSheet: View {
             Form {
                 ConnectionSettingsForm(
                     settings: $draft, kind: session.computer.kind, remoteProtocol: session.computer.remoteProtocol,
-                    folders: $folders, folderProblems: session.folderProblems)
+                    isDemo: session.isDemo, folders: $folders, folderProblems: session.folderProblems)
             }
             .navigationTitle(session.computer.displayName)
             .navigationBarTitleDisplayMode(.inline)
@@ -621,7 +621,7 @@ struct SessionControls: View {
         .accessibilityLabel("Display")
 
         Menu {
-            if session.computer.remoteProtocol != .rdp {
+            if session.hasModes {
                 Menu("Mode", systemImage: session.activeQuality.symbolName) {
                     QualityMenuItems(session: session)
                 }
@@ -631,8 +631,10 @@ struct SessionControls: View {
                 showsTypeText = true
             }
             .disabled(!session.canSendInput)
-            Button("Browse Files…", systemImage: "folder") {
-                showsFiles = true
+            if !session.isDemo {
+                Button("Browse Files…", systemImage: "folder") {
+                    showsFiles = true
+                }
             }
             if session.fileTransfers.canUpload {
                 Button("Send Files…", systemImage: "arrow.up.doc") {
@@ -650,7 +652,7 @@ struct SessionControls: View {
             }
             Button("Connection Settings…", systemImage: "slider.horizontal.3", action: onSettings)
             ReconnectButton(session: session)
-            if !session.isSaved {
+            if !session.isSaved, !session.isDemo {
                 Button("Save to Library", systemImage: "plus.square.on.square") {
                     session.saveToLibrary()
                 }

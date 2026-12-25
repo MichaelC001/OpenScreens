@@ -154,8 +154,10 @@ public final class RemoteSession: Identifiable {
     @ObservationIgnored private let trustedServers: KnownHostsStore
     /// Where the folders are kept for the next session, if they are.
     @ObservationIgnored private let sharedFolders: SharedFolderStore?
-    /// What of this device a Remote Desktop session uses.
+    /// What of this device a Remote Desktop session uses, and the demo.
     @ObservationIgnored private let devices: RDPSessionDevices
+    /// The demo computer, when that is what this is a session on.
+    @ObservationIgnored private let demo: DemoSession?
     /// The folders of this device the computer may use.
     public private(set) var folders: [SharedFolder]
     /// Those it does without, and why.
@@ -294,13 +296,16 @@ public final class RemoteSession: Identifiable {
         self.requestedQuality = computer.settings.quality
         let devices = RDPSessionDevices()
         self.devices = devices
-        let engine = VNCSession(configuration: Self.configuration(for: computer, devices: devices))
+        let demo = DemoComputer.isDemo(computer) ? DemoSession() : nil
+        self.demo = demo
+        let engine = VNCSession(configuration: Self.configuration(for: computer, devices: devices, demo: demo))
         self.engine = engine
         self.clipboard = VNCClipboardSynchronizer(session: engine)
         self.viewport.scaling = computer.settings.scaling
         observeEngine()
         devices.share(folders)
         observeDevices()
+        giveDevicesToDemo()
         #if os(iOS)
         observeApplicationLifecycle()
         #endif
@@ -425,11 +430,31 @@ public final class RemoteSession: Identifiable {
     /// What the connection is called where its mode is shown: the quality
     /// mode it runs in, or Remote Desktop, which has no modes.
     public var modeTitle: String {
-        computer.remoteProtocol == .rdp ? String(localized: "Remote Desktop") : activeQuality.title
+        if isDemo { return String(localized: "Demo") }
+        return computer.remoteProtocol == .rdp ? String(localized: "Remote Desktop") : activeQuality.title
     }
 
     public var modeSymbolName: String {
-        computer.remoteProtocol == .rdp ? "pc" : activeQuality.symbolName
+        if isDemo { return "play.desktopcomputer" }
+        return computer.remoteProtocol == .rdp ? "pc" : activeQuality.symbolName
+    }
+
+    /// Whether there are modes to choose from, which only VNC has.
+    var hasModes: Bool { computer.remoteProtocol == .vnc && !isDemo }
+
+    // MARK: - The demo computer
+
+    /// Whether this is a session on the computer that is in the app itself.
+    public var isDemo: Bool { demo != nil }
+
+    /// Whether the sound there is played by ``devices``, and the microphone
+    /// heard through them: what the settings call the sound of Windows.
+    var usesDevicesForSound: Bool { computer.remoteProtocol == .rdp || isDemo }
+
+    private func giveDevicesToDemo() {
+        demo?.use(
+            devices.audio, forSound: settings.windowsSound == .thisDevice,
+            forMicrophone: settings.windowsMicrophone)
     }
 
     /// Why the session is not running in the mode that was asked for.
@@ -457,6 +482,9 @@ public final class RemoteSession: Identifiable {
 
     /// Remote pixels to a point of the remote desktop.
     public var remotePixelsPerPoint: CGFloat {
+        if isDemo {
+            return CGFloat(demoDesktop?.scalePercent ?? DemoComputer.ownDesktop.scalePercent) / 100
+        }
         // A desktop made to fit the view is always 2×. Any other is judged
         // by its width: a Retina-class display has at least this many pixels.
         if engine.isHighPerformanceMode, engine.configuration.displaySizingMode == .matchClient {
@@ -958,7 +986,7 @@ public final class RemoteSession: Identifiable {
     /// The engine's configuration for this computer, with the questions the
     /// engine has for the user routed to this session.
     private func sessionConfiguration() -> VNCConfiguration {
-        var configuration = Self.configuration(for: computer, devices: devices)
+        var configuration = Self.configuration(for: computer, devices: devices, demo: demo)
         configuration.certificateValidationHandler = { [weak self] request in
             guard let self, let certificate = request.certificateChainDER.first else { return .reject }
             return await self.decide(
@@ -1529,6 +1557,10 @@ public final class RemoteSession: Identifiable {
         } else {
             engine.configuration.promptForLoginPasswordAtLoginWindow =
                 newSettings.offerPasswordAtLoginWindow
+            if newSettings.windowsSound != old.windowsSound
+                || newSettings.windowsMicrophone != old.windowsMicrophone {
+                giveDevicesToDemo()
+            }
             if settings.moreSpace != wasInForce.moreSpace {
                 // The same connection, with a desktop of another size.
                 requestDisplaySize()
@@ -1536,6 +1568,9 @@ public final class RemoteSession: Identifiable {
             if resizesInPlace, newSettings.resolution != old.resolution {
                 if newSettings.resolution == .matchWindow {
                     requestDisplaySize()
+                } else if isDemo {
+                    let own = DemoComputer.ownDesktop
+                    engine.requestStandardDesktopSize(own.size, scalePercent: own.scalePercent)
                 } else if let size = desktopSizeAtConnect {
                     // Back to what the desktop was before it was fitted.
                     engine.requestStandardDesktopSize(size, scalePercent: windowsScalePercent(fitted: false))
@@ -1722,6 +1757,11 @@ public final class RemoteSession: Identifiable {
     /// a client resize its desktop, and never to a Mac.
     private func requestStandardDesktopSize() {
         guard !computer.kind.isApple, settings.resolution == .matchWindow else { return }
+        if isDemo {
+            guard let desktop = demoDesktop else { return }
+            engine.requestStandardDesktopSize(desktop.size, scalePercent: desktop.scalePercent)
+            return
+        }
         if computer.remoteProtocol == .rdp {
             // Windows may be given every pixel of the screen, and draws at
             // the scale chosen for it.
@@ -1733,6 +1773,15 @@ public final class RemoteSession: Identifiable {
         guard let size = StandardDesktop.size(
             fitting: lastViewSize, minimum: settings.minimumDesktopSize) else { return }
         engine.requestStandardDesktopSize(size)
+    }
+
+    /// The demo computer's desktop, made to fit the view. It is drawn for
+    /// the screen it is on, so it can be as small as a phone and be read.
+    private var demoDesktop: (size: CGSize, scalePercent: Int)? {
+        guard settings.resolution == .matchWindow else { return nil }
+        return DemoComputer.desktop(
+            fitting: lastViewSize, displayScale: lastDisplayScale,
+            minimum: settings.moreSpace ? settings.minimumDesktopSize : .zero)
     }
 
     /// Finds out whether the Mac made the desktop it was asked for.
@@ -2400,7 +2449,8 @@ public final class RemoteSession: Identifiable {
             queueDelayMilliseconds: raw.transport.queueDelayMilliseconds,
             bandwidthEstimateKbps: raw.transport.bandwidthEstimateKbps,
             uptime: raw.transport.connectionUptime,
-            encryption: computer.ssh.isEnabled
+            // Nothing of the demo goes over a network.
+            encryption: isDemo ? nil : computer.ssh.isEnabled
                 ? String(localized: "SSH tunnel")
                 : Self.describe(engine.negotiatedContentEncryption),
             usesHardwareDecoder: raw.usesHardwareVideoDecoder,
@@ -2571,7 +2621,7 @@ public final class RemoteSession: Identifiable {
     }
 
     static func configuration(
-        for computer: Computer, devices: RDPSessionDevices = RDPSessionDevices()
+        for computer: Computer, devices: RDPSessionDevices = RDPSessionDevices(), demo: DemoSession? = nil
     ) -> VNCConfiguration {
         let settings = computer.settings
         let quality: VNCConfiguration.VideoQualityMode = switch settings.quality {
@@ -2627,6 +2677,13 @@ public final class RemoteSession: Identifiable {
                 look: settings.windowsLook,
                 sound: settings.windowsSound,
                 microphone: settings.windowsMicrophone), devices: devices)
+        }
+        if let demo {
+            // The same goes for a desktop that this app draws.
+            configuration.displaySizingMode = .remoteDisplay
+            configuration.enableRemoteAudio = false
+            configuration.cursorRendering = .client
+            configuration.foreignSession = demo.factory
         }
         return configuration
     }

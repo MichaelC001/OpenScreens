@@ -46,6 +46,8 @@ what makes it testable:
 | `Input` | Keysyms, key codes, and `HardwareKeyboard`, which decides what a key press means to the remote computer. |
 | `Geometry` | `Viewport`: fit, fill, zoom, pan, and mapping a point in the view to a point of the picture. `DisplayArrangement`: where two displays go in the picture, and which remote pixel a point of it stands for. `SessionChromeLayout`: where the picture and the controls go on a touch screen, from what the screen keeps content clear of. |
 | `Network` | Address parsing, links, Wake-on-LAN. |
+| `RDP` | `RDPSessionDriver`, which runs the Remote Desktop client under the engine, and `SessionAudio`, which plays and records for it. |
+| `Demo` | The demo computer: a small desktop that the app draws and runs by itself. |
 
 **OpenScreensUI** is the app:
 
@@ -94,6 +96,15 @@ together get one another's character, so they are kept 30 ms apart from
 the keys around them. And a server that is going to end a session says
 why first; the client passes that on, and the engine does not reconnect
 to a session someone ended on purpose.
+
+**The demo computer** is a second driver. `DemoMachine` is an actor that has
+windows, a clipboard and programs, takes pointer and key events and draws
+what changed into a bitmap. `DemoSessionDriver` hands that to the engine as
+the rectangles of a framebuffer, with no connection behind it, and all that
+is above it takes it for a computer. So what is tried on it is the app's own
+input, clipboard, sound and Picture in Picture, and not an imitation of
+them. It is for people who have no computer to connect to yet, and for
+whoever reviews the app for a store.
 
 ## Sound, the microphone and folders over Remote Desktop
 
