@@ -796,9 +796,10 @@ It costs nothing and asks for no account. Two things help it along:
   [LinkedIn](https://www.linkedin.com/in/burak-g%C3%B6nc%C3%BC-66a01086),
   where what comes next is said first.
 
-The app asks for the same, once it has been of use: a card at the foot of
-the library after a few sessions, at most twice, and a line in what is new
-after an update. It counts those sessions on the device and sends nothing.
+The Mac app asks for the same, once it has been of use: a card at the foot
+of the library after a few sessions, at most twice, and a line in what is
+new after an update. It counts those sessions on the device and sends
+nothing.
 
 ## Acknowledgements
 

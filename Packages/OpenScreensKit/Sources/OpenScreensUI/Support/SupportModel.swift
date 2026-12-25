@@ -3,7 +3,7 @@ import Observation
 import OpenScreensCore
 
 /// The app's asking for a star: where the question stands and whether it is
-/// on show.
+/// on show. That is the Mac's to ask; on iPhone and iPad the app does not.
 ///
 /// ``SupportPrompt`` holds the rule. This keeps what it decides in the
 /// settings, follows the links, and leaves tests and demonstrations out of
@@ -25,8 +25,12 @@ public final class SupportModel {
 
     init(settings: AppSettings, isQuiet: Bool) {
         self.settings = settings
+        #if os(iOS)
+        self.isQuiet = true
+        #else
         self.isQuiet = isQuiet
-        #if DEBUG
+        #endif
+        #if DEBUG && os(macOS)
         // Lets a scripted launch show the question, or its thanks, for a
         // picture of it and to try its buttons. The question is made due in
         // the settings, so that what is tried is what people get.

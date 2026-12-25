@@ -2,10 +2,13 @@ import OpenScreensCore
 import SwiftUI
 
 // What the app asks of the people who use it: a star on the project's page,
-// and to follow who makes it. It is said in four places. A card at the foot
-// of the library, when ``SupportPrompt`` says the time has come; a band in
-// what is new after an update; and, for whoever goes looking, Settings and
-// the Mac's Help menu. None of them is in the way of anything.
+// and to follow who makes it. On the Mac it is said in four places. A card
+// at the foot of the library, when ``SupportPrompt`` says the time has come;
+// a band in what is new after an update; and, for whoever goes looking,
+// Settings and the Help menu. None of them is in the way of anything.
+//
+// On iPhone and iPad it is in Settings and nowhere else. What an app may ask
+// by itself there is the App Store's own question, in the App Store's words.
 
 extension View {
     /// Puts the app's asking for a star at the foot of this view while it
@@ -13,11 +16,17 @@ extension View {
     ///
     /// At the foot and not the top: nothing above it moves when it comes,
     /// so a computer about to be clicked is still where it was.
+    @ViewBuilder
     func supportCard() -> some View {
+        #if os(macOS)
         modifier(SupportCardInset())
+        #else
+        self
+        #endif
     }
 }
 
+#if os(macOS)
 private struct SupportCardInset: ViewModifier {
     @Environment(AppModel.self) private var model
 
@@ -216,19 +225,9 @@ struct FollowRow: View {
         // the sentence instead, it stays unmarked in Chinese, where there is
         // no space on either side of it.
         Text("Made by \(Text(verbatim: AppLinks.developerName).fontWeight(.semibold)). Follow for what comes next:")
-            .font(Self.captionFont)
+            .font(.callout)
             .foregroundStyle(.secondary)
             .fixedSize(horizontal: false, vertical: true)
-    }
-
-    /// A step under the words above it, which is a different step on each
-    /// platform's scale.
-    private static var captionFont: Font {
-        #if os(macOS)
-        .callout
-        #else
-        .subheadline
-        #endif
     }
 }
 
@@ -290,6 +289,8 @@ nonisolated struct FlowLayout: Layout {
     }
 }
 
+#endif
+
 /// A place to follow who makes the app.
 enum FollowPlace: CaseIterable, Identifiable {
     case gitHub, x, linkedIn
@@ -336,6 +337,7 @@ enum FollowPlace: CaseIterable, Identifiable {
     }
 }
 
+#if os(macOS)
 // MARK: - In what is new
 
 /// The same asking after an update, above the button that closes what is
@@ -380,6 +382,8 @@ struct SupportBand: View {
         }
     }
 }
+
+#endif
 
 // MARK: - In Settings
 

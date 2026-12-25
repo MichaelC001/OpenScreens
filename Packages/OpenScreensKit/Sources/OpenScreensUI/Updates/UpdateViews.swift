@@ -73,17 +73,6 @@ private struct UpdateNotices: ViewModifier {
 struct WhatsNewSheet: View {
     let entries: [ChangeLog.Entry]
     let onDone: () -> Void
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @Environment(\.verticalSizeClass) private var verticalSizeClass
-
-    /// What an update costs is nothing, and this is where the app says so
-    /// and asks for the one thing it asks for: above the button, where it
-    /// is seen without scrolling, as long as that leaves the notes their
-    /// room. On a phone on its side, or with text set very large, it comes
-    /// after the notes instead.
-    private var pinsSupport: Bool {
-        !dynamicTypeSize.isAccessibilitySize && verticalSizeClass != .compact
-    }
 
     private var title: String {
         guard let newest = entries.first else { return String(localized: "What's New") }
@@ -114,20 +103,20 @@ struct WhatsNewSheet: View {
                         }
                         ReleaseNotesView(notes: entry.notes)
                     }
-                    if !pinsSupport {
-                        SupportBand()
-                    }
                 }
                 .padding(.horizontal, 28)
                 .padding(.bottom, 20)
             }
 
             Divider()
-            if pinsSupport {
-                SupportBand()
-                    .padding(.horizontal, 16)
-                    .padding(.top, 12)
-            }
+            #if os(macOS)
+            // What an update costs is nothing, and this is where the app
+            // says so and asks for the one thing it asks for: above the
+            // button, where it is seen without scrolling.
+            SupportBand()
+                .padding(.horizontal, 16)
+                .padding(.top, 12)
+            #endif
             Button(action: onDone) {
                 Text("Continue")
                     .frame(maxWidth: 240)

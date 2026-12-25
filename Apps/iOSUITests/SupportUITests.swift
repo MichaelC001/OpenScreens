@@ -1,11 +1,9 @@
 import XCTest
 
-/// The app's asking for a star, from the card at the foot of the library to
-/// its answer.
-///
-/// The card stays until it is answered, so an answer that did nothing would
-/// leave it there for good. Each test launches the app with the question
-/// due, as it is after a few sessions, and answers it.
+/// The star on GitHub, on iPhone and iPad: a line in Settings, and nothing
+/// that comes by itself. The Mac app asks for one once it has been of use. An
+/// app from the App Store may ask for a rating only the way Apple provides,
+/// and a card of its own could be taken for that.
 @MainActor
 final class SupportUITests: XCTestCase {
     private var app: XCUIApplication!
@@ -26,49 +24,31 @@ final class SupportUITests: XCTestCase {
         app?.terminate()
     }
 
-    private var starButton: XCUIElement { app.buttons["Star on GitHub"] }
-    private var notNowButton: XCUIElement { app.buttons["Not Now"] }
-    private var question: XCUIElement { app.staticTexts["OpenScreens is free and open source"] }
-    private var thanks: XCUIElement { app.staticTexts["Thank you"] }
-
-    func testNotNowPutsTheQuestionAwayAndLeavesTheLibrary() throws {
+    func testNothingIsAskedFor() throws {
         app.launch()
-        XCTAssertTrue(question.waitForExistence(timeout: 20), "the question never appeared")
-        XCTAssertTrue(starButton.exists)
-        // The three places to follow are part of it.
-        for place in ["GitHub", "X (Twitter)", "LinkedIn"] {
-            XCTAssertTrue(
-                app.descendants(matching: .any).matching(
-                    NSPredicate(format: "label ENDSWITH %@", "on \(place)")).firstMatch.exists,
-                "no link to \(place)")
-        }
-
-        notNowButton.tap()
-
-        XCTAssertTrue(question.waitForNonExistence(timeout: 5), "Not Now left the question on show")
-        XCTAssertFalse(starButton.exists)
-        XCTAssertFalse(thanks.exists)
-        // The library it lay over is as it was.
-        XCTAssertTrue(app.staticTexts["Mac Studio"].exists)
+        XCTAssertTrue(app.staticTexts["Mac Studio"].waitForExistence(timeout: 20), "the library never appeared")
+        XCTAssertFalse(app.buttons["Star on GitHub"].waitForExistence(timeout: 3), "a star is asked for")
+        XCTAssertFalse(app.buttons["Not Now"].exists)
     }
 
-    func testTheStarLinkLeavesForTheProjectsPageAndThanksAreSaidOnce() throws {
+    func testTheStarInSettingsLeavesForTheProjectsPage() throws {
         app.launch()
-        XCTAssertTrue(starButton.waitForExistence(timeout: 20), "the question never appeared")
+        let settings = app.buttons["Settings"].firstMatch
+        XCTAssertTrue(settings.waitForExistence(timeout: 20))
+        settings.tap()
+        let star = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "label BEGINSWITH %@", "Star OpenScreens on GitHub")).firstMatch
+        XCTAssertTrue(star.waitForExistence(timeout: 5), "Settings has no star")
 
-        starButton.tap()
+        star.tap()
 
         // The project's page opens in the browser, outside the app.
         let browser = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
         XCTAssertTrue(browser.wait(for: .runningForeground, timeout: 20), "the browser never opened")
 
         app.activate()
-        XCTAssertTrue(thanks.waitForExistence(timeout: 10), "no thanks after following the link")
-        XCTAssertFalse(notNowButton.exists)
-        XCTAssertFalse(starButton.exists)
-
         app.buttons["Done"].tap()
-        XCTAssertTrue(thanks.waitForNonExistence(timeout: 5), "Done left the thanks on show")
-        XCTAssertFalse(question.exists)
+        XCTAssertTrue(star.waitForNonExistence(timeout: 5), "Done left Settings on show")
+        XCTAssertTrue(app.staticTexts["Mac Studio"].exists)
     }
 }
