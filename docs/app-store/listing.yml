@@ -13,59 +13,60 @@ languages:
   en-US:
     name: "OpenScreens: Remote Desktop"
     subtitle: "Control Mac & PC: VNC & RDP"
-    keywords: screen,sharing,access,windows,linux,ssh,sftp,viewer,computer,client,trackpad,sound,high performance
+    keywords: laptop,duo,windows,linux,keyboard,screen,sharing,viewer,client,access,computer,trackpad,mouse,ssh
     promotionalText: >-
-      Your Mac, Windows PC or Linux computer on your iPhone and iPad. No
-      account, no ads and no subscription, and nothing to install on a Mac.
+      Stand an iPhone Duo up half open and use it like a laptop: your Mac
+      above, keys and a trackpad below. Mac, Windows PC and Linux. No account,
+      no ads, no subscription.
     privacyPolicyUrl: https://github.com/burakgon/OpenScreens/blob/main/PRIVACY.md
     supportUrl: https://github.com/burakgon/OpenScreens/blob/main/SUPPORT.md
     marketingUrl: https://github.com/burakgon/OpenScreens
     description: |-
-      OpenScreens puts your Mac, Windows PC or Linux computer on your iPhone and iPad. No account, no ads and no subscription. One thing has a limit: High Performance, a Mac's screen as live video with its sound, is free for 20 minutes a day. OpenScreens Pro, bought once, takes that limit away. Everything else is free.
+      Your Mac, Windows PC or Linux computer, on your iPhone and iPad. Answer an email, fix a slide, fetch the file you forgot, and leave the laptop at home. No account, no ads, no subscription.
 
-      Connect to a Mac with the Screen Sharing that is built into macOS, to a Windows PC (Pro, Enterprise or Education) with Remote Desktop, and to Linux and Raspberry Pi computers over VNC. There is nothing to install on a Mac or on such a PC: a session goes from your device straight to your computer.
+      It is free, with one limit: High Performance, a Mac's screen as live video with its sound, runs for 20 minutes a day. OpenScreens Pro, bought once, takes that limit away.
 
-      No computer at hand? A demo computer is in the app, with something to write, draw, copy and hear. The last picture shows it.
+      There is nothing to install on a Mac or a Windows PC (Pro, Enterprise or Education). Turn on Screen Sharing or Remote Desktop, which they come with, and connect. Linux and Raspberry Pi computers connect over VNC. A session goes from your device straight to your computer.
+
+      No computer at hand? A demo computer is in the app, with something to write, draw, copy and hear.
+
+      LIKE A LAPTOP, WITH IPHONE DUO
+      • The half standing up shows the computer. The half lying down is a keyboard with a Mac's layout and a trackpad. Needs iOS 27.1.
+      • Hold Command and tap C, or step through the app switcher: keys are held for as long as you touch them.
+      • Open, folded or half open: each way of holding it can keep its own settings.
 
       MADE FOR TOUCH
       • Touch what you want to click, or use the screen as a trackpad.
-      • Two-finger scrolling with momentum, right-click and drag gestures.
-      • On the trackpad, a pinch and a three-finger tap reach a Mac as its own zoom and Look Up.
+      • Two-finger scrolling with momentum, right-click and drag. A pinch and a three-finger tap reach a Mac as its own zoom and Look Up.
       • A key bar with modifiers, arrows and function keys, and shortcuts such as Mission Control and Control-Alt-Delete in one tap.
-      • Hardware keyboards, trackpads, mice and Apple Pencil work too.
-      • What you type is what a Mac or a Windows PC gets, whichever keyboard layouts the two use.
-      • With iOS 27.1, an iPhone Duo stood up half open is a small laptop: a keyboard and a trackpad on the half lying down.
+      • Hardware keyboards, trackpads, mice and Apple Pencil work too, whatever the keyboard layouts.
 
       WHILE CONNECTED
       • Picture in Picture keeps a session in a corner while you use another app.
       • Browse a computer's files over SFTP and copy them either way, or send files to a Mac over Screen Sharing.
-      • With a Windows PC: its sound, your microphone for calls there, and folders of yours as its drives.
-      • Shared clipboard and observe only. A Mac can be locked when you disconnect, and its own screen hidden with curtain mode if Remote Management is on in its Sharing settings.
+      • With a Windows PC: its sound, your microphone for calls there, and your folders as its drives.
+      • Shared clipboard, and an observe-only mode. A Mac can be locked when you disconnect, and its own screen hidden with curtain mode if Remote Management is on there.
       • With iOS or iPadOS 27, plug in a display and the desktop moves to it.
-      • Live statistics: frame rate, bitrate and how the connection is protected.
 
       GETTING THERE
       • Nearby finds the Macs and VNC servers on your network. A Windows PC is added by its name or address.
-      • SSH tunnels are built in, with a password or a key.
-      • Your Tailscale devices can be listed beside your library.
+      • Away from home, connect over a VPN such as Tailscale, whose devices can be listed beside your library, or through an SSH tunnel.
       • vnc:// links, and actions for Shortcuts.
 
       YOUR LIBRARY
-      • Groups, tags, favorites, recents and search.
-      • iCloud keeps it the same on every device. Passwords stay in your keychain.
+      • Groups, tags, favorites, recents and search, the same on every device through iCloud. Passwords stay in your keychain.
       • Lock the app behind Face ID or Touch ID.
 
       HIGH PERFORMANCE, AND OPENSCREENS PRO
-      • High Performance shows a Mac's screen as live video at up to 60 frames a second, with the Mac's sound, on a desktop made to fit your iPhone or iPad, as in the pictures, and in HDR if you turn that on. All of it is encrypted. It needs a Mac with Apple silicon and macOS 14 or later, and does not run through an SSH tunnel.
+      • High Performance shows a Mac's screen at up to 60 frames a second, with its sound, on a desktop made to fit your iPhone or iPad, as in the pictures of a Mac, and in HDR if you turn that on. All of it is encrypted. It needs a Mac with Apple silicon and macOS 14 or later, and does not run through an SSH tunnel.
       • It is free for 20 minutes a day. A session then goes on in Standard, which has no limit. (A session of your own on a Mac somebody else is using ends instead.) In Standard a Mac sends no sound, its desktop keeps its own size, and the picture, the clipboard and files you send it are encrypted only through Tailscale or an SSH tunnel.
       • OpenScreens Pro is a one-time in-app purchase that takes the daily limit away. It is not a subscription.
-      • Everything else has no limit: as many computers as you like, Standard and Full Quality, Windows PCs, Linux, files, SSH tunnels and the trackpad.
 
       OPEN SOURCE
-      The source of OpenScreens is public, under the GNU General Public License. This app comes to you under Apple's standard terms. There is no tracking and no server of ours between you and your computer, and nobody is told how you use it.
+      The source is public, under the GNU General Public License. This app comes to you under Apple's standard terms. No tracking, no server of ours between you and your computer, and nobody is told how you use it.
       https://github.com/burakgon/OpenScreens
 
-      OpenScreens is an independent project, not affiliated with Apple, Microsoft or any other maker of remote desktop software.
+      OpenScreens is an independent project, not affiliated with Apple, Microsoft or any other maker of remote desktop software. Windows is a trademark of the Microsoft group of companies. Screenshots of Windows 11: Used with permission from Microsoft.
 
       Privacy Policy: https://github.com/burakgon/OpenScreens/blob/main/PRIVACY.md
       Terms of Use (EULA): https://www.apple.com/legal/internet-services/itunes/dev/stdeula/
@@ -73,26 +74,30 @@ languages:
   zh-Hans:
     name: OpenScreens：远程桌面
     subtitle: 控制Mac与PC：VNC与RDP
-    keywords: 屏幕共享,远程控制,远程访问,远程连接,ssh,sftp,windows,linux,电脑,客户端,查看器,触控板,声音,hdr
-    promotionalText: 把你的Mac、Windows PC或Linux电脑带到iPhone和iPad上。无需账户，没有广告，也没有订阅。Mac上无需安装任何东西。
+    keywords: 笔记本电脑,键盘,触控板,屏幕共享,远程控制,远程访问,远程连接,远程办公,电脑,客户端,查看器,折叠屏,文件传输,鼠标,服务器,ssh,sftp,windows,linux,mouse,server
+    promotionalText: 把iPhone Duo半开立起，像笔记本电脑一样使用：上面是你的Mac，下面是键盘和触控板。支持Mac、Windows PC和Linux。无需账户，没有广告，也没有订阅。
     privacyPolicyUrl: https://github.com/burakgon/OpenScreens/blob/main/PRIVACY.md
     supportUrl: https://github.com/burakgon/OpenScreens/blob/main/SUPPORT.md
     marketingUrl: https://github.com/burakgon/OpenScreens
     description: |-
-      OpenScreens把你的Mac、Windows PC或Linux电脑带到iPhone和iPad上。无需账户，没有广告，也没有订阅。只有一项功能有时长限制：High Performance以实时视频显示Mac的屏幕并带有声音，每天可免费使用20分钟。OpenScreens Pro只需购买一次，即可取消这一限制。其他功能全部免费。
+      把你的Mac、Windows PC或Linux电脑带到iPhone和iPad上。回一封邮件，改一页幻灯片，取回忘带的文件，笔记本电脑留在家里就好。无需账户，没有广告，也没有订阅。
 
-      通过macOS内建的“屏幕共享”连接Mac，通过远程桌面连接Windows PC（专业版、企业版或教育版），通过VNC连接Linux和Raspberry Pi电脑。Mac和上述Windows PC上无需安装任何东西：会话从你的设备直接通向你的电脑。
+      免费使用，只有一项限制：High Performance以实时视频显示Mac的屏幕并带有声音，每天可使用20分钟。OpenScreens Pro只需购买一次，即可取消这一限制。
 
-      身边没有电脑？App内建一台演示电脑，可以在其中写字、画画、拷贝和听音乐。最后一张截图展示的就是这台电脑。
+      Mac和Windows PC（专业版、企业版或教育版）上无需安装任何软件：打开系统自带的“屏幕共享”或远程桌面，即可连接。Linux和Raspberry Pi电脑通过VNC连接。会话从你的设备直接通向你的电脑。
+
+      身边没有电脑？App内建一台演示电脑，可以在其中写字、画画、拷贝和听音乐。
+
+      像笔记本电脑一样使用IPHONE DUO
+      • 立起的一半显示电脑，平放的一半是Mac布局的键盘和触控板，手机一立起就会出现。需要iOS 27.1。
+      • 按住Command再轻点C，或用Command-Tab逐个切换App：手指按多久，按键就保持多久。
+      • 展开、折叠或半开：每种使用方式都可以保留各自的设置。
 
       为触控而设计
       • 轻点想要点按的位置，或把屏幕当作触控板使用。
-      • 带惯性的双指滚动、右键点按和拖移手势。
-      • 在触控板上，双指开合和三指轻点会作为Mac自己的缩放和“查询”手势传给Mac。
+      • 带惯性的双指滚动、右键点按和拖移。双指开合和三指轻点会作为Mac自己的缩放和“查询”手势传给Mac。
       • 按键栏提供修饰键、方向键和功能键，“调度中心”和Control-Alt-Delete等快捷键一点即发。
-      • 支持实体键盘、触控板、鼠标和Apple Pencil。
-      • 无论两端使用何种键盘布局，你键入的内容都会原样送达Mac或Windows PC。
-      • 在iOS 27.1上，半开立起的iPhone Duo就是一台小型笔记本电脑，平放的一半是键盘和触控板。
+      • 支持实体键盘、触控板、鼠标和Apple Pencil，无论两端使用何种键盘布局。
 
       连接期间
       • 画中画让会话留在屏幕一角，同时使用其他App。
@@ -100,30 +105,26 @@ languages:
       • 连接Windows PC时：听到它的声音，在那边的通话中使用你的麦克风，并把你的文件夹作为它的驱动器。
       • 共享剪贴板和仅观察。断开连接时可锁定Mac；如果Mac的“共享”设置中已打开“远程管理”，还可用帐幕模式隐藏它自己的屏幕。
       • 在iOS或iPadOS 27上，接上显示器，桌面就会移到显示器上。
-      • 实时统计信息：帧率、码率以及连接的保护方式。
 
       连接方式
       • “附近”会找到你网络中的Mac和VNC服务器。Windows PC可通过名称或地址添加。
-      • 内建SSH隧道，可使用密码或密钥。
-      • 可在资料库旁列出你的Tailscale设备。
+      • 不在家时，可通过Tailscale等VPN或SSH隧道连接。你的Tailscale设备可列在资料库旁。
       • 支持vnc://链接和“快捷指令”操作。
 
       你的资料库
-      • 群组、标签、个人收藏、最近使用和搜索，可按预览网格或列表显示。
-      • iCloud让资料库在每台设备上保持一致。密码保留在你的钥匙串中。
+      • 群组、标签、个人收藏、最近使用和搜索，通过iCloud在每台设备上保持一致。密码保留在你的钥匙串中。
       • 可用面容ID或触控ID锁定App。
 
       HIGH PERFORMANCE与OPENSCREENS PRO
-      • High Performance以最高每秒60帧的实时视频显示Mac的屏幕，带有Mac的声音，桌面大小适合你的iPhone或iPad（如截图所示），打开HDR后还能以HDR显示，并且全程加密。需要搭载Apple芯片并运行macOS 14或更高版本的Mac，且无法通过SSH隧道使用。
+      • High Performance以最高每秒60帧的实时视频显示Mac的屏幕，带有Mac的声音，桌面大小适合你的iPhone或iPad（如Mac的截图所示），打开HDR后还能以HDR显示，并且全程加密。需要搭载Apple芯片并运行macOS 14或更高版本的Mac，且无法通过SSH隧道使用。
       • 每天可免费使用20分钟。之后会话以Standard继续，没有时间限制。（在他人正在使用的Mac上，你自己的会话则会结束。）在Standard中，Mac不发送声音，桌面保持Mac自己的大小，画面、剪贴板和你发送给它的文件只有通过Tailscale或SSH隧道时才会加密。
       • OpenScreens Pro是一次性App内购买项目，可取消每日限制。它不是订阅。
-      • 其他功能全部免费且没有限制：任意数量的电脑、Standard和Full Quality、Windows PC、Linux、文件、SSH隧道和触控板。
 
       开源
-      OpenScreens的源代码以GNU通用公共许可证公开。本App依照Apple的标准条款提供给你。没有广告、没有跟踪，你和你的电脑之间没有我们的任何服务器，App也不会告诉任何人你如何使用它。
+      OpenScreens的源代码以GNU通用公共许可证公开。本App依照Apple的标准条款提供给你。没有跟踪，你和你的电脑之间没有我们的任何服务器，App也不会告诉任何人你如何使用它。
       https://github.com/burakgon/OpenScreens
 
-      OpenScreens是独立项目，与Apple、Microsoft及其他远程桌面软件的开发者均无关联。
+      OpenScreens是独立项目，与Apple、Microsoft及其他远程桌面软件的开发者均无关联。Windows是Microsoft集团公司的商标。Windows 11的截图：Used with permission from Microsoft.
 
       隐私政策：https://github.com/burakgon/OpenScreens/blob/main/PRIVACY.md
       使用条款（EULA）：https://www.apple.com/legal/internet-services/itunes/dev/stdeula/
@@ -149,7 +150,8 @@ review:
   # "iPhone 18 Pro, iOS 27.2, with a MacBook Pro (M5), macOS 27.2". App Review
   # wants to know, so it has to be here, and sent, before the version goes
   # there. It is put at the end of the notes.
-  testedOn: []
+  testedOn:
+    - iPhone Duo, iOS 27.4
   # Beside the notes, App Review Information wants a video of a real iPhone or
   # iPad with the Mac beside it, filmed with another camera and not recorded
   # from the screen: a session in High Performance with its sound, the minutes
@@ -157,32 +159,36 @@ review:
   # Pro being bought and High Performance coming back, and the page that opens
   # once a session is closed. It is attached in App Store Connect by hand.
   notes: |-
-    OpenScreens is a remote desktop client. It shows and controls the screen of a computer the user owns, from an iPhone or iPad. It is for people who use or look after such computers. There is no account with us and no server of ours. This is the original of the open source project github.com/burakgon/OpenScreens, public since November 2026.
+    OpenScreens is a remote desktop client: it shows and controls the screen of a computer the user owns. It is for people who want to reach their own Mac, Windows PC or Linux computer from an iPhone or iPad. There is no account and no server of ours, so nothing to sign in to. It works the same in every region. This is the original of the open source project https://github.com/burakgon/OpenScreens
 
     NO COMPUTER IS NEEDED, EXCEPT FOR HIGH PERFORMANCE
-    On the empty library tap "Try the Demo Computer" (also in Settings, the gear). The app draws this computer itself and connects to nothing. The icons at its bottom open its programs: text to write, a sheet to draw on, music and a voice recorder. The session's controls are icons in a bar. Touch the picture and they shrink to a handle at the top: tap it to bring them back. To type, tap the keyboard icon. It is in the last store picture. The Mac in the others is a sample drawn for them.
-    Not in the demo, because they need such a computer: High Performance and curtain mode (a Mac), shared folders (a Windows PC), files and tunnels (an SSH server), and the list of Tailscale devices (the user's own).
+    On the empty library tap "Try the Demo Computer" (also in Settings, the gear). The app draws it and connects to nothing. The icons at its bottom open Notes, Sketch (touch and hold, then drag), Music and a voice Recorder.
+    The controls are a bar of icons at the top. After a few seconds, or when the picture is touched, they shrink to a small handle: tap it to bring them back. The red X at the end of the bar ends the session. To type, open Notes, tap in it, then tap the keyboard icon, the first in the bar.
+    Not in the demo: High Performance and curtain mode (they need a Mac), shared folders (a Windows PC), files and tunnels (an SSH server), Tailscale devices (the user's own).
 
     WITH A REAL COMPUTER
-    Mac: turn on System Settings > General > Sharing > Screen Sharing. In OpenScreens tap +, type the Mac's address, tap Add and tap the Mac, or pick it in Nearby. Sign in with the Mac's user name and password. Windows Pro, Enterprise or Education: turn on Settings > System > Remote Desktop, then the same with Kind set to Windows PC. Nothing is installed on either.
+    Mac: turn on System Settings > General > Sharing > Screen Sharing. In OpenScreens tap +, type the Mac's address, tap Add and tap the Mac, or pick it in Nearby (on iPhone tap < at the top left first). Sign in with the Mac's user name and password. Windows Pro, Enterprise or Education: turn on Settings > System > Remote Desktop, then the same with Kind set to Windows PC.
 
     IN-APP PURCHASE
-    One: OpenScreens Pro, com.burakgon.openscreens.pro.lifetime, a non-consumable. No trial, no subscription. It is in Settings > OpenScreens Pro, with Restore Purchases, and needs no computer.
-    High Performance is the app's own receiver for the live video a Mac sends, not a function of iOS or a service of Apple's. Without Pro it runs for 20 minutes a day. The session then goes on in Standard, without a limit. Everything else is free.
+    One: OpenScreens Pro, com.burakgon.openscreens.pro.lifetime, a non-consumable, in Settings > OpenScreens Pro. No subscription. Restore Purchases is under the price; both are gone once Pro is owned.
+    High Performance is the app's own receiver for the live video a Mac sends (Apple silicon, macOS 14 or later), not a function of iOS or a service of Apple's. Without Pro it runs for 20 minutes a day. The session then goes on in Standard, without a limit. Everything else is free.
     To see the purchase work without a Mac: tap +, type any address, tap Add. The library now says "High Performance is free for 20 min a day". Once Pro is bought, that line is gone.
-    The page also opens by itself when a session is closed on a day half of whose minutes are used, twice at most and a week apart, with Not Now and a close button. Over a session there are only small notices: 5 minutes left, 1 minute left, used up.
-    High Performance needs a Mac with Apple silicon and macOS 14 or later. The attached video shows all of this on a device beside a Mac.
 
     BACKGROUND AUDIO
-    UIBackgroundModes has "audio" for a live session in Picture in Picture, with its sound, as AVPictureInPictureController asks for.
-    To check it: in the demo computer tap Music, then Play. Tap the handle at the top, then the Picture in Picture icon (a small window in a larger one), and go to the Home Screen. Picture and music go on. Without that window a session stops in the background.
+    UIBackgroundModes has "audio" for a live session in Picture in Picture, with its sound. AVPictureInPictureController requires it.
+    To check it: in the demo computer tap Music, then Play. Tap the handle, then the Picture in Picture icon (a small window in a larger one), and go to the Home Screen. Picture and music go on. Without that window a session stops in the background.
 
     PERMISSIONS
     - Local Network: when Nearby is first opened, or when connecting to a computer there.
-    - Microphone: off by default. Only if the user turns it on for a Windows PC, so that programs there can record it, as in a call, or for the demo computer's recorder (the three dots > Connection Settings > Sound).
-    - Photos, add only: Save Image for a screenshot of a session.
+    - Microphone: off by default. Only if turned on for a Windows PC, so that programs there can record it, or for the demo: three dots > Connection Settings > Sound > Use This Device's Microphone > Apply, then Recorder > Record.
+    - Photos, add only: three dots > Take Screenshot > Save Image.
+    - Face ID: only if the user locks the app (Settings > Privacy & Backup).
 
     SERVICES AND DATA
-    iCloud keeps the user's library. Tailscale is asked only if the user enters a key of theirs, to list their devices. RevenueCat is sent the App Store's signed transaction after a purchase, and nothing before; its SDK is not in the app. No advertising or tracking. Connections use standard, published encryption (TLS, SSH, SRTP, AES).
+    iCloud keeps the user's library. Tailscale is asked only if the user enters a key of theirs. RevenueCat is sent the App Store's signed transaction after a purchase, and nothing before. No advertising or tracking. Encrypted connections use standard, published algorithms (TLS, SSH, SRTP, AES).
 
-    The app is a generic mirror of the host device (guideline 4.2.7): it shows the whole screen of the user's own computer. It offers no cloud desktops, store or games. It works the same in every region.
+    STORE PICTURES
+    They show the app with real computers, set up with invented data and CC0 photos, and Windows 11 as Microsoft allows: microsoft.com/en-us/legal/intellectualproperty/copyright/permissions
+    The half-folded iPhone Duo is our drawing, with the app's own screen on it.
+
+    The app is a generic mirror of the host device (guideline 4.2.7): it shows the whole screen of the user's own computer. It offers no cloud desktops, store or games.
