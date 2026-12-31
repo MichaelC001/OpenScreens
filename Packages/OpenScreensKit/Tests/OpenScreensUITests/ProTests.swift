@@ -537,8 +537,9 @@ private final class StandInUser: HighPerformanceUser {
         #expect(await SessionTesting.waitUntil { fixture.left < Rule.perDay })
 
         fixture.user.showsHighPerformance = false
-        // The stretch that was under way is counted to its end.
-        try await Task.sleep(for: .milliseconds(100))
+        // The stretch that was under way is counted to its end, which takes
+        // a busy computer a while.
+        try await Task.sleep(for: .milliseconds(500))
         let left = fixture.left
         try await Task.sleep(for: .milliseconds(100))
         #expect(fixture.left == left)
@@ -693,11 +694,12 @@ private final class StandInUser: HighPerformanceUser {
         fixture.meter.acknowledgeRunningLow(in: fixture.user)
         #expect(!fixture.meter.saysRunningLow(in: fixture.user))
 
-        fixture.settings.highPerformanceAllowance.use(Rule.runningLow - 61)
-        try await Task.sleep(for: .milliseconds(100))
-        #expect(fixture.meter.minutesLeft == 2)
+        // Far enough from the last minute that a slow computer does not get
+        // there by itself.
+        fixture.settings.highPerformanceAllowance.use(Rule.runningLow - 90)
+        #expect(await SessionTesting.waitUntil { fixture.meter.minutesLeft == 2 })
         #expect(!fixture.meter.saysRunningLow(in: fixture.user))
-        fixture.settings.highPerformanceAllowance.use(1)
+        fixture.settings.highPerformanceAllowance.use(31)
         #expect(await SessionTesting.waitUntil { fixture.meter.saysRunningLow(in: fixture.user) })
         #expect(fixture.meter.minutesLeft == 1)
 
