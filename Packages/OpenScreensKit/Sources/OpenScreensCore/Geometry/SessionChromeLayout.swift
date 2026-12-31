@@ -45,6 +45,9 @@ public struct SessionChromeLayout: Equatable, Sendable {
     public static let shortestStrip: CGFloat = 220
 
     public static let toolbarEndPadding: CGFloat = 8
+    /// The least a button can be along the toolbar and still be pressed
+    /// without its neighbour.
+    public static let closestToolbarButton: CGFloat = 36
 
     /// The glass can occupy part of the camera's touch margin. Its end
     /// padding keeps the first and last buttons outside the reserved frame.

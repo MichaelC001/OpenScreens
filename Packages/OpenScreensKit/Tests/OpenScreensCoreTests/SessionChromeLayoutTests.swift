@@ -153,6 +153,24 @@ struct SessionChromeLayoutTests {
         #expect(SessionChromeLayout.toolbarRowHeight(height: 300, count: 9) == 38)
     }
 
+    /// Nine with the one for Picture in Picture, which the Simulator never
+    /// has. The one that ends the session is the last of them, and on most
+    /// iPhones it was past the end of the bar.
+    @Test func everyButtonOfTheToolbarIsInViewOnAnyIPhone() {
+        let needed = 9 * SessionChromeLayout.closestToolbarButton + 2 * SessionChromeLayout.toolbarEndPadding
+        // Upright, over the picture and ten points from each of its sides.
+        for width in [375.0, 390, 393, 402, 420, 430, 440] {
+            #expect(needed <= width - 20, "\(width) points wide")
+        }
+        // On its side, in the strip where the sensors would be. Phones with
+        // a narrower screen have none, and the whole width for the toolbar.
+        for height in [393.0, 402, 420, 430, 440] {
+            let strip = CGRect(x: 0, y: 0, width: 62, height: height)
+            let toolbar = SessionChromeLayout.toolbarFrame(in: strip, avoiding: [])
+            #expect(needed <= toolbar.height, "\(height) points high")
+        }
+    }
+
     @Test func foldedLandscapeCornerClearanceFollowsTheCameraEnd() {
         let size = CGSize(width: 678, height: 466)
         let safe = insets(0, 0, 34, 84)

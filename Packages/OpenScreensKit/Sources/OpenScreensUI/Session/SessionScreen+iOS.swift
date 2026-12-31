@@ -593,17 +593,18 @@ struct SessionControls: View {
 
     /// The controls in a row, or one above the other in a strip.
     private func bar(_ axis: Axis, availableHeight: CGFloat? = nil) -> some View {
-        // In a row or column of their own when there is room for all of
-        // them, and one that scrolls when there is not.
+        // With the room they like when there is enough of it, and closer
+        // together when that keeps all of them in view: nothing says that
+        // there are more past the end of a bar. One that scrolls is for
+        // where they would be too close to press.
         let rowHeight = availableHeight.map { height in
             SessionChromeLayout.toolbarRowHeight(
                 height: height, count: 7 + (showsKeyboardButton ? 1 : 0) + (pictureInPicture == nil ? 0 : 1))
         }
         return ViewThatFits(in: axis == .horizontal ? .horizontal : .vertical) {
             stack(axis, rowHeight: rowHeight)
-            ScrollView(axis == .horizontal ? .horizontal : .vertical, showsIndicators: false) {
-                stack(axis, rowHeight: rowHeight)
-            }
+            closeStack(axis)
+            scrollingStack(axis)
         }
         .frame(maxWidth: axis == .horizontal ? 560 : nil)
         // Glass draws the background. Keep scrolling buttons and their
@@ -623,15 +624,73 @@ struct SessionControls: View {
     private func stack(_ axis: Axis, rowHeight: CGFloat?) -> some View {
         let spacing: CGFloat = sizeClass == .compact ? 2 : 6
         if axis == .horizontal {
-            HStack(spacing: spacing) { buttons }
-                .padding(.horizontal, 8)
-                .padding(.vertical, 5)
+            HStack(spacing: spacing) {
+                buttons
+                disconnectButton
+            }
+            .padding(.horizontal, SessionChromeLayout.toolbarEndPadding)
+            .padding(.vertical, 5)
         } else {
-            VStack(spacing: rowHeight == nil ? spacing : 0) { buttons }
-                .environment(\.sessionToolbarButtonHeight, rowHeight ?? 42)
-                .padding(.horizontal, 5)
-                .padding(.vertical, SessionChromeLayout.toolbarEndPadding)
-                .fixedSize(horizontal: false, vertical: true)
+            VStack(spacing: rowHeight == nil ? spacing : 0) {
+                buttons
+                disconnectButton
+            }
+            .environment(\.sessionToolbarButtonHeight, .exactly(rowHeight ?? 42))
+            .padding(.horizontal, 5)
+            .padding(.vertical, SessionChromeLayout.toolbarEndPadding)
+            .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    /// The controls sharing what room there is, on a screen that is a little
+    /// too small for all of them.
+    @ViewBuilder
+    private func closeStack(_ axis: Axis) -> some View {
+        let length = SessionChromeLayout.closestToolbarButton...44
+        if axis == .horizontal {
+            HStack(spacing: 0) {
+                buttons
+                disconnectButton
+            }
+            .environment(\.sessionToolbarButtonWidth, length)
+            .padding(.horizontal, SessionChromeLayout.toolbarEndPadding)
+            .padding(.vertical, 5)
+        } else {
+            VStack(spacing: 0) {
+                buttons
+                disconnectButton
+            }
+            .environment(\.sessionToolbarButtonHeight, length)
+            .padding(.horizontal, 5)
+            .padding(.vertical, SessionChromeLayout.toolbarEndPadding)
+        }
+    }
+
+    /// The controls to scroll through, beside the one that ends the session.
+    /// That one stays: nobody should have to search for the way out.
+    @ViewBuilder
+    private func scrollingStack(_ axis: Axis) -> some View {
+        let spacing: CGFloat = sizeClass == .compact ? 2 : 6
+        if axis == .horizontal {
+            HStack(spacing: 0) {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: spacing) { buttons }
+                        .padding(.leading, SessionChromeLayout.toolbarEndPadding)
+                        .padding(.vertical, 5)
+                }
+                disconnectButton
+                    .padding(.trailing, SessionChromeLayout.toolbarEndPadding)
+            }
+        } else {
+            VStack(spacing: 0) {
+                ScrollView(.vertical, showsIndicators: false) {
+                    VStack(spacing: spacing) { buttons }
+                        .padding(.top, SessionChromeLayout.toolbarEndPadding)
+                        .padding(.horizontal, 5)
+                }
+                disconnectButton
+                    .padding(.bottom, SessionChromeLayout.toolbarEndPadding)
+            }
         }
     }
 
@@ -639,6 +698,7 @@ struct SessionControls: View {
         !showsHardwareKeyboardHint || bridge.isKeyboardVisible
     }
 
+    /// All of the controls but the one that ends the session.
     @ViewBuilder
     private var buttons: some View {
         if showsKeyboardButton {
@@ -747,7 +807,9 @@ struct SessionControls: View {
             ToolbarIcon(systemName: "ellipsis.circle")
         }
         .accessibilityLabel("More")
+    }
 
+    private var disconnectButton: some View {
         ToolbarButton("Disconnect", systemName: "xmark", tint: .red, action: onClose)
     }
 
@@ -781,11 +843,19 @@ private struct ScreenshotShareSheet: UIViewControllerRepresentable {
 }
 
 private extension EnvironmentValues {
-    @Entry var sessionToolbarButtonHeight: CGFloat = 42
+    /// From the least a button of a toolbar can be to the most, for one
+    /// that shares out what room there is.
+    @Entry var sessionToolbarButtonWidth: ClosedRange<CGFloat> = .exactly(42)
+    @Entry var sessionToolbarButtonHeight: ClosedRange<CGFloat> = .exactly(42)
+}
+
+private extension ClosedRange where Bound == CGFloat {
+    static func exactly(_ length: CGFloat) -> Self { length...length }
 }
 
 private struct ToolbarIcon: View {
-    @Environment(\.sessionToolbarButtonHeight) private var buttonHeight
+    @Environment(\.sessionToolbarButtonWidth) private var width
+    @Environment(\.sessionToolbarButtonHeight) private var height
     let systemName: String
     var isActive = false
     var tint: Color?
@@ -795,7 +865,11 @@ private struct ToolbarIcon: View {
             .font(.system(size: 17, weight: .medium))
             .symbolVariant(isActive ? .fill : .none)
             .foregroundStyle(tint ?? (isActive ? Color.accentColor : Color.primary))
-            .frame(width: 42, height: buttonHeight)
+            // Ideally the least, by which it is told whether all of a
+            // toolbar fits.
+            .frame(
+                minWidth: width.lowerBound, idealWidth: width.lowerBound, maxWidth: width.upperBound,
+                minHeight: height.lowerBound, idealHeight: height.lowerBound, maxHeight: height.upperBound)
             .contentShape(.capsule)
     }
 }
