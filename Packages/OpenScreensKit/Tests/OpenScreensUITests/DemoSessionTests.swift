@@ -73,7 +73,7 @@ struct DemoSessionTests {
         #expect(await SessionTesting.waitUntil { copied == ["Hello"] })
 
         // Its desktop is dark, and its windows are light.
-        #expect(await SessionTesting.waitUntil { session.screenshot() != nil })
+        #expect(await SessionTesting.waitUntil { SessionTesting.hasPicture(session) })
         let picture = try #require(session.screenshot())
         #expect(picture.width == 1206 && picture.height == 2340)
         #expect(pixel(picture, CGPoint(x: 3, y: 3), scale: 3).allSatisfy { $0 < 120 })

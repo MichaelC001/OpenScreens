@@ -25,7 +25,10 @@ struct SessionCurtainTests {
             isSupported: { true },
             set: { asked.log.append($0 ? "drawn: \($1)" : "opened") })
         session.start()
-        try #require(await SessionTesting.waitUntil { session.phase == .connected })
+        // Not before the session has seen to it that it is connected, which
+        // on a busy computer takes a moment more: a curtain drawn by hand in
+        // between is drawn a second time.
+        try #require(await SessionTesting.waitUntil { session.phase == .connected && session.connectedAt != nil })
         return session
     }
 

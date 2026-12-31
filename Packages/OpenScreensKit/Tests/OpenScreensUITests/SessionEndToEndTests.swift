@@ -190,7 +190,7 @@ struct SessionEndToEndTests {
         #expect(session.engine.serverName == "OpenScreens Demo")
         #expect(session.activeQuality == .standard)
 
-        #expect(await waitUntil { session.screenshot() != nil })
+        #expect(await waitUntil { SessionTesting.hasPicture(session) })
         let image = try #require(session.screenshot())
         #expect(image.width == 320)
         #expect(image.height == 200)
@@ -385,7 +385,7 @@ struct SessionEndToEndTests {
         defer { server.stop() }
         session.start()
         #expect(await waitUntil { session.phase == .connected })
-        #expect(await waitUntil { session.screenshot() != nil })
+        #expect(await waitUntil { SessionTesting.hasPicture(session) })
         let id = session.computer.id
         #expect(model.previews.image(for: id) == nil)
 
@@ -954,13 +954,13 @@ struct SessionEndToEndTests {
         #expect(session.phase == .idle)
         session.start()
         #expect(await waitUntil { session.phase == .connected })
-        #expect(await waitUntil { session.screenshot() != nil })
+        #expect(await waitUntil { SessionTesting.hasPicture(session) })
         server.clearEvents()
 
         session.reconnect()
         #expect(await server.waitForEvents(timeout: .seconds(15)) { $0.contains(.connected) })
         #expect(await waitUntil { session.phase == .connected })
-        #expect(await waitUntil { session.screenshot() != nil })
+        #expect(await waitUntil { SessionTesting.hasPicture(session) })
         #expect(model.sessions.sessions.map(\.id) == [session.id])
     }
 

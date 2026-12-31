@@ -73,7 +73,7 @@ struct SessionSettingsTests {
         defer { server.stop() }
         session.start()
         try #require(await SessionTesting.waitUntil { session.phase == .connected })
-        try #require(await SessionTesting.waitUntil { session.screenshot() != nil })
+        try #require(await SessionTesting.waitUntil { SessionTesting.hasPicture(session) })
 
         model.delete([computer.id])
 
@@ -116,7 +116,7 @@ struct SessionSettingsTests {
         defer { server.stop() }
         session.start()
         try #require(await SessionTesting.waitUntil { session.phase == .connected })
-        try #require(await SessionTesting.waitUntil { session.screenshot() != nil })
+        try #require(await SessionTesting.waitUntil { SessionTesting.hasPicture(session) })
 
         #expect(model.library.merge(library(of: model, without: computer.id)))
         #expect(session.phase == .connected)
