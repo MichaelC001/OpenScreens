@@ -133,6 +133,8 @@ extension AppModel {
 struct AppLockModifier: ViewModifier {
     @Environment(AppModel.self) private var model
     @Environment(\.scenePhase) private var scenePhase
+    /// Whether the owner has been asked for since the app came to the screen.
+    @State private var hasAsked = false
 
     func body(content: Content) -> some View {
         content
@@ -144,6 +146,7 @@ struct AppLockModifier: ViewModifier {
                 }
             }
             .animation(.smooth(duration: 0.25), value: model.isLocked)
+            .task { await model.unlockIfNeeded() }
             #else
             // The app switcher shows a window as it was when it left. That
             // may be long before the last one has, which locks the app.
@@ -151,13 +154,15 @@ struct AppLockModifier: ViewModifier {
                 LockScreen()
                     .environment(model)
             }
-            #endif
-            .task { await model.unlockIfNeeded() }
-            #if os(iOS)
-            .onChange(of: scenePhase) { _, phase in
-                if phase == .active {
-                    Task { await model.unlockIfNeeded() }
-                }
+            .onChange(of: scenePhase, initial: true) { _, phase in
+                // Once each time the app comes to the screen, and not each
+                // time it is active. Being asked for a face or a passcode
+                // takes that from the app, and Cancel gives it back: asked
+                // for again at once, nobody could get past it.
+                if phase == .background { hasAsked = false }
+                guard phase == .active, !hasAsked else { return }
+                hasAsked = true
+                Task { await model.unlockIfNeeded() }
             }
             .onAppLeave {
                 // Lock again once the app has really gone away, not for

@@ -133,6 +133,24 @@ final class LibraryUITests: XCTestCase {
         XCTAssertEqual(address.value as? String, "studio.local")
     }
 
+    /// Cancel gave the app its turn back, and it asked again at once: nobody
+    /// got past that to the button on the lock.
+    func testCancelAtTheLockIsAnAnswer() throws {
+        let face = SimulatedFace()
+        defer { face.forget() }
+        app.launchArguments = ["-requiresAuthentication", "YES"]
+        app.launch()
+        let lock = app.staticTexts["OpenScreens Is Locked"].firstMatch
+        XCTAssertTrue(lock.waitForExistence(timeout: 20), "the app did not lock")
+        XCTAssertTrue(face.cancel(), "nobody was asked for")
+
+        RunLoop.current.run(until: .now + 2)
+        let unlock = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Unlock'")).firstMatch
+        XCTAssertTrue(unlock.isEnabled, "the app asked again")
+        unlock.tap()
+        XCTAssertTrue(face.unlock(until: { !lock.exists }), "the lock did not open")
+    }
+
     /// A library that was damaged was put aside without a word, and an empty
     /// one took its place, as if everything in it had been deleted.
     func testADamagedLibraryIsSpokenOf() throws {
@@ -188,6 +206,23 @@ private struct SimulatedFace {
         notify_set_state(token, isEnrolled ? 1 : 0)
         notify_post(Self.enrollment)
         notify_cancel(token)
+    }
+
+    /// Shows somebody else until the system says that it does not know them,
+    /// and presses Cancel: the last button there, in any language.
+    @MainActor
+    func cancel() -> Bool {
+        let question = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch
+        for _ in 0..<20 {
+            notify_post("com.apple.BiometricKit_Sim.pearl.nomatch")
+            notify_post("com.apple.BiometricKit_Sim.fingerTouch.nomatch")
+            RunLoop.current.run(until: .now + 0.5)
+            guard question.exists, let cancel = question.buttons.allElementsBoundByIndex.last,
+                  cancel.isHittable else { continue }
+            cancel.tap()
+            return true
+        }
+        return false
     }
 
     /// Shows the owner until the app has seen them. The system takes a moment
