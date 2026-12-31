@@ -10,23 +10,21 @@
     ]
   },
   "identifier" : "0E5C4B7A",
-  "nonRenewingSubscriptions" : [
-
-  ],
+  "nonRenewingSubscriptions" : [],
   "products" : [
     {
-      "displayPrice" : "14.99",
+      "displayPrice" : "29.99",
       "familyShareable" : false,
       "internalID" : "5A7D21C4",
       "localizations" : [
         {
-          "description" : "High Performance without a daily limit.",
-          "displayName" : "OpenScreens Pro",
+          "description" : "High Performance, no limit. Paid once.",
+          "displayName" : "Pro Lifetime",
           "locale" : "en_US"
         }
       ],
       "productID" : "com.burakgon.openscreens.pro.lifetime",
-      "referenceName" : "OpenScreens Pro",
+      "referenceName" : "Pro Lifetime",
       "type" : "NonConsumable"
     }
   ],
@@ -35,7 +33,62 @@
     "_storefront" : "USA"
   },
   "subscriptionGroups" : [
-
+    {
+      "id" : "22664027",
+      "localizations" : [],
+      "name" : "OpenScreens Pro",
+      "subscriptions" : [
+        {
+          "adHocOffers" : [],
+          "codeOffers" : [],
+          "displayPrice" : "2.99",
+          "familyShareable" : false,
+          "groupNumber" : 1,
+          "internalID" : "6843160436",
+          "introductoryOffer" : null,
+          "localizations" : [
+            {
+              "description" : "High Performance without a daily limit.",
+              "displayName" : "Pro Monthly",
+              "locale" : "en_US"
+            }
+          ],
+          "productID" : "com.burakgon.openscreens.pro.monthly",
+          "recurringSubscriptionPeriod" : "P1M",
+          "referenceName" : "Pro Monthly",
+          "subscriptionGroupID" : "22664027",
+          "type" : "RecurringSubscription",
+          "winbackOffers" : []
+        },
+        {
+          "adHocOffers" : [],
+          "codeOffers" : [],
+          "displayPrice" : "14.99",
+          "familyShareable" : false,
+          "groupNumber" : 1,
+          "internalID" : "6843161787",
+          "introductoryOffer" : {
+            "internalID" : "7E11A0F2",
+            "numberOfPeriods" : 1,
+            "paymentMode" : "free",
+            "subscriptionPeriod" : "P2W"
+          },
+          "localizations" : [
+            {
+              "description" : "High Performance without a daily limit.",
+              "displayName" : "Pro Yearly",
+              "locale" : "en_US"
+            }
+          ],
+          "productID" : "com.burakgon.openscreens.pro.yearly",
+          "recurringSubscriptionPeriod" : "P1Y",
+          "referenceName" : "Pro Yearly",
+          "subscriptionGroupID" : "22664027",
+          "type" : "RecurringSubscription",
+          "winbackOffers" : []
+        }
+      ]
+    }
   ],
   "version" : {
     "major" : 3,

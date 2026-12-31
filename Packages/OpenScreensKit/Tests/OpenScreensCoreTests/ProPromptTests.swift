@@ -8,25 +8,39 @@ import Testing
     private let day: TimeInterval = 24 * 60 * 60
     private let start = Date(timeIntervalSince1970: 1_800_000_000)
 
-    @Test func itOpensOnceMoreAWeekLaterAndThenNeverAgain() {
+    @Test func itOpensAFewTimesAWeekApartAndThenNeverAgain() {
         var prompt = ProPrompt()
-        #expect(prompt.isDue(at: start))
-        prompt.wasSeen(at: start)
-        #expect(!prompt.isDue(at: start))
-        #expect(!prompt.isDue(at: start + 7 * day - 1))
-        #expect(prompt.isDue(at: start + 7 * day))
-
-        prompt.wasSeen(at: start + 7 * day)
+        for week in 0..<Rule.times {
+            let now = start + Double(week) * 7 * day
+            #expect(prompt.isDue(at: now))
+            prompt.wasSeen(at: now)
+            #expect(!prompt.isDue(at: now))
+            #expect(!prompt.isDue(at: now + 7 * day - 1))
+        }
         #expect(!prompt.isDue(at: start + 1000 * day))
     }
 
     /// Whoever went to look for themselves is not shown it again an hour
-    /// later, and whoever did so twice never is.
+    /// later, and whoever did so often enough never is.
     @Test func whoeverHasBeenToThePageHasSeenIt() {
         var prompt = ProPrompt()
-        for look in 0..<3 { prompt.wasSeen(at: start + Double(look) * 60) }
+        for look in 0..<Rule.times + 3 { prompt.wasSeen(at: start + Double(look) * 60) }
         #expect(!prompt.isDue(at: start + 100 * day))
         #expect(prompt.timesSeen == Rule.times)
+    }
+
+    /// The first time a look at High Performance is enough. Later it takes a
+    /// day on which much of it was used.
+    @Test func itTakesMoreOfAReasonTheSecondTime() {
+        var allowance = HighPerformanceAllowance()
+        var prompt = ProPrompt()
+        #expect(!prompt.isReason(allowance, at: start))
+        allowance.use(HighPerformanceAllowance.Rule.tried, at: start)
+        #expect(prompt.isReason(allowance, at: start))
+        prompt.wasSeen(at: start)
+        #expect(!prompt.isReason(allowance, at: start))
+        allowance.use(HighPerformanceAllowance.Rule.perDay / 2, at: start)
+        #expect(prompt.isReason(allowance, at: start))
     }
 
     /// Whoever puts the notice away each time the day's is used up has said

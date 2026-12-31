@@ -218,8 +218,9 @@ not. That one shows the releases from 1.11.0 on, the first in the App Store.
 ## OpenScreens Pro
 
 Only the app from the App Store sells anything, and it sells one thing:
-High Performance without a daily limit. `ProModel` knows whether this build
-sells it, whether the person has it, and how to buy it. A build sells it
+High Performance without a daily limit. It is paid for by the month, by the
+year or once, which are the three cases of `ProPlan`. `ProModel` knows whether
+this build sells it, whether the person has it, and how to buy it. A build sells it
 when it was made with RevenueCat's public key, `REVENUECAT_API_KEY` in
 `Config/Signing.xcconfig`, which `scripts/release-ios.sh` insists on. Any
 other build has everything and never opens the store. Only its release notes
@@ -230,9 +231,18 @@ decides, with or without a network. Where it has nothing to say, the answer
 it gave last stands, because its list comes up empty now and then for
 somebody who has bought it. What was bought where nobody pays, in TestFlight,
 counts while the app runs and is not kept: the App Store's app may be
-installed over the beta. RevenueCat keeps the books and decides nothing:
-`RevenueCatBooks` sends it the App Store's signed record of a purchase, once
-from each device, and hears of nobody who buys nothing.
+installed over the beta. A subscription is had for as long as the App Store
+has it on its list, which includes the days it waits for a late payment. That
+it is over nobody says, so the model asks again when what is paid for ends.
+Whoever has both has the one that lasts the longest: buying Pro for good does
+not cancel a subscription, and `ProMembership` says so. RevenueCat keeps the
+books and decides nothing: `RevenueCatBooks` sends it the App Store's signed
+record of a purchase, once from each device, and hears of nobody who buys
+nothing. Of renewals and refunds Apple tells it.
+
+The page follows guideline 3.1.2(c) of App Review. What is charged is the
+largest price on it, the free days and what a year comes to in a month are
+smaller and under that, and no button promises anything for free.
 
 `HighPerformanceMeter` counts the High Performance on screen by the rule in
 `HighPerformanceAllowance`: 20 minutes a day. A window that is closed or
@@ -251,9 +261,10 @@ left today, and from a session: its menu, the notice in the last minute, and
 the one that says that the session goes on in Standard. With five minutes left
 there is a notice too, which says so and offers nothing. The page opens by
 itself only over the library, once a session is closed that shows High
-Performance or would if there were any left, and only on a day of which half
-is used: whoever had a look has nothing to decide yet. `ProPrompt` has it do
-that twice at most, however it was opened, with a week in between. Putting one
+Performance or would if there were any left. The first time takes three
+minutes of it, enough to know what it is, and each time after that a day of
+which half is used. `ProPrompt` has it do
+that four times at most, however it was opened, with a week in between. Putting one
 of the notices away that offer Pro counts as a no, and a no counts for a week
 as well. The page does not open without a price to show, or while a purchase
 is under way.

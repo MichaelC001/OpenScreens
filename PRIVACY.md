@@ -1,7 +1,7 @@
 # Privacy policy
 
-*For OpenScreens on iPhone, iPad, Mac and Linux. In effect since 26 December
-2026, and changed for version 1.11.0, the first that has something to buy.*
+*For OpenScreens on iPhone, iPad, Mac and Linux. In effect since 1 January
+2027, and changed for version 1.11.0, the first that has something to buy.*
 
 **OpenScreens collects nothing about you, unless you buy something in it.**
 It has no account, no advertising and no tracking, it tells nobody how you use
@@ -41,9 +41,12 @@ OpenScreens is made by [Burak Goncu](https://github.com/burakgon), who is
   whether you have seen what Pro is, so that it does not show you that again
   and again. That is a few numbers and dates, with nothing in them about your
   computers.
-- **That you have OpenScreens Pro**, if you bought it, and the App Store's
-  number of the purchase, so that a record of it is sent once and not at every
-  launch.
+- **That you have OpenScreens Pro**, if you bought it, until when it is paid
+  for, and the App Store's number of the purchase, so that a record of it is
+  sent once and not at every launch.
+- **A reminder**, if you ask for one before the free days of a subscription
+  end. Your device makes it and shows it, and nobody else hears of it. It is
+  the only notification the app has.
 - **Whether a Mac is at its login window**: to offer your password there,
   OpenScreens looks for the words of one in the picture, and does that on
   your device. The offer can be turned off in the computer's settings.
@@ -131,14 +134,15 @@ address, your Apple Account or how you paid.
   that the record belongs there. It tells nobody else which device that is.
   Your name and your Apple Account are not in the record. From the internet
   address it is sent from, RevenueCat works out the country, as any server
-  can. Whether you gave the purchase back later it hears from Apple, and not
-  from the app.
+  can. What becomes of the purchase it hears from Apple, and not from the
+  app: whether a subscription was renewed, changed, cancelled or not paid for,
+  and whether money was given back.
 - **When.** Once from each device on which the app finds the purchase, and
   once more if you delete the app there and install it again. It is the same
   purchase each time, and is counted once.
-- **What for.** To know how many copies are sold and how many are given back.
-  It is used for nothing else, not for advertising and not to follow anybody
-  from one app to another.
+- **What for.** To know how many people buy Pro, how they pay for it, how
+  many go on, and how many give it back. It is used for nothing else, not for
+  advertising and not to follow anybody from one app to another.
 - **Who gets it.** RevenueCat, and the companies it runs its service with.
   Nobody else. It keeps the record for the developer, on the developer's
   instructions, and may not sell it.

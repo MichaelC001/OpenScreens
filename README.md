@@ -8,7 +8,7 @@
 
 Control a Mac the way Apple's own Screen Sharing does, High Performance and sound included.<br>
 From an iPhone, an iPad or another Mac. Windows too, over Remote Desktop, and Linux over VNC.<br>
-No account, no subscription, and nothing of this project's between you and your computer.
+No account, no ads, and nothing of this project's between you and your computer.
 
 [![CI](https://github.com/burakgon/OpenScreens/actions/workflows/ci.yml/badge.svg)](https://github.com/burakgon/OpenScreens/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/burakgon/OpenScreens?label=download)](https://github.com/burakgon/OpenScreens/releases/latest)
@@ -61,13 +61,13 @@ No account, no subscription, and nothing of this project's between you and your 
 - **A folding iPhone is a laptop.** Stand an iPhone Duo up half open: the
   desktop above the fold, a MacBook's keyboard and trackpad below it.
   [See it](#an-iphone-duo-stood-up-is-a-laptop).
-- **Nothing in between.** Open source under the GPL. No account, no
-  subscription, no tracking, and no server of this project's. Tailscale,
-  SSH tunnels and an SFTP file browser are built in.
+- **Nothing in between.** Open source under the GPL. No account, no ads, no
+  tracking, and no server of this project's. Tailscale, SSH tunnels and an
+  SFTP file browser are built in.
 
 <p align="center">
   <b>The Mac app and the Linux app are free and have no limit.</b> So is the iPhone and iPad app, if you build it yourself.<br>
-  The one that is coming to the App Store is a free download, with High Performance for 20 minutes a day and <a href="#openscreens-pro">one thing to buy, once</a>, that takes that limit away. No subscription.<br>
+  The one that is coming to the App Store is a free download, with High Performance for 20 minutes a day. <a href="#openscreens-pro">OpenScreens Pro</a> takes that limit away: by the month, by the year, or paid once.<br>
   If OpenScreens is useful to you, the ★ Star button at the top of this page is how other people find it.<br>
   Made by <a href="https://github.com/burakgon">Burak Goncu</a>. Follow on
   <a href="https://github.com/burakgon"><b>GitHub</b></a> ·
@@ -370,8 +370,8 @@ to the same Macs. What OpenScreens adds:
   SSH.
 - **A library.** Groups, tags, previews and search, the same on every
   device through iCloud.
-- **The source.** Open source under the GPL. No account to make, no
-  subscription and no tracking.
+- **The source.** Open source under the GPL. No account to make, no ads and
+  no tracking.
 - **A smoother picture, and measured to be.** On the same Mac, in Standard
   mode, OpenScreens puts 95 to 99% of the frames the other screen draws on
   the glass and Screen Sharing 84 to 94%, at the same delay:
@@ -774,13 +774,26 @@ This page used to say that OpenScreens is free, and stays free, and so did the
 notes of version 1.6.6. For the Mac app, the Linux app and the source nothing
 changes: they cost nothing and have no limit. For the iPhone and iPad app from
 the App Store that promise no longer holds in full, and this is where it is
-taken back. One thing has a limit in that app, and one purchase takes the
+taken back. One thing has a limit in that app, and OpenScreens Pro takes the
 limit away.
 
 The app itself is a free download. OpenScreens Pro is the one thing for sale
-in it, once: $14.99 in the United States, and what the App Store shows you
-elsewhere, with tax where there is one. It takes the daily limit off High
-Performance, and does nothing else. There is no subscription.
+in it. It takes the daily limit off High Performance, and does nothing else.
+How it is paid for is up to you:
+
+| | In the United States | |
+|---|---|---|
+| **Monthly** | $2.99 a month | |
+| **Yearly** | $14.99 a year | begins with 14 free days |
+| **Lifetime** | $29.99 once | never renews |
+
+Elsewhere it costs what the App Store shows you, with tax where there is one.
+It is the same Pro each time, on every iPhone and iPad with your Apple
+Account. Monthly and Yearly renew by themselves until you cancel. You can do
+that in the app, on the page where you bought it, or in your Apple Account's
+settings, and you keep Pro until the end of what you have paid for. If you
+want to be reminded before the free days are over, turn that on on the same
+page.
 
 | | Free | Pro |
 |---|:---:|:---:|
@@ -815,10 +828,11 @@ Until then a session with a Mac is different in this:
   Standard would show you their screen, so such a session ends instead of
   going on, and says so.
 
-**How it asks.** The page that sells Pro opens by itself twice at most, a week
-or more apart: after you have closed a session, on a day on which at least
-half of the minutes are used, and not if you have just said no. It never opens
-before a session or over one. Apart from that there is a line above your
+**How it asks.** The page that sells Pro opens by itself four times at most, a
+week or more apart, and only after you have closed a session: the first time
+once you have seen High Performance for three minutes, and after that on a day
+on which at least half of the minutes are used. Not if you have just said no,
+and never before a session or over one. Apart from that there is a line above your
 computers with what is left today, a button in the notice of the last minute,
 in the one that says that they are used up and where a session of your own has
 ended, an entry in the menu where the mode of a session is chosen, and one in
@@ -877,9 +891,10 @@ Xcode and an Apple Account.
 **Is it free?** On the Mac, on Linux and built from the source, all of it.
 In the iPhone and iPad app from the App Store, all of it but one thing:
 High Performance runs for 20 minutes a day there, and
-[OpenScreens Pro](#openscreens-pro), bought once for $14.99 in the United
-States, takes that limit away. What is published here under the GPL is yours to
-use, to change and to pass on, and that cannot be taken back.
+[OpenScreens Pro](#openscreens-pro) takes that limit away. In the United States
+it is $2.99 a month, $14.99 a year, or $29.99 once. What is published here
+under the GPL is yours to use, to change and to pass on, and that cannot be
+taken back.
 
 **I have an older version. How do I update?** From 1.3.0 on the Mac app
 does it itself: a new version is announced at the top of the library, and

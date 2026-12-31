@@ -26,6 +26,7 @@
 		928EDC606268DA95EB82703A /* OpenScreensApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5667D7A07CC8C4897DA52F09 /* OpenScreensApp.swift */; };
 		9EFE1798ADCC729B868069E3 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 93BE105A91D0B8EA596D1134 /* Localizable.xcstrings */; };
 		A203453761CD80B71EB414DA /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 9D1B1FE9A421BC617637517E /* Assets.xcassets */; };
+		A79DC18520732D19EA189A5C /* Pictures.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = E39B1A1A1AC6C002804F639F /* Pictures.xcassets */; };
 		B288C1B65F2696C4D868D389 /* AppShortcuts.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 2F650A4F1918DB34B1820F72 /* AppShortcuts.xcstrings */; };
 		B399BC05D35C0DE1EB1C8801 /* ConnectIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = EEC6DFC7177B27E13751098A /* ConnectIntent.swift */; };
 		C2C400E1AE6EDE5DAFB0E731 /* RFBTestServer in Frameworks */ = {isa = PBXBuildFile; productRef = A88694B4833703268CD9139F /* RFBTestServer */; };
@@ -74,6 +75,7 @@
 		C745C133F3E103C9B3E9DC77 /* OpenScreens iOS.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = "OpenScreens iOS.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		E1A7D53A3620A49C89A73C4B /* ProUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProUITests.swift; sourceTree = "<group>"; };
 		E2BF213BE8A90354C517D92D /* Base.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Base.xcconfig; sourceTree = "<group>"; };
+		E39B1A1A1AC6C002804F639F /* Pictures.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Pictures.xcassets; sourceTree = "<group>"; };
 		EB17B256F8CADB053FFD3CB5 /* OpenScreensPro.storekit */ = {isa = PBXFileReference; path = OpenScreensPro.storekit; sourceTree = "<group>"; };
 		EEC6DFC7177B27E13751098A /* ConnectIntent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConnectIntent.swift; sourceTree = "<group>"; };
 		FE9BF709A8D959A52232562B /* SettingsUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsUITests.swift; sourceTree = "<group>"; };
@@ -127,6 +129,7 @@
 				1680445B37496010451BDF55 /* InfoPlist.xcstrings */,
 				75CD210FDF59A5BDC4D63C89 /* OpenScreens.entitlements */,
 				9E7349B5B05A9A64AABCEBCF /* OpenScreensApp.swift */,
+				E39B1A1A1AC6C002804F639F /* Pictures.xcassets */,
 				BEEE433BFD419A46C767DD5F /* PrivacyInfo.xcprivacy */,
 			);
 			path = iOS;
@@ -358,6 +361,7 @@
 				394B63C54EEE3765928C7674 /* Assets.xcassets in Resources */,
 				0EBF01DD260245B57B024749 /* InfoPlist.xcstrings in Resources */,
 				9EFE1798ADCC729B868069E3 /* Localizable.xcstrings in Resources */,
+				A79DC18520732D19EA189A5C /* Pictures.xcassets in Resources */,
 				C5673D8EE27D0E3D531C83D2 /* PrivacyInfo.xcprivacy in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

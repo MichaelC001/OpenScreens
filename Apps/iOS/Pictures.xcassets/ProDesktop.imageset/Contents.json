@@ -1,0 +1,20 @@
+{
+  "images" : [
+    {
+      "filename" : "desktop.jpg",
+      "idiom" : "universal"
+    },
+    {
+      "filename" : "desktop-zh.jpg",
+      "idiom" : "universal",
+      "locale" : "zh-Hans"
+    }
+  ],
+  "info" : {
+    "author" : "xcode",
+    "version" : 1
+  },
+  "properties" : {
+    "localizable" : true
+  }
+}

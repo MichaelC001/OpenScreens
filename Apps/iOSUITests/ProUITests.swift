@@ -64,7 +64,10 @@ final class ProUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["OpenScreens Pro"].waitForExistence(timeout: 5))
     }
 
-    private var buyButton: XCUIElement { app.buttons["Buy Once for $14.99"] }
+    /// Buys the plan that is chosen: the year, until another is.
+    private var buyButton: XCUIElement { app.buttons["BuyPro"] }
+
+    private func card(_ plan: String) -> XCUIElement { app.buttons["ProPlan.\(plan)"] }
 
     /// The page's own way back, where it is over something else.
     private var closeButton: XCUIElement { app.navigationBars["OpenScreens Pro"].buttons.firstMatch }
@@ -74,6 +77,20 @@ final class ProUITests: XCTestCase {
         app.launch()
         openProPage()
         XCTAssertTrue(buyButton.waitForExistence(timeout: 5), "no price to buy it for")
+        // Each plan says what is charged and how often, and so does the page
+        // about the one that is chosen.
+        for (plan, says, button, terms) in [
+            ("monthly", "Monthly, $2.99 a month", "Get Pro for $2.99 a Month", "$2.99 every month until you cancel."),
+            ("lifetime", "Lifetime, $29.99 once", "Buy Once for $29.99", "No subscription."),
+            ("yearly", "Yearly, $14.99 a year, 14 days free first, $1.25 a month", "Try OpenScreens Pro",
+             "$14.99 a year after 14 free days, until you cancel."),
+        ] {
+            XCTAssertEqual(card(plan).label, says)
+            card(plan).tap()
+            XCTAssertTrue(card(plan).isSelected, "\(plan) cannot be chosen")
+            XCTAssertEqual(buyButton.label, button)
+            XCTAssertTrue(element(containing: terms).isHittable, "it does not say: \(terms)")
+        }
         // What App Review looks for besides: a way to have it back, and who
         // hears of it and under what terms.
         keepPicture("Pro page")
@@ -93,8 +110,41 @@ final class ProUITests: XCTestCase {
         XCTAssertFalse(app.buttons["Restore Purchases"].exists)
         keepPicture("Pro bought")
 
+        // What they have, until when, and where to change that.
+        XCTAssertTrue(element(containing: "Then $14.99 a year.").waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["ManageSubscription"].isHittable, "it cannot be cancelled here")
+
+        // Whoever would rather pay once can, and is told of what still runs.
+        let once = app.buttons["BuyLifetime"]
+        XCTAssertTrue(once.isHittable, "there is no way to pay once")
+        once.tap()
+        XCTAssertTrue(element(containing: "Your subscription still renews by itself").waitForExistence(timeout: 5))
+        XCTAssertFalse(once.exists)
+        keepPicture("Pro bought for good, with a subscription")
+
         app.navigationBars["OpenScreens Pro"].buttons.firstMatch.tap()
         XCTAssertTrue(element(containing: "You have it").waitForExistence(timeout: 5))
+    }
+
+    /// Whoever subscribes sees in Settings what becomes of it.
+    func testSettingsSayWhatBecomesOfASubscription() throws {
+        for (behaviour, says) in [
+            ("yearly", "Renews on"), ("cancelled", "Cancelled. You have Pro until"),
+            ("unpaid", "The App Store could not take the payment"),
+        ] {
+            app.launchEnvironment["OPENSCREENS_PRO"] = behaviour
+            app.launch()
+            openProPage()
+            XCTAssertTrue(element(containing: says).waitForExistence(timeout: 5), "\(behaviour): not on the page")
+            XCTAssertTrue(app.buttons["ManageSubscription"].isHittable, "\(behaviour): nowhere to change it")
+            // Whoever has lost it can also buy it anew.
+            XCTAssertEqual(buyButton.exists, behaviour == "unpaid", behaviour)
+            keepPicture("Pro, \(behaviour)")
+            app.navigationBars["OpenScreens Pro"].buttons.firstMatch.tap()
+            XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 5))
+            XCTAssertTrue(element(containing: says).waitForExistence(timeout: 5), "\(behaviour): not in Settings")
+            app.terminate()
+        }
     }
 
     /// Every way a purchase can end but one, and what the person is told.
@@ -124,7 +174,7 @@ final class ProUITests: XCTestCase {
         keepPicture("Pro waiting for approval")
         // Whoever asks for something else meanwhile gets an answer too.
         app.buttons["Restore Purchases"].tap()
-        XCTAssertTrue(element(containing: "has no purchase of OpenScreens Pro").waitForExistence(timeout: 5))
+        XCTAssertTrue(element(containing: "The App Store has no OpenScreens Pro").waitForExistence(timeout: 5))
         XCTAssertTrue(element(containing: "Waiting for approval").exists)
         app.terminate()
 
@@ -155,7 +205,7 @@ final class ProUITests: XCTestCase {
         let restore = app.buttons["Restore Purchases"]
         XCTAssertTrue(restore.waitForExistence(timeout: 5))
         restore.tap()
-        let answer = element(containing: "has no purchase of OpenScreens Pro")
+        let answer = element(containing: "The App Store has no OpenScreens Pro")
         XCTAssertTrue(answer.waitForExistence(timeout: 5))
         XCTAssertTrue(answer.isHittable, "the answer is off the screen")
         keepPicture("Nothing to restore")
@@ -184,7 +234,9 @@ final class ProUITests: XCTestCase {
         status.tap()
 
         XCTAssertTrue(buyButton.waitForExistence(timeout: 5), "it does not lead to the page")
-        XCTAssertTrue(element("12 of today's 20 free minutes left").exists)
+        XCTAssertTrue(element(containing: "20 minutes a day, and no limit with Pro").exists)
+        XCTAssertEqual(
+            element(containing: "20 minutes a day, and no limit with Pro").value as? String, "12 min left today")
         XCTAssertFalse(app.buttons["Not Now"].exists, "whoever came of their own accord is not asked")
         keepPicture("Pro page from the library")
         buyButton.tap()

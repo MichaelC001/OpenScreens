@@ -31,7 +31,7 @@ private func makeSettings() throws -> AppSettings {
 
         await pro.refresh()
         await pro.loadOffer()
-        await pro.buy(in: ProStoreWindow())
+        await pro.buy(.yearly, in: ProStoreWindow())
         await pro.restore()
         #expect(pro.standing == .everythingIncluded)
         #expect(pro.message == nil)
@@ -41,17 +41,21 @@ private func makeSettings() throws -> AppSettings {
         #expect(try SessionTesting.model().pro.standing == .everythingIncluded)
     }
 
-    @Test func buyingItUnlocksItAndIsRememberedForTheNextLaunch() async throws {
+    @Test(arguments: ProPlan.allCases)
+    func buyingItUnlocksItAndIsRememberedForTheNextLaunch(_ plan: ProPlan) async throws {
         let settings = try makeSettings()
         let store = StandInProStore(.free)
         let pro = ProModel(settings: settings, store: store)
         #expect(pro.standing == .free)
 
-        await pro.buy(in: ProStoreWindow())
+        await pro.buy(plan, in: ProStoreWindow())
+        #expect(store.purchases == [plan])
         #expect(pro.standing == .pro)
+        #expect(pro.holding?.plan == plan)
         #expect(pro.message == nil)
         #expect(!pro.isBusy)
         #expect(settings.hadProWhenLastAsked)
+        #expect((settings.proIsPaidUntil != nil) == plan.isSubscription)
         // The next launch goes by it before the store has answered.
         #expect(ProModel(settings: settings, store: store).standing == .pro)
     }
@@ -64,9 +68,10 @@ private func makeSettings() throws -> AppSettings {
         let store = StandInProStore(.free)
         store.isForTesting = true
         let pro = ProModel(settings: settings, store: store)
-        await pro.buy(in: ProStoreWindow())
+        await pro.buy(.yearly, in: ProStoreWindow())
         #expect(pro.standing == .pro)
         #expect(!settings.hadProWhenLastAsked)
+        #expect(settings.proIsPaidUntil == nil)
         #expect(ProModel(settings: settings, store: StandInProStore(.free)).standing == .free)
     }
 
@@ -81,7 +86,7 @@ private func makeSettings() throws -> AppSettings {
 
     @Test func thinkingBetterOfItIsNoError() async throws {
         let pro = ProModel(settings: try makeSettings(), store: StandInProStore(.declining))
-        await pro.buy(in: ProStoreWindow())
+        await pro.buy(.yearly, in: ProStoreWindow())
         #expect(pro.standing == .free)
         #expect(pro.message == nil)
         #expect(!pro.isWaitingForApproval)
@@ -92,7 +97,7 @@ private func makeSettings() throws -> AppSettings {
     @Test func aPurchaseThatIsApprovedLaterUnlocksItThen() async throws {
         let store = StandInProStore(.waiting)
         let pro = ProModel(settings: try makeSettings(), store: store)
-        await pro.buy(in: ProStoreWindow())
+        await pro.buy(.yearly, in: ProStoreWindow())
         #expect(pro.standing == .free)
         #expect(pro.isWaitingForApproval)
         #expect(pro.message == nil)
@@ -107,7 +112,7 @@ private func makeSettings() throws -> AppSettings {
     /// after a day.
     @Test func whatIsWaitedForOutlastsTheApp() async throws {
         let settings = try makeSettings()
-        await ProModel(settings: settings, store: StandInProStore(.waiting)).buy(in: ProStoreWindow())
+        await ProModel(settings: settings, store: StandInProStore(.waiting)).buy(.yearly, in: ProStoreWindow())
         let next = ProModel(settings: settings, store: StandInProStore(.free))
         #expect(next.isWaitingForApproval)
         settings.askedForProApproval = .now.addingTimeInterval(-25 * 60 * 60)
@@ -119,14 +124,14 @@ private func makeSettings() throws -> AppSettings {
     @Test func aTryThatIsCalledOffLeavesTheEarlierOneWaiting() async throws {
         let store = StandInProStore(.waiting)
         let pro = ProModel(settings: try makeSettings(), store: store)
-        await pro.buy(in: ProStoreWindow())
+        await pro.buy(.yearly, in: ProStoreWindow())
         try #require(pro.isWaitingForApproval)
         store.behaviour = .declining
-        await pro.buy(in: ProStoreWindow())
+        await pro.buy(.yearly, in: ProStoreWindow())
         #expect(pro.isWaitingForApproval)
 
         store.behaviour = .free
-        await pro.buy(in: ProStoreWindow())
+        await pro.buy(.yearly, in: ProStoreWindow())
         #expect(pro.standing == .pro)
         #expect(!pro.isWaitingForApproval)
     }
@@ -143,7 +148,7 @@ private func makeSettings() throws -> AppSettings {
 
     @Test func aPurchaseThatFailsSaysWhy() async throws {
         let pro = ProModel(settings: try makeSettings(), store: StandInProStore(.failing))
-        await pro.buy(in: ProStoreWindow())
+        await pro.buy(.yearly, in: ProStoreWindow())
         #expect(pro.standing == .free)
         #expect(pro.message == StandInProStore.Failure().errorDescription)
         #expect(!pro.isBusy)
@@ -156,7 +161,7 @@ private func makeSettings() throws -> AppSettings {
         let pro = ProModel(settings: try makeSettings(), store: store)
         #expect(await SessionTesting.waitUntil { pro.standing == .free })
         store.isOwned = true
-        await pro.buy(in: ProStoreWindow())
+        await pro.buy(.yearly, in: ProStoreWindow())
         #expect(pro.standing == .pro)
         #expect(pro.message == nil)
     }
@@ -174,7 +179,7 @@ private func makeSettings() throws -> AppSettings {
         #expect(pro.standing == .free)
         #expect(pro.message != nil)
         // It is about the last thing asked for, and gone with the next.
-        await pro.buy(in: ProStoreWindow())
+        await pro.buy(.yearly, in: ProStoreWindow())
         #expect(pro.message == nil)
     }
 
@@ -187,16 +192,17 @@ private func makeSettings() throws -> AppSettings {
 
         store.behaviour = .free
         await pro.loadOffer()
-        #expect(pro.offer == .available(price: store.priceText))
+        let prices = try await store.prices()
+        #expect(pro.offer == .available(prices))
         store.behaviour = .offline
         await pro.loadOffer()
-        #expect(pro.offer == .available(price: store.priceText))
+        #expect(pro.offer == .available(prices))
     }
 
     /// The App Store has said that it is paid for. Nothing else is waited for.
     @Test func whatIsPaidForIsHadAtOnce() async throws {
         let pro = ProModel(settings: try makeSettings(), store: SlowToListStore())
-        let purchase = Task { await pro.buy(in: ProStoreWindow()) }
+        let purchase = Task { await pro.buy(.yearly, in: ProStoreWindow()) }
         defer { purchase.cancel() }
         #expect(await SessionTesting.waitUntil(timeout: .seconds(3)) { pro.standing == .pro })
     }
@@ -206,14 +212,14 @@ private func makeSettings() throws -> AppSettings {
     @Test func whoeverOpensThePageAnewStartsAfresh() async throws {
         let store = StandInProStore(.failing)
         let pro = ProModel(settings: try makeSettings(), store: store)
-        await pro.buy(in: ProStoreWindow())
+        await pro.buy(.yearly, in: ProStoreWindow())
         #expect(pro.message != nil)
         pro.forgetMessage()
         #expect(pro.message == nil)
 
         // Approval is still waited for, whoever looks.
         store.behaviour = .waiting
-        await pro.buy(in: ProStoreWindow())
+        await pro.buy(.yearly, in: ProStoreWindow())
         pro.forgetMessage()
         #expect(pro.isWaitingForApproval)
     }
@@ -222,11 +228,223 @@ private func makeSettings() throws -> AppSettings {
     @Test func oneThingIsAskedOfTheStoreAtATime() async throws {
         let store = StandInProStore(.free)
         let pro = ProModel(settings: try makeSettings(), store: store)
-        async let first: Void = pro.buy(in: ProStoreWindow())
-        async let second: Void = pro.buy(in: ProStoreWindow())
+        async let first: Void = pro.buy(.yearly, in: ProStoreWindow())
+        async let second: Void = pro.buy(.yearly, in: ProStoreWindow())
         _ = await (first, second)
-        #expect(store.purchaseCount == 1)
+        #expect(store.purchases.count == 1)
     }
+}
+
+/// OpenScreens Pro by the month and by the year: what is over at some point,
+/// unless it is paid for again.
+@Suite struct ProSubscriptionTests {
+
+    private func makeModel(_ store: StandInProStore, _ settings: AppSettings? = nil) throws -> ProModel {
+        ProModel(settings: try settings ?? makeSettings(), store: store)
+    }
+
+    /// Nobody tells the app that a subscription was not renewed. It was there
+    /// for as long as the app stayed open.
+    @Test func whatIsNotRenewedIsOverWhenItsTimeIs() async throws {
+        let store = StandInProStore(.yearly)
+        let settings = try makeSettings()
+        let pro = try makeModel(store, settings)
+        #expect(await SessionTesting.waitUntil { pro.standing == .pro })
+        store.changeOwnership(to: ProHolding(plan: .yearly, until: .now.addingTimeInterval(0.5)))
+        #expect(await SessionTesting.waitUntil(timeout: .seconds(10)) { pro.standing == .free })
+        #expect(pro.holding == nil)
+        #expect(!settings.hadProWhenLastAsked)
+        #expect(settings.proIsPaidUntil == nil)
+    }
+
+    /// Two days before the end and in the morning, whatever time of night
+    /// somebody subscribed at.
+    @Test func theReminderComesInTheMorning() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try #require(TimeZone(identifier: "Europe/Istanbul"))
+        func date(_ day: Int, _ hour: Int) throws -> Date {
+            try #require(calendar.date(from: DateComponents(year: 2027, month: 1, day: day, hour: hour)))
+        }
+        func reminder(_ renewal: ProRenewal, now: Date) -> Date? {
+            renewal.reminder(daysBefore: 2, now: now, calendar: calendar)
+        }
+        var renewal = ProRenewal(next: .renews, date: try date(15, 3), plan: .yearly, isTrial: true)
+        #expect(reminder(renewal, now: try date(1, 3)) == (try date(13, 10)))
+        #expect(reminder(renewal, now: try date(13, 11)) == nil, "it is too late for one")
+        // Nothing is charged after them.
+        renewal.next = .ends
+        #expect(reminder(renewal, now: try date(1, 3)) == nil)
+        // It is paid for already.
+        renewal = ProRenewal(next: .renews, date: try date(15, 3), plan: .yearly)
+        #expect(reminder(renewal, now: try date(1, 3)) == nil)
+    }
+
+    @Test func whatIsRenewedGoesOn() async throws {
+        let store = StandInProStore(.yearly)
+        // Long enough for the app to have asked once, on a busy computer too.
+        store.holding?.until = .now.addingTimeInterval(3)
+        let pro = try makeModel(store)
+        #expect(await SessionTesting.waitUntil { pro.standing == .pro })
+        let nextYear = Date.now.addingTimeInterval(365 * 24 * 60 * 60)
+        store.holding?.until = nextYear
+        #expect(await SessionTesting.waitUntil(timeout: .seconds(10)) { pro.holding?.until == nextYear })
+        #expect(pro.standing == .pro)
+    }
+
+    /// The app was not opened for a long time, and went by what the App Store
+    /// had said back then until it had said something new.
+    @Test func whatWasPaidForUntilLastWeekIsNotTakenForGranted() throws {
+        let settings = try makeSettings()
+        settings.hadProWhenLastAsked = true
+        settings.proIsPaidUntil = .now.addingTimeInterval(-7 * 24 * 60 * 60)
+        #expect(try makeModel(StandInProStore(.free), settings).standing == .free)
+        settings.proIsPaidUntil = .now.addingTimeInterval(7 * 24 * 60 * 60)
+        #expect(try makeModel(StandInProStore(.free), settings).standing == .pro)
+        // Bought for good.
+        settings.proIsPaidUntil = nil
+        #expect(try makeModel(StandInProStore(.free), settings).standing == .pro)
+    }
+
+    /// A store that has lost track says nothing. What it said last stands,
+    /// for as long as was paid for and no longer.
+    @Test func aStoreThatSaysNothingTakesNothingAwayBeforeItsTime() async throws {
+        let settings = try makeSettings()
+        settings.hadProWhenLastAsked = true
+        settings.proIsPaidUntil = .now.addingTimeInterval(1)
+        let pro = ProModel(settings: settings, store: SilentStore())
+        await pro.refresh()
+        #expect(pro.standing == .pro)
+        try await Task.sleep(for: .seconds(1.1))
+        await pro.refresh()
+        #expect(pro.standing == .free)
+    }
+
+    /// The year is what begins with free days, once for each person.
+    @Test func theFreeDaysAreSaidWithWhatIsChargedAfterThem() async throws {
+        let store = StandInProStore(.free)
+        let pro = try makeModel(store)
+        await pro.loadOffer()
+        #expect(pro.prices?.freeDays == 14)
+        #expect(pro.prices?[.monthly]?.freeDays == nil)
+        #expect(pro.prices?[.lifetime]?.freeDays == nil)
+
+        await pro.buy(.yearly, in: ProStoreWindow())
+        let renewal = try #require(pro.renewal)
+        #expect(renewal.isTrial)
+        #expect(renewal.next == .renews)
+        #expect(renewal.amount == store.price(of: .yearly).text)
+        #expect(renewal.text.contains("Free until"))
+        #expect(renewal.text.contains(store.price(of: .yearly).text))
+
+        let tried = try makeModel(StandInProStore(.tried))
+        await tried.loadOffer()
+        #expect(tried.prices?.freeDays == nil)
+    }
+
+    /// Cancelled on the App Store's own sheet, which tells the app nothing
+    /// but that something is different.
+    @Test func whatIsCancelledIsThereUntilTheEnd() async throws {
+        let store = StandInProStore(.yearly)
+        let pro = try makeModel(store)
+        await pro.loadRenewal()
+        #expect(pro.renewal?.next == .renews)
+        store.next?.next = .ends
+        store.changeOwnership(to: store.holding)
+        #expect(await SessionTesting.waitUntil { pro.renewal?.next == .ends })
+        #expect(pro.standing == .pro)
+        #expect(pro.renewal?.text.contains("Cancelled") == true)
+    }
+
+    /// Whoever's card has run out has no Pro, and is told why.
+    @Test func whoeverCouldNotPayIsToldSo() async throws {
+        let pro = try makeModel(StandInProStore(.unpaid))
+        await pro.refresh()
+        await pro.loadRenewal()
+        #expect(pro.standing == .free)
+        #expect(pro.renewal?.next == .isUnpaid)
+        #expect(pro.renewal?.text.contains("could not take the payment") == true)
+    }
+
+    /// Bought for good by somebody who subscribes. The subscription goes on
+    /// by itself, and that is known, for it has to be said.
+    @Test func whoeverBuysItForGoodHasItForGood() async throws {
+        let settings = try makeSettings()
+        let store = StandInProStore(.yearly)
+        let pro = try makeModel(store, settings)
+        await pro.refresh()
+        #expect(pro.holding?.plan == .yearly)
+        await pro.buy(.lifetime, in: ProStoreWindow())
+        #expect(pro.holding == ProHolding(plan: .lifetime))
+        #expect(settings.proIsPaidUntil == nil)
+        #expect(pro.renewal?.next == .renews)
+    }
+
+    /// A parent is asked about the purchase for good. That the child
+    /// subscribes meanwhile is no answer to that.
+    @Test func somebodyWhoSubscribesMayWaitForMore() async throws {
+        let store = StandInProStore(.yearly)
+        let pro = try makeModel(store)
+        #expect(await SessionTesting.waitUntil { pro.holding != nil })
+        store.behaviour = .waiting
+        await pro.buy(.lifetime, in: ProStoreWindow())
+        #expect(pro.isWaitingForApproval)
+        await pro.refresh()
+        #expect(pro.isWaitingForApproval)
+        store.changeOwnership(to: ProHolding(plan: .lifetime))
+        #expect(await SessionTesting.waitUntil { !pro.isWaitingForApproval })
+        #expect(pro.holding?.plan == .lifetime)
+    }
+
+    // MARK: - What it costs
+
+    private func price(_ plan: ProPlan, _ amount: Decimal, _ code: String = "USD", _ locale: String = "en_US") -> ProPrice {
+        let format = Decimal.FormatStyle.Currency(code: code, locale: Locale(identifier: locale))
+        return ProPrice(plan: plan, amount: amount, text: amount.formatted(format), format: format)
+    }
+
+    /// What it comes to is never said to be less than it is.
+    @Test func whatAYearComesToInAMonthIsRoundedUp() {
+        #expect(price(.yearly, 19.99).aMonth == "$1.67")
+        #expect(price(.yearly, 14.99).aMonth == "$1.25")
+        #expect(price(.yearly, 2500, "JPY", "ja_JP").aMonth == "¥209" || price(.yearly, 2500, "JPY", "ja_JP").aMonth == "￥209")
+        #expect(price(.monthly, 2.99).aMonth == nil)
+        #expect(price(.lifetime, 39.99).aMonth == nil)
+    }
+
+    @Test func whatIsSavedInAYearIsNeverMoreThanItIs() {
+        #expect(ProPrices([price(.monthly, 2.99), price(.yearly, 19.99)]).savedInAYear == 44)
+        #expect(ProPrices([price(.monthly, 2.99), price(.yearly, 14.99)]).savedInAYear == 58)
+        // Hardly anything, or nothing to go by.
+        #expect(ProPrices([price(.monthly, 1), price(.yearly, 11.9)]).savedInAYear == nil)
+        #expect(ProPrices([price(.yearly, 19.99)]).savedInAYear == nil)
+        #expect(ProPrices([price(.monthly, 0), price(.yearly, 19.99)]).savedInAYear == nil)
+    }
+
+    /// One the App Store has not approved yet, or does not sell there.
+    @Test func whatCannotBeBoughtIsNotOffered() {
+        let prices = ProPrices([price(.lifetime, 39.99), price(.monthly, 2.99)])
+        #expect(prices.plans == [.monthly, .lifetime])
+        #expect(prices[.yearly] == nil)
+    }
+
+    @Test func eachPlanIsKnownByItsNameInTheAppStore() {
+        #expect(ProPlan.allCases.map(\.productID) == [
+            "com.burakgon.openscreens.pro.monthly", "com.burakgon.openscreens.pro.yearly",
+            "com.burakgon.openscreens.pro.lifetime",
+        ])
+        for plan in ProPlan.allCases { #expect(ProPlan(productID: plan.productID) == plan) }
+        #expect(ProPlan(productID: "com.burakgon.openscreens.tip") == nil)
+    }
+}
+
+/// A store that has lost track of everything.
+private final class SilentStore: ProStore {
+    func ownership() async -> ProOwnership? { nil }
+    func changes() -> AsyncStream<Void> { AsyncStream { _ in } }
+    func prices() async throws -> ProPrices { throw ProStoreError.notReached }
+    func buy(_ plan: ProPlan, in window: ProStoreWindow) async throws -> ProPurchase { .cancelled }
+    func renewal() async -> ProRenewal? { nil }
+    func restore() async throws {}
 }
 
 /// A store that has sold it and takes its time to list what was bought.
@@ -236,8 +454,9 @@ private final class SlowToListStore: ProStore {
         return nil
     }
     func changes() -> AsyncStream<Void> { AsyncStream { _ in } }
-    func price() async throws -> String { "$14.99" }
-    func buy(in window: ProStoreWindow) async throws -> ProPurchase { .bought }
+    func prices() async throws -> ProPrices { ProPrices([]) }
+    func buy(_ plan: ProPlan, in window: ProStoreWindow) async throws -> ProPurchase { .bought }
+    func renewal() async -> ProRenewal? { nil }
     func restore() async throws {}
 }
 
@@ -273,8 +492,10 @@ private final class StandInUser: HighPerformanceUser {
     }
 }
 
-/// Counting the High Performance that is on screen.
-@Suite struct HighPerformanceMeterTests {
+/// Counting the High Performance that is on screen. One after another: they
+/// go by the clock, and on a busy computer each kept the others waiting past
+/// the moment they look for.
+@Suite(.serialized) struct HighPerformanceMeterTests {
 
     private struct Fixture {
         let settings: AppSettings
@@ -285,6 +506,10 @@ private final class StandInUser: HighPerformanceUser {
 
         var left: TimeInterval { settings.highPerformanceAllowance.left() }
     }
+
+    /// How long the store's sheet is up in a test that looks at what happens
+    /// behind it: longer than a busy computer keeps the test waiting.
+    private static let longEnoughToLook = Duration.seconds(2)
 
     /// - Parameter left: The seconds left today.
     private func makeFixture(
@@ -369,7 +594,8 @@ private final class StandInUser: HighPerformanceUser {
     /// The session was ended, and stayed so once it was paid for.
     @Test func nothingStopsWhileProIsBeingBought() async throws {
         let fixture = try makeFixture(left: 0.1)
-        let purchase = Task { await fixture.pro.buy(in: ProStoreWindow()) }
+        fixture.store?.timeToBuy = Self.longEnoughToLook
+        let purchase = Task { await fixture.pro.buy(.yearly, in: ProStoreWindow()) }
         #expect(await SessionTesting.waitUntil { fixture.left == 0 && fixture.pro.isBusy })
         #expect(fixture.user.goesWithout == 0)
         await purchase.value
@@ -380,7 +606,8 @@ private final class StandInUser: HighPerformanceUser {
 
     @Test func whoThinksBetterOfItGoesOnWithout() async throws {
         let fixture = try makeFixture(store: StandInProStore(.declining), left: 0.1)
-        let purchase = Task { await fixture.pro.buy(in: ProStoreWindow()) }
+        fixture.store?.timeToBuy = Self.longEnoughToLook
+        let purchase = Task { await fixture.pro.buy(.yearly, in: ProStoreWindow()) }
         #expect(await SessionTesting.waitUntil { fixture.left == 0 && fixture.pro.isBusy })
         await purchase.value
         #expect(await SessionTesting.waitUntil { fixture.user.goesWithout == 1 })
@@ -392,7 +619,8 @@ private final class StandInUser: HighPerformanceUser {
     /// new day's minutes.
     @Test func aDayThatBeganMeanwhileIsCounted() async throws {
         let fixture = try makeFixture(store: StandInProStore(.declining), left: 0.1)
-        let purchase = Task { await fixture.pro.buy(in: ProStoreWindow()) }
+        fixture.store?.timeToBuy = Self.longEnoughToLook
+        let purchase = Task { await fixture.pro.buy(.yearly, in: ProStoreWindow()) }
         #expect(await SessionTesting.waitUntil { fixture.left == 0 && fixture.pro.isBusy })
         let tomorrow = Date.now.addingTimeInterval(24 * 60 * 60)
         fixture.meter.now = { tomorrow }
@@ -438,7 +666,7 @@ private final class StandInUser: HighPerformanceUser {
         store.timeToBuy = .seconds(60)
         let fixture = try makeFixture(store: store, left: 0.1)
         fixture.meter.patience = .milliseconds(300)
-        let purchase = Task { await fixture.pro.buy(in: ProStoreWindow()) }
+        let purchase = Task { await fixture.pro.buy(.yearly, in: ProStoreWindow()) }
         defer { purchase.cancel() }
         #expect(await SessionTesting.waitUntil { fixture.left == 0 && fixture.pro.isBusy })
         #expect(fixture.user.goesWithout == 0)
@@ -491,15 +719,24 @@ private final class StandInUser: HighPerformanceUser {
         // What it costs is found out by itself, once High Performance is on
         // screen.
         if store?.behaviour == .free {
-            #expect(await SessionTesting.waitUntil { fixture.pro.price != nil })
+            #expect(await SessionTesting.waitUntil { fixture.pro.prices != nil })
         }
         return fixture
     }
 
-    /// Whoever gets by with what there is has nothing to buy, and whoever
-    /// had a first look has seen too little to.
-    @Test func thePageOpensOnADayThatIsHalfUsed() async throws {
+    /// The first time is when somebody has just seen what it is, and not
+    /// when they had a glance at it.
+    @Test func thePageOpensAfterTheFirstRealLook() async throws {
+        let fixture = try await makeFixtureWithThePageDue(left: Rule.perDay - Rule.tried + 60)
+        #expect(!fixture.meter.opensPage(after: fixture.user))
+        fixture.settings.highPerformanceAllowance.use(60)
+        #expect(fixture.meter.opensPage(after: fixture.user))
+    }
+
+    /// After that, whoever gets by with what there is has nothing to buy.
+    @Test func thePageOpensAgainOnADayThatIsHalfUsed() async throws {
         let fixture = try await makeFixtureWithThePageDue(left: Rule.perDay / 2 + 60)
+        fixture.pro.pageWasSeen(at: .now.addingTimeInterval(-ProPrompt.Rule.timeBeforeAgain))
         #expect(!fixture.meter.opensPage(after: fixture.user))
         fixture.settings.highPerformanceAllowance.use(60)
         #expect(fixture.meter.opensPage(after: fixture.user))
@@ -570,7 +807,7 @@ private final class StandInUser: HighPerformanceUser {
 
     @Test func thePageDoesNotOpenForWhoHasPro() async throws {
         let fixture = try await makeFixtureWithThePageDue()
-        await fixture.pro.buy(in: ProStoreWindow())
+        await fixture.pro.buy(.yearly, in: ProStoreWindow())
         #expect(!fixture.meter.opensPage(after: StandInUser(showsHighPerformance: true)))
         // Nor is it counted that they look at it.
         let before = fixture.settings.proPrompt
@@ -591,14 +828,14 @@ private final class StandInUser: HighPerformanceUser {
         let store = StandInProStore(.free)
         let fixture = try await makeFixtureWithThePageDue(store)
         store.behaviour = .waiting
-        await fixture.pro.buy(in: ProStoreWindow())
+        await fixture.pro.buy(.yearly, in: ProStoreWindow())
         #expect(!fixture.meter.opensPage(after: fixture.user))
     }
 
     @Test func aBuildThatSellsNothingHasNoPageToOpen() async throws {
         let fixture = try await makeFixtureWithThePageDue(nil)
         #expect(!fixture.meter.opensPage(after: fixture.user))
-        #expect(fixture.pro.price == nil)
+        #expect(fixture.pro.prices == nil)
     }
 
     /// What is said of it in the library is for computers that have it.
@@ -656,7 +893,7 @@ private final class StandInUser: HighPerformanceUser {
         let fixture = try makeFixture(left: Rule.runningLow)
         #expect(await SessionTesting.waitUntil { fixture.meter.isRunningLow })
 
-        await fixture.pro.buy(in: ProStoreWindow())
+        await fixture.pro.buy(.yearly, in: ProStoreWindow())
         #expect(await SessionTesting.waitUntil { fixture.user.takenUpAgain > 0 })
         #expect(!fixture.meter.isRunningLow)
         #expect(fixture.meter.allowsHighPerformance)
@@ -905,7 +1142,7 @@ struct SessionWithoutHighPerformanceTests {
         try #require(await SessionTesting.waitUntil { session.hasFailed })
         #expect(session.isWithoutHighPerformance)
 
-        await model.pro.buy(in: ProStoreWindow())
+        await model.pro.buy(.yearly, in: ProStoreWindow())
         session.retry()
         #expect(session.engine.configuration.videoQualityMode == .adaptive)
         #expect(!session.isWithoutHighPerformance)
@@ -1000,7 +1237,7 @@ struct SessionWithoutHighPerformanceTests {
         defer { model.sessions.close(session); server.stop() }
         #expect(session.engine.configuration.videoQualityMode == .standard)
 
-        await model.pro.buy(in: ProStoreWindow())
+        await model.pro.buy(.yearly, in: ProStoreWindow())
         #expect(await SessionTesting.waitUntil {
             session.engine.configuration.videoQualityMode == .adaptive && session.isConnected
         })
@@ -1099,7 +1336,7 @@ struct SessionWithoutHighPerformanceTests {
         defer { model.sessions.close(session); server.stop() }
         try await choose(.console, in: session, asksConsoleUser: true)
         #expect(try #require(session.fallbackReason).contains("used up"))
-        await model.pro.buy(in: ProStoreWindow())
+        await model.pro.buy(.yearly, in: ProStoreWindow())
         try await Task.sleep(for: .milliseconds(200))
         #expect(session.isWithoutHighPerformance)
         #expect(session.engine.configuration.videoQualityMode == .standard)
@@ -1291,7 +1528,7 @@ struct SessionWithoutHighPerformanceTests {
         #expect(session.hasFailed)
 
         // Once there is High Performance again it is opened as any other.
-        await model.pro.buy(in: ProStoreWindow())
+        await model.pro.buy(.yearly, in: ProStoreWindow())
         #expect(model.sessions.open(session.computer) === session)
         #expect(!session.endedWithHighPerformance)
         #expect(session.engine.configuration.videoQualityMode == .adaptive)
@@ -1372,7 +1609,7 @@ struct SessionWithoutHighPerformanceTests {
         guard case .failed(let before) = session.phase else { return }
         #expect(before.contains("you will see their screen"))
 
-        await model.pro.buy(in: ProStoreWindow())
+        await model.pro.buy(.yearly, in: ProStoreWindow())
         #expect(!session.wouldGoOnWithPro)
         guard case .failed(let after) = session.phase else {
             Issue.record("it did something by itself")

@@ -79,6 +79,32 @@
         }
       }
     },
+    "%@ a month" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "折合每月%@"
+          }
+        }
+      }
+    },
+    "%@ a year after %lld free days, until you cancel." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ a year after %2$lld free days, until you cancel."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "免费试用%2$lld天，之后每年%1$@，直到你取消。"
+          }
+        }
+      }
+    },
     "%@ and %lld more" : {
       "localizations" : {
         "en" : {
@@ -155,6 +181,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@用自己的密钥加密连接。为确保它是正确的电脑，请将此签名与其VNC服务器显示的签名进行比较。"
+          }
+        }
+      }
+    },
+    "%@ every month until you cancel." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "每月%@，直到你取消。"
+          }
+        }
+      }
+    },
+    "%@ every year until you cancel." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "每年%@，直到你取消。"
           }
         }
       }
@@ -350,12 +396,39 @@
         }
       }
     },
+    "%@: %@ for a year" : {
+      "comment" : "A day, and what is charged on it",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@: %2$@ for a year"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@：一年的费用%2$@"
+          }
+        }
+      }
+    },
     "%lld" : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "%lld"
+          }
+        }
+      }
+    },
+    "%lld days free first" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "前%lld天免费"
           }
         }
       }
@@ -400,6 +473,16 @@
         }
       }
     },
+    "%lld min left today" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "今天还剩%lld分钟"
+          }
+        }
+      }
+    },
     "%lld min of High Performance left today" : {
       "localizations" : {
         "zh-Hans" : {
@@ -427,22 +510,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "其中%lld个已在此文件夹中。"
-          }
-        }
-      }
-    },
-    "%lld of today's %lld free minutes left" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "%1$lld of today's %2$lld free minutes left"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "今天的%2$lld分钟免费时长还剩%1$lld分钟"
           }
         }
       }
@@ -1103,6 +1170,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "已取消"
+          }
+        }
+      }
+    },
+    "Cancelled. It is not renewed." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已取消，不会再续订。"
+          }
+        }
+      }
+    },
+    "Cancelled. You have Pro until %@." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已取消。你可以使用Pro至%@。"
           }
         }
       }
@@ -2945,6 +3032,58 @@
         }
       }
     },
+    "Free until %@. Then %@ a month." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Free until %1$@. Then %2$@ a month."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "免费至%1$@，之后每月%2$@。"
+          }
+        }
+      }
+    },
+    "Free until %@. Then %@ a year." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Free until %1$@. Then %2$@ a year."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "免费至%1$@，之后每年%2$@。"
+          }
+        }
+      }
+    },
+    "Free until %@. Then it ends, and nothing is charged." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "免费至%@，届时结束，不会扣款。"
+          }
+        }
+      }
+    },
+    "Free until %@. Then it is paid for." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "免费至%@，之后开始收费。"
+          }
+        }
+      }
+    },
     "Free, and in Pro" : {
       "localizations" : {
         "zh-Hans" : {
@@ -3080,6 +3219,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "获取剪贴板"
+          }
+        }
+      }
+    },
+    "Get Pro for %@ a Month" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "订阅Pro，每月%@"
+          }
+        }
+      }
+    },
+    "Get Pro for %@ a Year" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "订阅Pro，每年%@"
           }
         }
       }
@@ -3365,6 +3524,16 @@
         }
       }
     },
+    "High Performance, for as long as you like" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "High Performance，想用多久，就用多久"
+          }
+        }
+      }
+    },
     "High Performance, on Macs with Apple silicon: %lld minutes a day, and no limit with Pro" : {
       "localizations" : {
         "zh-Hans" : {
@@ -3391,6 +3560,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "主机名或IP地址"
+          }
+        }
+      }
+    },
+    "How do I cancel?" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "如何取消？"
+          }
+        }
+      }
+    },
+    "How the free days work" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "免费试用如何进行"
           }
         }
       }
@@ -3551,6 +3740,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "它包含%@个密钥，但应只包含一个。"
+          }
+        }
+      }
+    },
+    "It renews by itself until you cancel it." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "会自动续订，直到你取消。"
           }
         }
       }
@@ -3939,6 +4138,27 @@
         }
       }
     },
+    "Lifetime" : {
+      "comment" : "A plan of OpenScreens Pro",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "终身"
+          }
+        }
+      }
+    },
+    "Lifetime never renews. Cancel your subscription afterwards." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "终身方案无需续订。购买后请取消你的订阅。"
+          }
+        }
+      }
+    },
     "Linux and Raspberry Pi: turn on Remote Desktop or a VNC server." : {
       "localizations" : {
         "zh-Hans" : {
@@ -4239,6 +4459,16 @@
         }
       }
     },
+    "Manage or Cancel" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "管理或取消"
+          }
+        }
+      }
+    },
     "Manual" : {
       "localizations" : {
         "zh-Hans" : {
@@ -4365,6 +4595,27 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "修饰键"
+          }
+        }
+      }
+    },
+    "Monthly" : {
+      "comment" : "A plan of OpenScreens Pro",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "月度"
+          }
+        }
+      }
+    },
+    "Monthly and Yearly are charged to your Apple Account and renew by themselves, unless you cancel at least a day before the end. If you cancel during the free days, nothing is charged. Lifetime is paid once." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "月度和年度方案从你的Apple账户扣款并自动续订，除非你在到期前至少一天取消。在免费试用期间取消不会扣款。终身方案只需付款一次。"
           }
         }
       }
@@ -4909,6 +5160,16 @@
         }
       }
     },
+    "Notifications are off for OpenScreens. [Turn them on in Settings](%@)" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OpenScreens的通知已关闭。[在“设置”中打开](%@)"
+          }
+        }
+      }
+    },
     "OAuth Client" : {
       "localizations" : {
         "zh-Hans" : {
@@ -5015,6 +5276,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "在你要控制的Mac上，前往“系统设置”>“通用”>“共享”，然后打开“屏幕共享”。"
+          }
+        }
+      }
+    },
+    "On this page, under Manage or Cancel, or in the Settings app under your name, Subscriptions. You keep Pro until the end of what you have paid for." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在本页面的“管理或取消”中，或在“设置”App中轻点你的姓名，再轻点“订阅”。在已付费的期限结束前，你仍可使用Pro。"
           }
         }
       }
@@ -5233,12 +5504,12 @@
         }
       }
     },
-    "OpenScreens Pro, once: this app's own live video of your Mac's screen without a daily limit, on every iPhone and iPad you use with the same Apple Account. Later versions of the app are included." : {
+    "OpenScreens Pro: this app's own live video of your Mac's screen without a daily limit, on every iPhone and iPad you use with the same Apple Account. It is the same with each plan. Later versions of the app are included." : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "一次购买OpenScreens Pro：在你使用同一Apple账户的每台iPhone和iPad上，本App自有的Mac屏幕实时视频不再有每日时长限制。App的后续版本也包含在内。"
+            "value" : "OpenScreens Pro：在你使用同一Apple账户的每台iPhone和iPad上，本App自有的Mac屏幕实时视频不再有每日时长限制。每种方案的内容都相同。App的后续版本也包含在内。"
           }
         }
       }
@@ -5515,6 +5786,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Page Up"
+          }
+        }
+      }
+    },
+    "Paid once, and yours on all your iPhones and iPads." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "一次付费，在你的所有iPhone和iPad上都可使用。"
+          }
+        }
+      }
+    },
+    "Paid once, and yours on all your iPhones and iPads. Your subscription still renews by itself: you do not need it any more, and can cancel it here." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "一次付费，在你的所有iPhone和iPad上都可使用。你的订阅仍会自动续订：你已不再需要它，可在此处取消。"
           }
         }
       }
@@ -5859,6 +6150,16 @@
         }
       }
     },
+    "Pro is on, and nothing is charged." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pro已启用，不会扣款。"
+          }
+        }
+      }
+    },
     "Pro: High Performance without a limit." : {
       "localizations" : {
         "zh-Hans" : {
@@ -5995,6 +6296,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "RSA密钥"
+          }
+        }
+      }
+    },
+    "Rather pay once?" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "想一次付清？"
           }
         }
       }
@@ -6209,6 +6520,16 @@
         }
       }
     },
+    "Remind me %lld days before" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "提前%lld天提醒我"
+          }
+        }
+      }
+    },
     "Remote" : {
       "localizations" : {
         "zh-Hans" : {
@@ -6345,6 +6666,32 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "重新命名…"
+          }
+        }
+      }
+    },
+    "Renews on %@ for %@." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Renews on %1$@ for %2$@."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "将于%1$@以%2$@续订。"
+          }
+        }
+      }
+    },
+    "Renews on %@." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "将于%@续订。"
           }
         }
       }
@@ -6699,6 +7046,16 @@
         }
       }
     },
+    "Save %lld%%" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "省%lld%%"
+          }
+        }
+      }
+    },
     "Save Screenshot…" : {
       "localizations" : {
         "zh-Hans" : {
@@ -6855,6 +7212,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "安全性"
+          }
+        }
+      }
+    },
+    "See to the Payment" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "处理付款问题"
           }
         }
       }
@@ -7925,6 +8292,26 @@
         }
       }
     },
+    "The App Store could not take the payment, and tries again." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "App Store未能完成扣款，将再次尝试。"
+          }
+        }
+      }
+    },
+    "The App Store could not take the payment. You have Pro until %@ while it tries again." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "App Store未能完成扣款，将再次尝试。在此期间，你可以使用Pro至%@。"
+          }
+        }
+      }
+    },
     "The App Store did not say what OpenScreens Pro costs here. Try again in a moment." : {
       "localizations" : {
         "zh-Hans" : {
@@ -7935,12 +8322,12 @@
         }
       }
     },
-    "The App Store has no purchase of OpenScreens Pro for this Apple Account." : {
+    "The App Store has no OpenScreens Pro for this Apple Account, or what there was has ended." : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "App Store中没有此Apple账户购买OpenScreens Pro的记录。"
+            "value" : "App Store中没有此Apple账户的OpenScreens Pro，或其已到期。"
           }
         }
       }
@@ -9057,6 +9444,32 @@
         }
       }
     },
+    "They end on %@. Unless you have cancelled, %@ is charged then." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "They end on %1$@. Unless you have cancelled, %2$@ is charged then."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "免费试用将于%1$@结束。除非你已取消，届时将扣款%2$@。"
+          }
+        }
+      }
+    },
+    "They end on %@. Unless you have cancelled, it is paid for from then on." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "免费试用将于%@结束。除非你已取消，之后将开始收费。"
+          }
+        }
+      }
+    },
     "This Computer's Certificate Has Changed" : {
       "localizations" : {
         "zh-Hans" : {
@@ -9227,16 +9640,6 @@
         }
       }
     },
-    "You have High Performance again: try again, and log in as yourself." : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "现在又可以使用High Performance了：请重试，并以你自己的身份登录。"
-          }
-        }
-      }
-    },
     "This session goes on in Standard: no sound, and the Mac's own desktop size. There is more tomorrow." : {
       "localizations" : {
         "zh-Hans" : {
@@ -9303,6 +9706,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "若要在这里录下你的声音，请在“连接设置”中打开“使用此设备的麦克风”。"
+          }
+        }
+      }
+    },
+    "Today" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "今天"
           }
         }
       }
@@ -9517,6 +9930,16 @@
         }
       }
     },
+    "Try OpenScreens Pro" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "试用OpenScreens Pro"
+          }
+        }
+      }
+    },
     "Try the Demo Computer" : {
       "localizations" : {
         "zh-Hans" : {
@@ -9711,6 +10134,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "取消收藏"
+          }
+        }
+      }
+    },
+    "Unless you have cancelled by then. It renews every year until you do." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "除非你在此之前取消。之后每年自动续订，直到你取消。"
           }
         }
       }
@@ -10181,6 +10614,16 @@
         }
       }
     },
+    "We remind you, if you turn that on." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "如果你开启提醒，我们会通知你。"
+          }
+        }
+      }
+    },
     "Welcome" : {
       "localizations" : {
         "zh-Hans" : {
@@ -10211,12 +10654,12 @@
         }
       }
     },
-    "What do I buy?" : {
+    "What do I pay for?" : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "我买到的是什么？"
+            "value" : "我付费买到的是什么？"
           }
         }
       }
@@ -10491,12 +10934,33 @@
         }
       }
     },
+    "Yearly" : {
+      "comment" : "A plan of OpenScreens Pro",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "年度"
+          }
+        }
+      }
+    },
     "Yellow" : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "黄色"
+          }
+        }
+      }
+    },
+    "You can open your session on that Mac again tomorrow, or now with Pro. Standard would show you the screen of whoever is using it." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你可以在明天重新打开那台Mac上的会话，使用Pro则现在就可以。Standard会显示正在使用那台Mac的人的屏幕。"
           }
         }
       }
@@ -10537,6 +11001,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "你当前使用的是%@。"
+          }
+        }
+      }
+    },
+    "You have High Performance again: try again, and log in as yourself." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "现在又可以使用High Performance了：请重试，并以你自己的身份登录。"
           }
         }
       }
@@ -10591,6 +11065,16 @@
         }
       }
     },
+    "Your free days of OpenScreens Pro are nearly over" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你的OpenScreens Pro免费试用即将结束"
+          }
+        }
+      }
+    },
     "Your keys could not be read from the keychain" : {
       "localizations" : {
         "zh-Hans" : {
@@ -10637,16 +11121,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "你自己的电脑"
-          }
-        }
-      }
-    },
-    "You can open your session on that Mac again tomorrow, or now with Pro. Standard would show you the screen of whoever is using it." : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "你可以在明天重新打开那台Mac上的会话，使用Pro则现在就可以。Standard会显示正在使用那台Mac的人的屏幕。"
           }
         }
       }
@@ -10726,6 +11200,17 @@
         }
       }
     },
+    "a month" : {
+      "comment" : "Under the price of a subscription",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "每月"
+          }
+        }
+      }
+    },
     "a name that leads outside the folder being copied" : {
       "comment" : "Completes “The server sent an invalid response: …”",
       "localizations" : {
@@ -10788,6 +11273,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "数据包被截断"
+          }
+        }
+      }
+    },
+    "a year" : {
+      "comment" : "Under the price of a subscription",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "每年"
           }
         }
       }
@@ -10889,6 +11385,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "超过%@个扩展"
+          }
+        }
+      }
+    },
+    "once" : {
+      "comment" : "Under the price of what is bought once",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "一次性付款"
           }
         }
       }

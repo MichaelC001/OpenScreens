@@ -17,6 +17,8 @@ public struct HighPerformanceAllowance: Codable, Equatable, Sendable {
         /// What is left when a session says that the day's is running out, so
         /// that it does not end in the middle of something unannounced.
         public static let runningLow: TimeInterval = 5 * 60
+        /// What somebody has to have seen of it to know what it is.
+        public static let tried: TimeInterval = 3 * 60
     }
 
     /// When some was last used, which says what day ``used`` is about.
@@ -57,6 +59,11 @@ public struct HighPerformanceAllowance: Codable, Equatable, Sendable {
     public func isRunningLow(at now: Date = .now, calendar: Calendar = .current) -> Bool {
         let left = left(at: now, calendar: calendar)
         return left > 0 && left <= Rule.runningLow
+    }
+
+    /// Whether enough of today's is used to know what it is.
+    public func isTried(at now: Date = .now, calendar: Calendar = .current) -> Bool {
+        left(at: now, calendar: calendar) <= Rule.perDay - Rule.tried
     }
 
     /// Whether at least half of today's is used. Somebody who does that may

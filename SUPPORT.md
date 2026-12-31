@@ -67,9 +67,9 @@ More is in the README: [known limits](README.md#known-limits) and
 ## OpenScreens Pro
 
 In the iPhone and iPad app from the App Store, High Performance runs for 20
-minutes a day. OpenScreens Pro, bought once in the app's settings, takes that
-limit away. Everything else is there without it, and the apps for the Mac and
-for Linux have no limit.
+minutes a day. OpenScreens Pro, in the app's settings, takes that limit away.
+You can pay for it by the month, by the year, or once. Everything else is there
+without it, and the apps for the Mac and for Linux have no limit.
 
 - **When the 20 minutes are used up**, the session goes on in Standard. It has
   no sound then, the Mac's desktop keeps its own size instead of fitting your
@@ -85,6 +85,19 @@ for Linux have no limit.
 - **It is bought, and not there?** Choose **Restore Purchases** in Settings ›
   OpenScreens Pro, with the Apple Account it was bought with. Pro is there on
   every iPhone and iPad with that account.
+- **To cancel a subscription**, open Settings › OpenScreens Pro and choose
+  **Manage or Cancel**. It is also in your device's Settings, under your name,
+  **Subscriptions**. You keep Pro until the end of what you have paid for.
+  Deleting the app does not cancel it.
+- **The free days.** A year begins with 14 of them, once for each Apple
+  Account. The same page says when they end and what is charged then, and can
+  remind you two days before. If you cancel at least a day before they end,
+  nothing is charged.
+- **The payment did not go through.** The App Store tries again by itself. The
+  same page says so, and leads to where you can change how you pay.
+- **You subscribe, and would rather pay once.** The same page offers
+  Lifetime. Cancel your subscription after that: nobody can do it for you, and
+  it renews until you do.
 - **It is waiting for approval.** Whoever approves purchases in your family
   gets the request on their own device. Pro comes on by itself once they have
   agreed. If they turn it down, you can ask again.

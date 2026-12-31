@@ -2,13 +2,15 @@ import Foundation
 
 /// When the page that sells OpenScreens Pro opens by itself.
 ///
-/// It does so on a day on which much of the High Performance there is was
-/// used, once the person is back among their computers: never before a
-/// connection, never over one, and twice at most. Whoever had a first look at
-/// it is not asked, and neither is whoever gets by with what there is.
-/// Whoever has been to the page of their own accord has seen it, and that
-/// counts as one of the two. What is kept here is kept on this device and
-/// stays on it.
+/// It does so once the person is back among their computers, never before a
+/// connection and never over one. The first time is after the first session
+/// that showed them what High Performance is: that is when they want to know
+/// what it costs, and that they can have it for some days for nothing. After
+/// that it comes on days on which much of what there is was used, a week or
+/// more apart, and a few times in all: whoever gets by with what there is has
+/// nothing to buy. Whoever has been to the page of their own accord has seen
+/// it, and that counts as one of these times. What is kept here is kept on
+/// this device and stays on it.
 public struct ProPrompt: Codable, Equatable, Sendable {
     /// The numbers the rule goes by.
     public enum Rule {
@@ -16,7 +18,7 @@ public struct ProPrompt: Codable, Equatable, Sendable {
         /// to it, it may open by itself.
         public static let timeBeforeAgain: TimeInterval = 7 * 24 * 60 * 60
         /// How often it is seen before it no longer opens by itself.
-        public static let times = 2
+        public static let times = 4
     }
 
     /// How often the page was seen, however it was opened.
@@ -25,6 +27,13 @@ public struct ProPrompt: Codable, Equatable, Sendable {
     public private(set) var lastAsked: Date?
 
     public init() {}
+
+    /// Whether today's High Performance is enough of a reason to: a first look
+    /// at it for somebody who has not seen the page, and much of the day's
+    /// for somebody who has.
+    public func isReason(_ allowance: HighPerformanceAllowance, at now: Date = .now) -> Bool {
+        timesSeen == 0 ? allowance.isTried(at: now) : allowance.isHalfUsed(at: now)
+    }
 
     /// Whether the page may open by itself now.
     public func isDue(at now: Date = .now) -> Bool {

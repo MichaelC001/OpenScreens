@@ -3,7 +3,8 @@ import StoreKitTest
 import XCTest
 
 /// Buying OpenScreens Pro through StoreKit itself, with the App Store Xcode
-/// has for tests: prices from a file and purchases without money.
+/// has for tests: prices from a file, purchases without money, and
+/// subscriptions that renew and end when a test says so.
 ///
 /// ``ProUITests`` goes through what the page makes of a store's answers.
 /// This is about the answers. The purchases are written down in books that
@@ -11,7 +12,9 @@ import XCTest
 /// notice.
 @MainActor
 final class StoreUITests: XCTestCase {
-    private nonisolated static let product = "com.burakgon.openscreens.pro.lifetime"
+    private nonisolated static let monthly = "com.burakgon.openscreens.pro.monthly"
+    private nonisolated static let yearly = "com.burakgon.openscreens.pro.yearly"
+    private nonisolated static let lifetime = "com.burakgon.openscreens.pro.lifetime"
     private var app: XCUIApplication!
     private var store: SKTestSession!
 
@@ -69,24 +72,180 @@ final class StoreUITests: XCTestCase {
         app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
     }
 
-    private var buyButton: XCUIElement { app.buttons["Buy Once for $14.99"] }
+    /// Buys the plan that is chosen.
+    private var buyButton: XCUIElement { app.buttons["BuyPro"] }
     private var thanks: XCUIElement { element(containing: "You have OpenScreens Pro") }
+    /// What becomes of what the person has.
+    private var standing: XCUIElement { app.descendants(matching: .any)["ProStanding"].firstMatch }
 
-    func testAPurchaseIsHadAtOnceAndFromThenOn() throws {
+    private func waitForStanding(_ text: String, timeout: TimeInterval = 15) {
+        let says = expectation(
+            for: NSPredicate(format: "exists == true AND label CONTAINS %@", text), evaluatedWith: standing)
+        guard XCTWaiter().wait(for: [says], timeout: timeout) != .completed else { return }
+        XCTFail("it says “\(standing.exists ? standing.label : "nothing")” and not “\(text)”")
+    }
+
+    /// Waits for the prices of the App Store, takes a plan, and looks at what
+    /// the button then says.
+    private func choose(_ plan: String, button: String) {
+        let card = app.buttons["ProPlan.\(plan)"]
+        XCTAssertTrue(card.waitForExistence(timeout: 10), "the App Store's price is not shown")
+        card.tap()
+        XCTAssertEqual(buyButton.label, button)
+    }
+
+    /// The first purchase of a product the store has on record.
+    private func purchase(of product: String) throws -> SKTestTransaction {
+        for _ in 0..<40 {
+            if let found = store.allTransactions().last(where: { $0.productIdentifier == product }) { return found }
+            Thread.sleep(forTimeInterval: 0.25)
+        }
+        return try XCTUnwrap(nil, "it was not bought")
+    }
+
+    // MARK: - Subscribing
+
+    /// The year is what is chosen for whoever chooses nothing.
+    func testAYearBeginsWithItsFreeDaysAndIsHadFromThenOn() throws {
         launchAnew()
         openProPage()
         XCTAssertTrue(buyButton.waitForExistence(timeout: 10), "the App Store's price is not shown")
+        XCTAssertEqual(buyButton.label, "Try OpenScreens Pro")
+        XCTAssertTrue(element(containing: "$14.99 a year after 14 free days").exists, "nobody says what it costs then")
         buyButton.tap()
-        XCTAssertTrue(thanks.waitForExistence(timeout: 10), "paid for, and not had")
-        XCTAssertEqual(store.allTransactions().map(\.productIdentifier), [Self.product])
+        XCTAssertTrue(thanks.waitForExistence(timeout: 10), "subscribed, and not had")
+        XCTAssertEqual(store.allTransactions().map(\.productIdentifier), [Self.yearly])
+        waitForStanding("Free until")
+        waitForStanding("$14.99 a year")
 
         // Deleted and installed again, or on another of the person's
         // devices: nobody has to ask for it back.
         launchAnew()
         openProPage()
+        XCTAssertTrue(thanks.waitForExistence(timeout: 10), "a subscription made before is not found")
+        XCTAssertFalse(buyButton.exists, "it can be subscribed to twice")
+        waitForStanding("Free until")
+    }
+
+    /// A month goes by in half a minute here. It is renewed, and once it is
+    /// not any more it ends by the clock: nobody tells the app.
+    func testAMonthRenewsAndEnds() throws {
+        store.timeRate = .monthlyRenewalEveryThirtySeconds
+        launchAnew()
+        openProPage()
+        choose("monthly", button: "Get Pro for $2.99 a Month")
+        buyButton.tap()
+        XCTAssertTrue(thanks.waitForExistence(timeout: 10), "subscribed, and not had")
+        waitForStanding("for $2.99")
+
+        for _ in 0..<50 where store.allTransactions().count < 2 {
+            Thread.sleep(forTimeInterval: 1)
+            XCTAssertTrue(thanks.exists, "it was lost on the way")
+        }
+        let renewal = try XCTUnwrap(store.allTransactions().max { $0.purchaseDate < $1.purchaseDate })
+        XCTAssertGreaterThan(store.allTransactions().count, 1, "it was not renewed")
+
+        try store.disableAutoRenewForTransaction(identifier: renewal.identifier)
+        waitForStanding("Cancelled. You have Pro until")
+        XCTAssertTrue(buyButton.waitForExistence(timeout: 45), "it has ended, and is still had")
+        XCTAssertFalse(thanks.exists)
+    }
+
+    /// Whoever has had the free days pays from the first day, and is told so.
+    func testNobodyIsPromisedFreeDaysTwice() async throws {
+        try await store.buyProduct(identifier: Self.yearly)
+        try store.expireSubscription(productIdentifier: Self.yearly)
+        launchAnew()
+        openProPage()
+        XCTAssertTrue(buyButton.waitForExistence(timeout: 10))
+        XCTAssertEqual(buyButton.label, "Get Pro for $14.99 a Year")
+        XCTAssertFalse(element(containing: "free days").exists)
+        XCTAssertTrue(element(containing: "$14.99 every year until you cancel").exists)
+    }
+
+    /// It was cancelled in Settings, or with the App Store. What is paid for
+    /// is kept, and the page says until when.
+    func testWhatIsCancelledIsHadUntilItsEnd() async throws {
+        try await store.buyProduct(identifier: Self.monthly)
+        launchAnew()
+        openProPage()
+        XCTAssertTrue(thanks.waitForExistence(timeout: 10), "a subscription made elsewhere is not found")
+        waitForStanding("Renews on")
+
+        try store.disableAutoRenewForTransaction(identifier: try purchase(of: Self.monthly).identifier)
+        waitForStanding("Cancelled. You have Pro until")
+        XCTAssertTrue(thanks.exists, "cancelled, and gone at once")
+
+        try store.enableAutoRenewForTransaction(identifier: try purchase(of: Self.monthly).identifier)
+        waitForStanding("Renews on")
+    }
+
+    /// The card has expired. The person is told that, and not only shown what
+    /// there is to buy.
+    func testAPaymentThatFailsIsSaid() async throws {
+        try await store.buyProduct(identifier: Self.monthly)
+        launchAnew()
+        openProPage()
+        XCTAssertTrue(thanks.waitForExistence(timeout: 10))
+
+        store.shouldEnterBillingRetryOnRenewal = true
+        try store.forceRenewalOfSubscription(productIdentifier: Self.monthly)
+        waitForStanding("could not take the payment", timeout: 25)
+        XCTAssertTrue(app.buttons["ManageSubscription"].exists, "nowhere to see to it")
+    }
+
+    // MARK: - Buying once
+
+    func testWhatIsBoughtOnceIsHadAtOnceAndFromThenOn() throws {
+        launchAnew()
+        openProPage()
+        choose("lifetime", button: "Buy Once for $29.99")
+        buyButton.tap()
+        XCTAssertTrue(thanks.waitForExistence(timeout: 10), "paid for, and not had")
+        XCTAssertEqual(store.allTransactions().map(\.productIdentifier), [Self.lifetime])
+        waitForStanding("Paid once")
+
+        launchAnew()
+        openProPage()
         XCTAssertTrue(thanks.waitForExistence(timeout: 10), "a purchase made before is not found")
         XCTAssertFalse(buyButton.exists, "it can be bought twice")
+        XCTAssertFalse(app.buttons["ManageSubscription"].exists, "there is nothing to cancel")
     }
+
+    /// Buying it for good does not cancel the subscription, which only the
+    /// person can. They are told, and are not left without Pro when it ends.
+    func testWhoeverSubscribesCanBuyItForGood() async throws {
+        try await store.buyProduct(identifier: Self.monthly)
+        launchAnew()
+        openProPage()
+        XCTAssertTrue(thanks.waitForExistence(timeout: 10))
+        let once = app.buttons["BuyLifetime"]
+        XCTAssertTrue(once.waitForExistence(timeout: 10), "there is no way to pay once")
+        once.tap()
+        waitForStanding("Your subscription still renews by itself")
+        XCTAssertFalse(once.exists, "it can be bought twice")
+        XCTAssertTrue(app.buttons["ManageSubscription"].exists, "nowhere to cancel it")
+
+        try store.expireSubscription(productIdentifier: Self.monthly)
+        XCTAssertFalse(thanks.waitForNonExistence(timeout: 5), "it went with the subscription")
+    }
+
+    func testWhatIsGivenBackIsNotHadAnyMore() async throws {
+        try await store.buyProduct(identifier: Self.lifetime)
+        launchAnew()
+        openProPage()
+        XCTAssertTrue(thanks.waitForExistence(timeout: 10), "a purchase made elsewhere is not found")
+
+        try store.refundTransaction(identifier: try purchase(of: Self.lifetime).identifier)
+        XCTAssertTrue(buyButton.waitForExistence(timeout: 15), "given back, and still had")
+
+        // And whoever has thought better of that has it again at once.
+        choose("lifetime", button: "Buy Once for $29.99")
+        buyButton.tap()
+        XCTAssertTrue(thanks.waitForExistence(timeout: 10), "bought again, and not had")
+    }
+
+    // MARK: - What can come between
 
     func testAPurchaseAParentApprovesComesByItself() throws {
         store.askToBuyEnabled = true
@@ -110,7 +269,7 @@ final class StoreUITests: XCTestCase {
         store.askToBuyEnabled = true
         launchAnew()
         openProPage()
-        XCTAssertTrue(buyButton.waitForExistence(timeout: 10))
+        choose("lifetime", button: "Buy Once for $29.99")
         buyButton.tap()
         XCTAssertTrue(element(containing: "Waiting for approval").waitForExistence(timeout: 10))
         _ = try purchaseThatWaits()
@@ -129,21 +288,6 @@ final class StoreUITests: XCTestCase {
             Thread.sleep(forTimeInterval: 0.25)
         }
         return try XCTUnwrap(nil, "nobody was asked")
-    }
-
-    func testWhatIsGivenBackIsNotHadAnyMore() async throws {
-        try await store.buyProduct(identifier: Self.product)
-        launchAnew()
-        openProPage()
-        XCTAssertTrue(thanks.waitForExistence(timeout: 10), "a purchase made elsewhere is not found")
-
-        let bought = try XCTUnwrap(store.allTransactions().first)
-        try store.refundTransaction(identifier: bought.identifier)
-        XCTAssertTrue(buyButton.waitForExistence(timeout: 15), "given back, and still had")
-
-        // And whoever has thought better of that has it again at once.
-        buyButton.tap()
-        XCTAssertTrue(thanks.waitForExistence(timeout: 10), "bought again, and not had")
     }
 
     func testChangingOnesMindSaysNothing() async throws {
@@ -176,6 +320,7 @@ final class StoreUITests: XCTestCase {
         XCTAssertTrue(restore.waitForExistence(timeout: 10))
         restore.tap()
         XCTAssertTrue(
-            element(containing: "The App Store has no purchase of OpenScreens Pro").waitForExistence(timeout: 15))
+            element(containing: "The App Store has no OpenScreens Pro for this Apple Account")
+                .waitForExistence(timeout: 15))
     }
 }

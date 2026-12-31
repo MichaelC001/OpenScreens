@@ -202,6 +202,12 @@ public final class AppSettings {
         didSet { defaults.set(hadProWhenLastAsked, forKey: Key.hadPro) }
     }
 
+    /// Until when that goes, for somebody who subscribes. Nil for whoever has
+    /// bought it for good. Resetting the settings leaves it.
+    public var proIsPaidUntil: Date? {
+        didSet { defaults.set(proIsPaidUntil, forKey: Key.proIsPaidUntil) }
+    }
+
     /// When the person asked somebody else to agree to the purchase, as in a
     /// family, until there is an answer. Resetting the settings leaves it.
     public var askedForProApproval: Date? {
@@ -265,6 +271,7 @@ public final class AppSettings {
         highPerformanceAllowance = Self.readCodable(defaults, Key.highPerformanceAllowance) ?? HighPerformanceAllowance()
         proPrompt = Self.readCodable(defaults, Key.proPrompt) ?? ProPrompt()
         hadProWhenLastAsked = defaults.bool(forKey: Key.hadPro)
+        proIsPaidUntil = defaults.object(forKey: Key.proIsPaidUntil) as? Date
         askedForProApproval = defaults.object(forKey: Key.askedForProApproval) as? Date
         computersWithoutHighPerformance = Self.readCodable(defaults, Key.computersWithoutHighPerformance) ?? []
         computersWithOwnSession = Self.readCodable(defaults, Key.computersWithOwnSession) ?? []
@@ -353,6 +360,8 @@ public final class AppSettings {
         static let proPrompt = "proPrompt"
         /// Left out of `all`: see ``AppSettings/hadProWhenLastAsked``.
         static let hadPro = "hadProWhenLastAsked"
+        /// Left out of `all`: see ``AppSettings/proIsPaidUntil``.
+        static let proIsPaidUntil = "proIsPaidUntil"
         /// Left out of `all`: see ``AppSettings/askedForProApproval``.
         static let askedForProApproval = "askedForProApproval"
         static let computersWithoutHighPerformance = "computersWithoutHighPerformance"

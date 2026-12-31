@@ -1,0 +1,20 @@
+{
+  "images" : [
+    {
+      "filename" : "pad.jpg",
+      "idiom" : "universal"
+    },
+    {
+      "filename" : "pad-zh.jpg",
+      "idiom" : "universal",
+      "locale" : "zh-Hans"
+    }
+  ],
+  "info" : {
+    "author" : "xcode",
+    "version" : 1
+  },
+  "properties" : {
+    "localizable" : true
+  }
+}

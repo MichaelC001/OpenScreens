@@ -8,7 +8,7 @@ import SwiftUI
 /// Where OpenScreens Pro is sold, as far as ``ProModel`` has to know it: the
 /// App Store, or a stand-in in tests.
 protocol ProStore: AnyObject {
-    /// Whether the person has Pro. Answered from what the device knows, with
+    /// What the person has of Pro. Answered from what the device knows, with
     /// or without a network, and without asking the person anything.
     ///
     /// - Returns: Nil when the store has nothing to say either way. What it
@@ -18,14 +18,19 @@ protocol ProStore: AnyObject {
 
     /// Says each time ``ownership()`` may have another answer for a reason that
     /// is not in this app's hands: bought on another device, approved by a
-    /// parent, given back for a refund.
+    /// parent, renewed or not, given back for a refund.
     func changes() -> AsyncStream<Void>
 
-    /// What Pro costs, written the way the person's store writes it.
-    func price() async throws -> String
+    /// What each plan costs, written the way the person's store writes it.
+    func prices() async throws -> ProPrices
 
-    /// Has the store ask the person whether to buy it.
-    func buy(in window: ProStoreWindow) async throws -> ProPurchase
+    /// Has the store ask the person whether to buy Pro, as this plan.
+    func buy(_ plan: ProPlan, in window: ProStoreWindow) async throws -> ProPurchase
+
+    /// What becomes of the person's subscription, for whoever has one or
+    /// could not pay for theirs. Nil when the store has none on record, or
+    /// does not say.
+    func renewal() async -> ProRenewal?
 
     /// Asks the store again what the person has bought, which may have them
     /// sign in. Whether Pro was among it is ``ownership()``'s to say.
@@ -37,12 +42,7 @@ protocol ProStore: AnyObject {
 /// What a store has on record of the person and Pro.
 enum ProOwnership: Equatable, Sendable {
     case none
-    case bought
-    /// Bought where nobody pays: in a beta from TestFlight, or in a test. It
-    /// is good there and nowhere else, so it is not kept for later. The app
-    /// from the App Store may be installed over the beta, finds what the beta
-    /// kept, and its App Store knows nothing of the purchase.
-    case boughtInTesting
+    case bought(ProHolding)
 }
 
 /// How an attempt to buy ended, when nothing went wrong.
@@ -112,6 +112,7 @@ enum ProStores {
     static func forgetOtherLaunches(in settings: AppSettings) {
         guard ProcessInfo.processInfo.environment["OPENSCREENS_PRO"] != nil else { return }
         settings.hadProWhenLastAsked = false
+        settings.proIsPaidUntil = nil
         settings.askedForProApproval = nil
     }
     #endif
@@ -129,7 +130,12 @@ nonisolated struct BooksThatNeverAnswer: PurchaseBooks {
 /// sells Pro, its buttons and what comes of them, without the App Store.
 ///
 ///     OPENSCREENS_PRO=free       not bought, and buying it works
-///     OPENSCREENS_PRO=pro        bought
+///     OPENSCREENS_PRO=pro        bought for good
+///     OPENSCREENS_PRO=yearly     paid for by the year, and renewed
+///     OPENSCREENS_PRO=trial      the same, in the days that are free
+///     OPENSCREENS_PRO=cancelled  the same, cancelled and not over yet
+///     OPENSCREENS_PRO=unpaid     over, for the payment did not go through
+///     OPENSCREENS_PRO=tried      not bought, and the free days were had before
 ///     OPENSCREENS_PRO=declining  the person thinks better of it when asked
 ///     OPENSCREENS_PRO=waiting    buying it needs somebody else's approval
 ///     OPENSCREENS_PRO=failing    buying it goes wrong
@@ -141,10 +147,10 @@ nonisolated struct BooksThatNeverAnswer: PurchaseBooks {
 ///                                test server has it
 ///
 /// With `OPENSCREENS_PRO=appstore` it is not this one but StoreKit's own,
-/// which `StoreUITests` gives a price and purchases.
+/// which `StoreUITests` gives prices and purchases.
 final class StandInProStore: ProStore {
     enum Behaviour: String {
-        case free, pro, declining, waiting, failing, offline, lost
+        case free, pro, yearly, trial, cancelled, unpaid, tried, declining, waiting, failing, offline, lost
     }
 
     struct Failure: LocalizedError {
@@ -173,19 +179,57 @@ final class StandInProStore: ProStore {
     }
 
     var behaviour: Behaviour
-    var isOwned: Bool
+    /// What was bought, and what becomes of it.
+    var holding: ProHolding?
+    var next: ProRenewal?
     /// Whether what is bought here is as good as bought in TestFlight.
     var isForTesting = false
-    var priceText = "$14.99"
+    /// The days a year has for free first, for somebody who has not had them.
+    var freeDays: Int? = 14
     /// How long its sheet is up: a glance, for a picture of the page while
     /// it waits.
     var timeToBuy = Duration.milliseconds(300)
-    private(set) var purchaseCount = 0
+    private(set) var purchases: [ProPlan] = []
     private var listeners: [AsyncStream<Void>.Continuation] = []
 
     init(_ behaviour: Behaviour) {
         self.behaviour = behaviour
-        isOwned = behaviour == .pro
+        switch behaviour {
+        case .pro:
+            take(.lifetime)
+        case .yearly, .cancelled:
+            freeDays = nil
+            take(.yearly)
+            if behaviour == .cancelled { next?.next = .ends }
+        case .trial:
+            take(.yearly)
+        case .unpaid:
+            freeDays = nil
+            next = ProRenewal(next: .isUnpaid, plan: .yearly)
+        case .tried:
+            freeDays = nil
+        case .free, .declining, .waiting, .failing, .offline, .lost:
+            break
+        }
+    }
+
+    var isOwned: Bool {
+        get { holding != nil }
+        set { if newValue { take(.lifetime) } else { holding = nil } }
+    }
+
+    /// Has it from now on, as this plan.
+    private func take(_ plan: ProPlan) {
+        let days = plan == .yearly ? freeDays ?? 365 : 30
+        let until = plan.isSubscription ? Date.now.addingTimeInterval(Double(days) * 24 * 60 * 60) : nil
+        holding = ProHolding(plan: plan, until: until, isForTesting: isForTesting)
+        guard plan.isSubscription else {
+            // One that runs goes on: a purchase for good does not cancel it.
+            return
+        }
+        next = ProRenewal(
+            next: .renews, date: until, amount: price(of: plan).text, plan: plan,
+            isTrial: plan == .yearly && freeDays != nil)
     }
 
     /// The purchase came about, or went, without this app doing anything.
@@ -194,8 +238,16 @@ final class StandInProStore: ProStore {
         for listener in listeners { listener.yield() }
     }
 
+    func changeOwnership(to holding: ProHolding?) {
+        self.holding = holding
+        for listener in listeners { listener.yield() }
+    }
+
     func ownership() async -> ProOwnership? {
-        isOwned ? (isForTesting ? .boughtInTesting : .bought) : ProOwnership.none
+        guard var holding else { return ProOwnership.none }
+        if let until = holding.until, until <= .now { return ProOwnership.none }
+        holding.isForTesting = isForTesting
+        return .bought(holding)
     }
 
     func changes() -> AsyncStream<Void> {
@@ -204,23 +256,38 @@ final class StandInProStore: ProStore {
         return stream
     }
 
-    func price() async throws -> String {
-        if behaviour == .offline { throw ProStoreError.notReached }
-        return priceText
+    /// The prices of the App Store in the United States.
+    func price(of plan: ProPlan) -> ProPrice {
+        let format = Decimal.FormatStyle.Currency(code: "USD", locale: Locale(identifier: "en_US"))
+        let amount: Decimal = switch plan {
+        case .monthly: Decimal(299) / 100
+        case .yearly: Decimal(1499) / 100
+        case .lifetime: Decimal(2999) / 100
+        }
+        return ProPrice(
+            plan: plan, amount: amount, text: amount.formatted(format), format: format,
+            freeDays: plan == .yearly ? freeDays : nil)
     }
 
-    func buy(in window: ProStoreWindow) async throws -> ProPurchase {
-        purchaseCount += 1
+    func prices() async throws -> ProPrices {
+        if behaviour == .offline { throw ProStoreError.notReached }
+        return ProPrices(ProPlan.allCases.map(price(of:)))
+    }
+
+    func buy(_ plan: ProPlan, in window: ProStoreWindow) async throws -> ProPurchase {
+        purchases.append(plan)
         try await Task.sleep(for: timeToBuy)
         switch behaviour {
         case .declining: return .cancelled
         case .waiting: return .waitingForApproval
         case .failing, .offline: throw Failure()
-        case .free, .pro, .lost:
-            isOwned = true
+        case .free, .pro, .yearly, .trial, .cancelled, .unpaid, .tried, .lost:
+            take(plan)
             return .bought
         }
     }
+
+    func renewal() async -> ProRenewal? { next }
 
     func restore() async throws {
         try await Task.sleep(for: .milliseconds(300))

@@ -32,8 +32,8 @@ enum ProOccasion: Hashable, Identifiable {
     }
 }
 
-/// Where OpenScreens Pro is bought. What there is with it and without it is
-/// in one table, what it costs is on the button, and all of that is on one
+/// Where OpenScreens Pro is bought, and where whoever has it sees what they
+/// have. What it is, what each plan costs and what is charged when are on one
 /// screen. Whoever wants to know more finds it further down.
 ///
 /// Reached from Settings, from the library and from a session. How often it
@@ -46,6 +46,10 @@ struct ProPage: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.verticalSizeClass) private var heightClass
+    /// The one most people are best off with, until they choose another.
+    @State private var chosen = ProPlan.yearly
+    /// How much of the page is in view above what it costs.
+    @State private var room: CGFloat = 450
 
     private var pro: ProModel { model.pro }
     private var isOwned: Bool { pro.standing == .pro }
@@ -72,6 +76,12 @@ struct ProPage: View {
                     .padding(.bottom, 24)
                     .frame(maxWidth: .infinity)
                     .id(Place.top)
+            }
+            // Told of at once, and when what is under the page grows.
+            .onGeometryChange(for: CGFloat.self) { page in
+                page.size.height.rounded()
+            } action: { height in
+                room = height
             }
             // It can be bought from anywhere on the page, and what came of it
             // is said at the top.
@@ -102,7 +112,10 @@ struct ProPage: View {
             pro.pageWasSeen()
         }
         .task { await pro.loadOffer() }
-        .task { await pro.refresh() }
+        .task {
+            await pro.refresh()
+            await pro.loadRenewal()
+        }
         // What comes of a tap on a button is said above it, where whoever
         // has the page read aloud is not.
         .onChange(of: outcome) { _, outcome in
@@ -112,7 +125,7 @@ struct ProPage: View {
     }
 
     private var offer: some View {
-        ProOffer(occasion: occasion, onClose: onClose)
+        ProOffer(occasion: occasion, chosen: $chosen, onClose: onClose)
     }
 
     /// Whatever the page has just there goes out of sight little by little.
@@ -137,18 +150,23 @@ struct ProPage: View {
     @ViewBuilder
     private var content: some View {
         VStack(spacing: 18) {
+            // Theirs, and lost for want of a payment. That is seen to before
+            // anything is bought again.
+            if !isOwned, pro.renewal?.next == .isUnpaid { ProMembership() }
             if isUsedUp {
                 usedUp
             } else {
                 picture
             }
-            if !isOwned {
+            if isOwned {
+                ProMembership()
+            } else {
                 if !keepsOfferInView { offer }
-                if !isUsedUp { minutesLeft }
-                ProTable()
+                ProTable(left: model.highPerformance.minutesToUse)
+                if let freeDays { ProFreeDays(price: freeDays) }
             }
             purpose
-            if !isOwned { questions }
+            if isOwned { ProLinks() } else { questions }
         }
     }
 
@@ -161,17 +179,33 @@ struct ProPage: View {
 
     private var headline: LocalizedStringKey {
         // Broken where it reads best: left alone, it puts a word or two on
-        // a line of their own.
-        guard !isOwned, occasion == .afterSession else { return "High Performance,\nfor as long as you like" }
+        // a line of their own. A phone on its side has the width for all of
+        // it, and not the height.
+        guard !isOwned, occasion == .afterSession else {
+            return heightClass == .compact
+                ? "High Performance, for as long as you like" : "High Performance,\nfor as long as you like"
+        }
         return model.highPerformance.minutesToUse > 0
             ? "That was High Performance.\nKeep it on without a limit."
             : "High Performance is used up.\nKeep it on without a limit."
     }
 
+    /// The year that is chosen, where it begins with free days.
+    private var freeDays: ProPrice? {
+        guard let price = pro.prices?.price(chosen: chosen), price.freeDays != nil else { return nil }
+        return price
+    }
+
+    /// The picture says as much, where there is no room for both.
+    private var showsFeatures: Bool {
+        !isOwned && (room > 400 || typeSize.isAccessibilitySize || heightClass == .compact)
+    }
+
     private var picture: some View {
         VStack(spacing: 16) {
             if heightClass != .compact, !typeSize.isAccessibilitySize {
-                ProPicture()
+                // With what it says in view under it.
+                ProPicture(height: isOwned ? .infinity : room - (showsFeatures ? 196 : 140))
             }
             VStack(spacing: 10) {
                 if isOwned {
@@ -185,19 +219,23 @@ struct ProPage: View {
             .multilineTextAlignment(.center)
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(.isHeader)
-            features
+            if showsFeatures { features }
         }
         .foregroundStyle(.white)
         .frame(maxWidth: .infinity)
         .padding(.horizontal, 14)
-        .padding(.top, 22)
-        .padding(.bottom, 18)
+        .padding(.top, heightClass == .compact ? 14 : 20)
+        .padding(.bottom, heightClass == .compact ? 12 : 16)
         .background {
+            // The colours of the app's icon.
             LinearGradient(
-                colors: [Color(red: 0.19, green: 0.41, blue: 0.94), Color(red: 0.19, green: 0.14, blue: 0.56)],
-                startPoint: .topLeading, endPoint: .bottomTrailing)
+                colors: [
+                    Color(red: 0.33, green: 0.64, blue: 1), Color(red: 0.22, green: 0.40, blue: 0.95),
+                    Color(red: 0.17, green: 0.23, blue: 0.80),
+                ],
+                startPoint: .top, endPoint: .bottom)
         }
-        .clipShape(.rect(cornerRadius: 26, style: .continuous))
+        .clipShape(.rect(cornerRadius: 28, style: .continuous))
     }
 
     /// What High Performance is, in a word each. Beside one another, and one
@@ -254,24 +292,6 @@ struct ProPage: View {
         .fixedSize(horizontal: false, vertical: true)
     }
 
-    /// Whoever has some left is not to think that they have to buy.
-    private var minutesLeft: some View {
-        let left = model.highPerformance.minutesToUse
-        return VStack(spacing: 6) {
-            // A full bar says nothing, and looks like a line across the page.
-            if left < Self.freeMinutes {
-                ProgressView(value: Double(left), total: Double(Self.freeMinutes))
-                    .tint(.yellow)
-                    .accessibilityHidden(true)
-            }
-            Text("\(left) of today's \(Self.freeMinutes) free minutes left")
-                .font(.footnote)
-                .multilineTextAlignment(.center)
-                .foregroundStyle(.secondary)
-        }
-        .padding(.horizontal, 6)
-    }
-
     // MARK: - Further down
 
     private var purpose: some View {
@@ -304,10 +324,15 @@ struct ProPage: View {
                 Text("Only High Performance on your screen counts, and in the Picture in Picture window.")
             }
             Divider()
-            Question("What do I buy?") {
-                Text("OpenScreens Pro, once: this app's own live video of your Mac's screen without a daily limit, on every iPhone and iPad you use with the same Apple Account. Later versions of the app are included.")
+            Question("What do I pay for?") {
+                Text("OpenScreens Pro: this app's own live video of your Mac's screen without a daily limit, on every iPhone and iPad you use with the same Apple Account. It is the same with each plan. Later versions of the app are included.")
                 Text("HDR is off until you turn it on, in the Mac's settings under Picture.")
                 Text("What you buy is a licence to use it, under the [Apple Media Services Terms](https://www.apple.com/legal/internet-services/itunes/). The purchase is recorded with RevenueCat, which keeps count of sales for the developer. The privacy policy says what is in the record.")
+            }
+            Divider()
+            Question("How do I cancel?") {
+                Text("On this page, under Manage or Cancel, or in the Settings app under your name, Subscriptions. You keep Pro until the end of what you have paid for.")
+                Text("Monthly and Yearly are charged to your Apple Account and renew by themselves, unless you cancel at least a day before the end. If you cancel during the free days, nothing is charged. Lifetime is paid once.")
             }
         }
         .padding(.horizontal, 16)
@@ -349,7 +374,16 @@ private struct Question<Answer: View>: View {
 
 /// What there is without Pro and with it, side by side. One line differs.
 private struct ProTable: View {
+    /// The minutes there are today without Pro. Whoever has some left is not
+    /// to think that they have to buy.
+    let left: Int
+
     @Environment(\.dynamicTypeSize) private var typeSize
+
+    /// Nothing before any of them is used: that is what the table says.
+    private var leftToday: String? {
+        left < ProPage.freeMinutes ? String(localized: "\(left) min left today") : nil
+    }
 
     var body: some View {
         Group {
@@ -388,8 +422,14 @@ private struct ProTable: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .gridColumnAlignment(.leading)
-                Text("\(ProPage.freeMinutes) min a day")
-                    .foregroundStyle(.secondary)
+                VStack(spacing: 1) {
+                    Text("\(ProPage.freeMinutes) min a day")
+                    if let leftToday {
+                        Text(leftToday)
+                            .font(.caption)
+                    }
+                }
+                .foregroundStyle(.secondary)
                 Text("No limit")
                     .fontWeight(.semibold)
                     .foregroundStyle(.tint)
@@ -397,6 +437,7 @@ private struct ProTable: View {
             .font(.subheadline)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("High Performance, on Macs with Apple silicon: \(ProPage.freeMinutes) minutes a day, and no limit with Pro")
+            .accessibilityValue(leftToday ?? "")
             both("Standard, unlimited")
             both("Windows and Linux")
             both("Files, SSH, Tailscale")
@@ -428,6 +469,7 @@ private struct ProTable: View {
     private var inWords: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("Free: High Performance for \(ProPage.freeMinutes) minutes a day, on Macs with Apple silicon, and everything else without a limit.")
+            if let leftToday { Text(leftToday) }
             Text("Pro: High Performance without a limit.")
                 .fontWeight(.semibold)
         }
@@ -435,124 +477,72 @@ private struct ProTable: View {
     }
 }
 
-// MARK: - What it costs
+// MARK: - The free days
 
-extension Color {
-    /// Under white letters that have to be read, a price among them. The
-    /// usual blue is too light for that in the dark.
-    static let proButton = Color(red: 0.04, green: 0.42, blue: 0.94)
-}
+/// What happens on which day for whoever tries Pro: nobody has to remember
+/// it, or to wonder when they are charged.
+private struct ProFreeDays: View {
+    let price: ProPrice
 
-/// The button that buys Pro, with its price on it, and what goes with it.
-private struct ProOffer: View {
-    let occasion: ProOccasion
-    let onClose: (() -> Void)?
+    private var days: Int { price.freeDays ?? 0 }
 
-    @Environment(AppModel.self) private var model
-    @Environment(\.purchase) private var purchase
-
-    private var pro: ProModel { model.pro }
-
-    static let waiting = String(
-        localized: "Waiting for approval. Pro comes on by itself once the purchase is approved.")
+    private func day(_ days: Int) -> String {
+        (Calendar.current.date(byAdding: .day, value: days, to: .now) ?? .now)
+            .formatted(.dateTime.day().month(.wide))
+    }
 
     var body: some View {
-        VStack(spacing: 8) {
-            // Above the buttons it is about, and on screen with them.
-            if pro.isWaitingForApproval {
-                notice(Self.waiting, "clock", .secondary)
+        VStack(alignment: .leading, spacing: 0) {
+            Text("How the free days work")
+                .font(.subheadline.weight(.semibold))
+                .padding(.bottom, 12)
+                .accessibilityAddTraits(.isHeader)
+            step("bolt.fill", String(localized: "Today"), String(localized: "Pro is on, and nothing is charged."))
+            if days > ProReminder.daysBefore {
+                step(
+                    "bell.fill", day(days - ProReminder.daysBefore),
+                    String(localized: "We remind you, if you turn that on."))
             }
-            if let message = pro.message {
-                notice(message, "exclamationmark.triangle.fill", .orange)
-            }
-            switch pro.offer {
-            case .loading:
-                ProgressView()
-                    .frame(maxWidth: .infinity, minHeight: 50)
-            case .available(let price):
-                Button {
-                    Task { await pro.buy(in: ProStoreWindow(purchase: purchase)) }
-                } label: {
-                    Group {
-                        if pro.isBusy {
-                            ProgressView()
-                        } else {
-                            Text("Buy Once for \(price)")
-                                .font(.headline)
-                        }
-                    }
-                    .frame(maxWidth: .infinity, minHeight: 28)
-                }
-                .glassProminentButtonStyle()
-                .controlSize(.large)
-                .tint(.proButton)
-                // Not while an approval is waited for: nobody says so when it
-                // is refused, and then there would be no asking again.
-                .disabled(pro.isBusy)
-                Text("No subscription. For all your iPhones and iPads.")
-                    .font(.footnote)
-                    .multilineTextAlignment(.center)
-                    .fixedSize(horizontal: false, vertical: true)
-            case .unavailable(let reason):
-                Text(reason)
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
-                Button("Try Again") {
-                    Task { await pro.loadOffer() }
-                }
-                .glassButtonStyle()
-            }
-            if let onClose, let no {
-                Button(no, action: onClose)
-                    .font(.body.weight(.medium))
-                    .buttonStyle(.borderless)
-                    .padding(.vertical, 4)
-            }
-            links
+            step(
+                "creditcard.fill", String(localized: "\(day(days)): \(price.text) for a year", comment: "A day, and what is charged on it"),
+                String(localized: "Unless you have cancelled by then. It renews every year until you do."), isLast: true)
         }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 4)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(16)
+        .background(Color(.secondarySystemBackground), in: .rect(cornerRadius: 20, style: .continuous))
     }
 
-    /// The way to say no, wherever the page came to the person and not the
-    /// person to the page.
-    private var no: LocalizedStringKey? {
-        switch occasion {
-        case .visit: nil
-        case .afterSession: "Not Now"
-        case .usedUp(let goesOn): goesOn ? "Continue in Standard" : "Not Now"
-        }
-    }
-
-    private var links: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: 18) { linkButtons }
-            VStack(spacing: 10) { linkButtons }
-        }
-        .font(.caption)
-        .foregroundStyle(.secondary)
-        .tint(.secondary)
-    }
-
-    @ViewBuilder
-    private var linkButtons: some View {
-        Button("Restore Purchases") {
-            Task { await pro.restore() }
-        }
-        .buttonStyle(.borderless)
-        .disabled(pro.isBusy)
-        Link("Privacy Policy", destination: AppLinks.privacyPolicy)
-        Link("Terms of Use", destination: AppLinks.termsOfUse)
-    }
-
-    private func notice(_ text: String, _ systemImage: String, _ tint: Color) -> some View {
-        Label {
-            Text(text)
-        } icon: {
+    private func step(
+        _ systemImage: String, _ day: String, _ text: String, isLast: Bool = false
+    ) -> some View {
+        HStack(alignment: .top, spacing: 12) {
             Image(systemName: systemImage)
-                .foregroundStyle(tint)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.white)
+                .frame(width: 26, height: 26)
+                .background(Color.proButton, in: .circle)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(day)
+                    .font(.subheadline.weight(isLast ? .bold : .medium))
+                Text(text)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.top, 3)
+            .padding(.bottom, isLast ? 0 : 14)
         }
-        .font(.footnote)
+        .background(alignment: .topLeading) {
+            if !isLast {
+                Rectangle()
+                    .fill(Color.proButton.opacity(0.35))
+                    .frame(width: 2)
+                    .padding(.leading, 12)
+                    .padding(.top, 26)
+            }
+        }
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -561,6 +551,18 @@ private struct ProOffer: View {
 /// The way to ``ProPage`` from Settings, in an app that sells Pro.
 struct ProSection: View {
     @Environment(AppModel.self) private var model
+
+    private var pro: ProModel { model.pro }
+
+    /// What there is with Pro, or what the person has of it.
+    private var detail: String {
+        if let renewal = pro.renewal, renewal.next == .isUnpaid, pro.holding?.plan != .lifetime { return renewal.text }
+        guard pro.standing == .pro else { return String(localized: "High Performance without a daily limit.") }
+        guard pro.holding?.plan.isSubscription == true, let renewal = pro.renewal else {
+            return String(localized: "You have it. Thank you!")
+        }
+        return renewal.text
+    }
 
     var body: some View {
         Section {
@@ -572,8 +574,7 @@ struct ProSection: View {
                 Label {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("OpenScreens Pro")
-                        Text(model.pro.standing == .pro
-                            ? "You have it. Thank you!" : "High Performance without a daily limit.")
+                        Text(detail)
                             .font(.callout)
                             .foregroundStyle(.secondary)
                     }
@@ -581,6 +582,10 @@ struct ProSection: View {
                     Image(systemName: "bolt.fill")
                 }
             }
+        }
+        .task {
+            await pro.prepareOffer()
+            await pro.loadRenewal()
         }
     }
 }
@@ -615,10 +620,10 @@ struct ProSheet: View {
                     }
                 }
         }
-        // Half a screen is enough for whoever was in the middle of something,
-        // and leaves them their session in view. Not through the page, where
-        // it would be read over whatever is on that Mac's screen.
-        .presentationDetents(isUsedUp ? [.medium, .large] : [.large])
+        // Two thirds of a screen are enough for whoever was in the middle of
+        // something, and leave them their session in view. Not through the
+        // page, where it would be read over whatever is on that Mac's screen.
+        .presentationDetents(isUsedUp ? [.fraction(0.66), .large] : [.large])
         .presentationBackground(Color(.systemBackground))
         .presentationSizing(ProSizing())
         .task(id: model.pro.standing) {

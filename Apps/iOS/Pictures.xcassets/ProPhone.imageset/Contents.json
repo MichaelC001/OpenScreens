@@ -1,0 +1,20 @@
+{
+  "images" : [
+    {
+      "filename" : "phone.jpg",
+      "idiom" : "universal"
+    },
+    {
+      "filename" : "phone-zh.jpg",
+      "idiom" : "universal",
+      "locale" : "zh-Hans"
+    }
+  ],
+  "info" : {
+    "author" : "xcode",
+    "version" : 1
+  },
+  "properties" : {
+    "localizable" : true
+  }
+}

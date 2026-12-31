@@ -257,13 +257,14 @@ public final class HighPerformanceMeter {
 
     /// Whether that page may open by itself, now that the person closes a
     /// session: one that shows High Performance or would if there were any
-    /// left, on a day of which at least half is used. Whoever has said no
+    /// left, on a day on which they saw enough of it. Whoever has said no
     /// over the session, or has been to the page from it, has answered: see
     /// ``ProPrompt``. Whoever was looking elsewhere until the notice went
     /// away by itself has not.
     func opensPage(after session: any HighPerformanceUser) -> Bool {
         (session.showsHighPerformance || session.goesOnWithoutHighPerformance)
-            && settings.highPerformanceAllowance.isHalfUsed(at: now()) && pro.mayOpenByItself(at: now())
+            && settings.proPrompt.isReason(settings.highPerformanceAllowance, at: now())
+            && pro.mayOpenByItself(at: now())
     }
 
     /// Whether to say that a session goes on without High Performance: each
