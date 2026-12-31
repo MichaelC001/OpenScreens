@@ -44,6 +44,12 @@ Notable changes to OpenScreens. Versions follow
 - **What you have open stays open.** On an iPhone or iPad, a text half
   written in Type Text and files being copied in Browse Files were gone when
   the session had to connect again.
+- **Everything in reach on an iPhone.** On most iPhones the red X that ends a
+  session was past the end of its controls, which now stand closer together.
+  The keyboard covered Cancel and Connect while you signed in to a computer,
+  and the card is now above it.
+- **Cancel at the lock is an answer.** With the app locked behind Face ID,
+  Touch ID or a passcode, Cancel brought the same question straight back.
 - **Said once.** In the shortcuts menu for Windows and Linux, Ctrl+Alt+Del
   and Print Screen were written twice, as the name and as the keys.
 
