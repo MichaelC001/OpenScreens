@@ -101,6 +101,8 @@ for Linux have no limit.
   Everyone can read what is written there, so leave out passwords and
   addresses.
 - **A question or an idea:** [Discussions](https://github.com/burakgon/OpenScreens/discussions).
+- **Not in public, or without a GitHub account:** write to
+  [contact@bgnresearch.com](mailto:contact@bgnresearch.com).
 - **In the TestFlight beta:** take a screenshot in the app and share it as
   feedback, or choose **Send Beta Feedback** in TestFlight. Only the developer
   and Apple get to see it.

@@ -212,8 +212,10 @@ that says who it was.
 ## Questions, and changes to this page
 
 Ask in the [Discussions](https://github.com/burakgon/OpenScreens/discussions),
-or, if others are not to read it,
-[privately](https://github.com/burakgon/OpenScreens/security/advisories/new).
+or, if others are not to read it, by email at
+[contact@bgnresearch.com](mailto:contact@bgnresearch.com) or
+[privately on GitHub](https://github.com/burakgon/OpenScreens/security/advisories/new).
+What you write is used to answer you, and for nothing else.
 What was changed here, and when, is in
 [the history of this page](https://github.com/burakgon/OpenScreens/commits/main/PRIVACY.md).
 You need not take its word for any of this: OpenScreens is open source, and
