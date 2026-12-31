@@ -5,7 +5,7 @@
 // your own team to build for a device or to archive.
 
 MARKETING_VERSION = 1.11.0
-CURRENT_PROJECT_VERSION = 25
+CURRENT_PROJECT_VERSION = 26
 
 OPENSCREENS_BUNDLE_ID = com.burakgon.openscreens
 OPENSCREENS_APP_GROUP = group.$(OPENSCREENS_BUNDLE_ID)
