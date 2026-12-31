@@ -179,18 +179,18 @@ review:
   # Pro being bought and High Performance coming back, and the page that opens
   # once a session is closed. It is attached in App Store Connect by hand.
   notes: |-
-    OpenScreens is a remote desktop client: it shows and controls the screen of a computer the user owns. It is for people who want to reach their own computer from an iPhone or iPad. There is no account and no server of ours. It is the same in every region. This is the original of the open source project https://github.com/burakgon/OpenScreens
+    OpenScreens is a remote desktop client, for people who want to see and control the screen of their own computer from an iPhone or iPad. There is no account and no server of ours. It is the same in every region. This is the original of the open source project https://github.com/burakgon/OpenScreens
 
     NO COMPUTER IS NEEDED, EXCEPT FOR HIGH PERFORMANCE
     On the empty library tap "Try the Demo Computer" (also in Settings, the gear). The app draws it and connects to nothing. Its icons open Notes, Sketch (touch and hold, then drag), Music and a voice Recorder.
-    The controls are a bar of icons at the top. They soon shrink to a small handle: tap it to bring them back. The red X at the end of the bar ends the session. To type, open Notes, tap in it, then tap the keyboard icon, the first in the bar.
-    Not in the demo: High Performance and curtain mode (they need a Mac), shared folders (a Windows PC), files and tunnels (an SSH server), Tailscale devices (the user's own).
+    The controls are a bar of icons at the top. It soon shrinks to a small handle: tap that to bring it back. The red X at its end ends the session. To type, open Notes, tap in it, then tap the keyboard icon, the first in the bar.
+    Not in the demo: High Performance and curtain mode (they need a Mac), shared folders (a Windows PC), files and tunnels (an SSH server), Tailscale devices (the user's own). A video of High Performance is available on request.
 
     WITH A REAL COMPUTER
     Mac: turn on System Settings > General > Sharing > Screen Sharing. In OpenScreens tap +, type the Mac's address, tap Add and tap the Mac, or pick it in Nearby (on iPhone tap < at the top left first). Sign in with the Mac's user name and password. Windows Pro, Enterprise or Education: turn on Settings > System > Remote Desktop, then the same with Kind set to Windows PC.
 
     IN-APP PURCHASES
-    One thing, OpenScreens Pro, paid for in one of three ways in Settings > OpenScreens Pro: Pro Monthly and Pro Yearly (auto-renewable, one group; a year begins with 14 free days for new subscribers) and Pro Lifetime (non-consumable). What is charged and when is said there, with Restore Purchases, Privacy Policy and Terms of Use. Once Pro is owned, Manage or Cancel is there.
+    One thing, OpenScreens Pro, paid for in one of three ways in Settings > OpenScreens Pro: Pro Monthly and Pro Yearly (auto-renewable, one group; a year begins with 14 free days for new subscribers) and Pro Lifetime (non-consumable). The page says what is charged and when, and has Restore Purchases, Privacy Policy, Terms of Use, and for owners Manage or Cancel. Without accounts, there is no demo account with an expired subscription.
     High Performance is the app's own receiver for the live video a Mac sends (Apple silicon, macOS 14 or later), not a function of iOS or a service of Apple's. Without Pro it runs for 20 minutes a day, then the session goes on in Standard. Everything else is free.
     To see it work without a Mac: tap +, type any address, tap Add. The library now says "High Performance is free for 20 min a day". With Pro, that line is gone.
 
@@ -203,13 +203,13 @@ review:
     - Microphone: off by default. Only if turned on for a Windows PC, so that programs there can record it, or for the demo: three dots > Connection Settings > Sound > Use This Device's Microphone > Apply, then Recorder > Record.
     - Photos, add only: three dots > Take Screenshot > Save Image.
     - Face ID: only if the user locks the app (Settings > Privacy & Backup).
-    - Notifications: only for "Remind me 2 days before", if turned on in the free days of a subscription.
+    - Notifications: only if "Remind me 2 days before" is turned on in the free days of a subscription.
 
     SERVICES AND DATA
     iCloud keeps the user's library. Tailscale is asked only if the user enters a key of theirs. RevenueCat is sent the App Store's signed transaction after a purchase, and nothing before. No advertising or tracking. Encrypted connections use standard, published algorithms (TLS, SSH, SRTP, AES).
 
     STORE PICTURES
-    They show the app with real computers, set up with invented data and CC0 photos, and Windows 11 as Microsoft allows: microsoft.com/en-us/legal/intellectualproperty/copyright/permissions
+    They show the app with real computers, invented data and CC0 photos, and Windows 11 as Microsoft allows: microsoft.com/en-us/legal/intellectualproperty/copyright/permissions
     The half-folded iPhone Duo is our drawing, with the app's own screen on it.
 
     The app is a generic mirror of the host device (guideline 4.2.7): it shows the whole screen of the user's own computer. It offers no cloud desktops, store or games.
