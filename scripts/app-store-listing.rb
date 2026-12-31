@@ -50,8 +50,10 @@ def problems
     end
   end
   LISTING["languages"].each { |language, texts| limits.(language, texts, TEXT_LIMITS) }
-  LISTING["purchase"]["languages"].each { |language, texts| limits.("purchase #{language}", texts, PURCHASE_LIMITS) }
-  {"review notes" => review_notes, "purchase note" => LISTING["purchase"]["reviewNote"]}.each do |name, text|
+  LISTING["purchases"].each do |purchase|
+    purchase["languages"].each { |language, texts| limits.("#{purchase["productId"]} #{language}", texts, PURCHASE_LIMITS) }
+  end
+  {"review notes" => review_notes, "purchase note" => LISTING["purchaseNote"]}.each do |name, text|
     found << "#{name}: #{text.bytesize} bytes, of #{NOTES_LIMIT}" if text.bytesize > NOTES_LIMIT
   end
   project = File.read(File.join(ROOT, "Config/Base.xcconfig"))[/^MARKETING_VERSION *= *(\S+)/, 1]
@@ -130,13 +132,21 @@ def changes
   languages.("version", Connect.get("/v1/appStoreVersions/#{version["id"]}/appStoreVersionLocalizations"),
     "/v1/appStoreVersionLocalizations", LISTING["languages"], VERSION_FIELDS)
 
-  product = LISTING["purchase"]["productId"]
-  purchase = Connect.get("/v1/apps/#{app["id"]}/inAppPurchasesV2?filter[productId]=#{product}").first or
-    abort "App Store Connect has no product #{product}."
-  found << Change.new("purchase", "/v2/inAppPurchases/#{purchase["id"]}", purchase,
-    LISTING["purchase"].slice("reviewNote"))
-  languages.("purchase", Connect.get("/v2/inAppPurchases/#{purchase["id"]}/inAppPurchaseLocalizations"),
-    "/v1/inAppPurchaseLocalizations", LISTING["purchase"]["languages"], PURCHASE_LIMITS.keys)
+  # What is paid for once and what renews are two kinds of product there.
+  products = Connect.get("/v1/apps/#{app["id"]}/inAppPurchasesV2?limit=50")
+    .map { |item| [item, "/v2/inAppPurchases", "inAppPurchaseLocalizations"] }
+  Connect.get("/v1/apps/#{app["id"]}/subscriptionGroups?limit=50").each do |group|
+    products += Connect.get("/v1/subscriptionGroups/#{group["id"]}/subscriptions?limit=50")
+      .map { |item| [item, "/v1/subscriptions", "subscriptionLocalizations"] }
+  end
+  LISTING["purchases"].each do |purchase|
+    product = purchase["productId"]
+    item, path, texts = products.find { |candidate, *| candidate["attributes"]["productId"] == product } ||
+      abort("App Store Connect has no product #{product}.")
+    title = product.split(".").last
+    found << Change.new(title, "#{path}/#{item["id"]}", item, {"reviewNote" => LISTING["purchaseNote"]})
+    languages.(title, Connect.get("#{path}/#{item["id"]}/#{texts}"), "/v1/#{texts}", purchase["languages"], PURCHASE_LIMITS.keys)
+  end
 
   review = Connect.get("/v1/appStoreVersions/#{version["id"]}/appStoreReviewDetail") or
     abort "Fill in the contact for App Review on the version's page first."
