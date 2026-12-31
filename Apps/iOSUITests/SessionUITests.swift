@@ -538,6 +538,37 @@ final class SessionUITests: XCTestCase {
         XCTAssertTrue(typedOn, "nothing has the keyboard: \(keyEvents())")
     }
 
+    /// The keyboard comes out by itself for a password, and what the card
+    /// has under the field was behind it.
+    func testSigningInIsDoneAboveTheKeyboard() async throws {
+        let image = try XCTUnwrap(DemoDesktop.image(width: Int(remoteSize.width), height: Int(remoteSize.height)))
+        let locked = RFBTestServer(image: image, configuration: .init(password: "secret"))
+        let port = try await locked.start()
+        defer { locked.stop() }
+        XCUIDevice.shared.orientation = .portrait
+        app.launchEnvironment["OPENSCREENS_CONNECT"] = "vnc://127.0.0.1:\(port)"
+        app.launch()
+
+        let password = app.secureTextFields["Password"].firstMatch
+        XCTAssertTrue(password.waitForExistence(timeout: 20), "nobody asked for the password")
+        let keyboard = app.keyboards.firstMatch
+        guard keyboard.waitForExistence(timeout: 5) else {
+            throw XCTSkip("The Simulator types with the keyboard of the Mac, and shows none.")
+        }
+        // The card is on its way up with it.
+        try await Task.sleep(for: .seconds(1))
+        let connect = app.buttons["Connect"].firstMatch
+        for button in [connect, app.buttons["Cancel"].firstMatch] {
+            XCTAssertTrue(button.isHittable, "the keyboard is over \(button.label)")
+            XCTAssertLessThanOrEqual(button.frame.maxY, keyboard.frame.minY)
+        }
+
+        password.typeText("secret")
+        connect.tap()
+        let connected = await locked.waitForEvents(timeout: .seconds(20)) { $0.contains(.connected) }
+        XCTAssertTrue(connected, "the password did not get there")
+    }
+
     func testDisconnectingClosesTheConnection() async throws {
         _ = try await launch(touch: "touch")
 

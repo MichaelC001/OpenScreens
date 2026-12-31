@@ -473,6 +473,14 @@ private struct CredentialCard: View {
     }
 
     var body: some View {
+        #if os(iOS)
+        AboveKeyboard(field: focus) { card }
+        #else
+        card
+        #endif
+    }
+
+    private var card: some View {
         VStack(spacing: 18) {
             CardHeader(
                 computer: session.computer,
@@ -508,6 +516,7 @@ private struct CredentialCard: View {
                         .submitLabel(.next)
                         .onSubmit { focus = .password }
                         .credentialField()
+                        .id(Field.username)
                 }
                 SecureField("Password", text: $password)
                     .textContentType(.password)
@@ -515,6 +524,7 @@ private struct CredentialCard: View {
                     .submitLabel(.go)
                     .onSubmit(submit)
                     .credentialField()
+                    .id(Field.password)
             }
 
             if session.isSaved {
