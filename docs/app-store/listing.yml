@@ -171,6 +171,7 @@ review:
 
     IN-APP PURCHASE
     One: OpenScreens Pro, com.burakgon.openscreens.pro.lifetime, a non-consumable, in Settings > OpenScreens Pro. No subscription. Restore Purchases is under the price; both are gone once Pro is owned.
+    Pro Monthly and Pro Yearly in App Store Connect are from an earlier plan: not in the app, and not submitted.
     High Performance is the app's own receiver for the live video a Mac sends (Apple silicon, macOS 14 or later), not a function of iOS or a service of Apple's. Without Pro it runs for 20 minutes a day. The session then goes on in Standard, without a limit. Everything else is free.
     To see the purchase work without a Mac: tap +, type any address, tap Add. The library now says "High Performance is free for 20 min a day". Once Pro is bought, that line is gone.
 
