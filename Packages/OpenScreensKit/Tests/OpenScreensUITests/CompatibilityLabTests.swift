@@ -586,7 +586,7 @@ struct CompatibilityLabTests {
             return
         }
         session.answerHostKey(trust: true)
-        #expect(await waitUntil { session.phase == .connected }, "\(session.phase)")
+        #expect(await waitUntil { SessionTesting.isUp(session) }, "\(session.phase)")
     }
 
     @Test(arguments: CompatibilityLab.serversToVouchFor)
@@ -624,7 +624,7 @@ struct CompatibilityLabTests {
 
         // Accepting it puts the new one in place of the old.
         session.answerHostKey(trust: true)
-        #expect(await waitUntil { session.phase == .connected }, "\(session.phase)")
+        #expect(await waitUntil { SessionTesting.isUp(session) }, "\(session.phase)")
         let recorded = try model.trustedServers.all()
         #expect(recorded.count == 1)
         #expect(recorded.first?.keys.map(\.fingerprint) == [prompt.fingerprint])

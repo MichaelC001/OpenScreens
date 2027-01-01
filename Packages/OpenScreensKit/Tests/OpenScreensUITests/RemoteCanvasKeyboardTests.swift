@@ -53,7 +53,7 @@ struct RemoteCanvasKeyboardTests {
         computer.settings.sharedClipboard = false
         let session = model.sessions.open(model.library.add(computer))
         session.start()
-        try #require(await SessionTesting.waitUntil { session.phase == .connected })
+        try #require(await SessionTesting.waitUntil { SessionTesting.isUp(session) })
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 640, height: 400),
             styleMask: [.titled], backing: .buffered, defer: true)
@@ -124,7 +124,7 @@ struct RemoteCanvasKeyboardTests {
         try #require(await shown.server.waitForEvents(timeout: .seconds(15)) {
             $0.contains(.key(keysym: Keysym.shiftLeft, isDown: false))
         })
-        try #require(await SessionTesting.waitUntil { shown.session.phase == .connected })
+        try #require(await SessionTesting.waitUntil { SessionTesting.isUp(shown.session) })
         shown.server.clearEvents()
 
         try shown.flagsChanged(Self.shift, .shift)

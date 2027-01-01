@@ -68,7 +68,7 @@ struct LaptopKeyboardTests {
             model.sessions.close(session)
             server.stop()
         }
-        #expect(await waitUntil { session.phase == .connected })
+        #expect(await waitUntil { SessionTesting.isUp(session) })
 
         input.touchDown("commandLeft")
         input.touchDown("c")
@@ -89,7 +89,7 @@ struct LaptopKeyboardTests {
             model.sessions.close(session)
             server.stop()
         }
-        #expect(await waitUntil { session.phase == .connected })
+        #expect(await waitUntil { SessionTesting.isUp(session) })
 
         input.touchDown("shiftLeft")
         input.touchUp("shiftLeft")
@@ -115,7 +115,7 @@ struct LaptopKeyboardTests {
             model.sessions.close(session)
             server.stop()
         }
-        #expect(await waitUntil { session.phase == .connected })
+        #expect(await waitUntil { SessionTesting.isUp(session) })
 
         input.touchDown("fn")
         input.touchDown("1")
@@ -144,7 +144,7 @@ struct LaptopKeyboardTests {
             model.sessions.close(session)
             server.stop()
         }
-        #expect(await waitUntil { session.phase == .connected })
+        #expect(await waitUntil { SessionTesting.isUp(session) })
 
         input.touchDown("commandLeft")
         input.touchDown("c")
@@ -166,7 +166,7 @@ struct LaptopKeyboardTests {
             model.sessions.close(session)
             server.stop()
         }
-        #expect(await waitUntil { session.phase == .connected })
+        #expect(await waitUntil { SessionTesting.isUp(session) })
 
         input.touchDown("caps")
         input.touchUp("caps")

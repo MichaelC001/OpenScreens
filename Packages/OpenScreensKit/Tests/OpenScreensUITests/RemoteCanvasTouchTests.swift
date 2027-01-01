@@ -93,7 +93,7 @@ struct RemoteCanvasTouchTests {
         let canvas = RemoteCanvasView(session: session)
         canvas.frame = CGRect(x: 0, y: 0, width: 640, height: 400)
         session.start()
-        try #require(await SessionTesting.waitUntil { session.phase == .connected })
+        try #require(await SessionTesting.waitUntil { SessionTesting.isUp(session) })
         canvas.setNeedsLayout()
         canvas.layoutIfNeeded()
         try #require(await SessionTesting.waitUntil { session.viewport.isReady })
@@ -109,7 +109,7 @@ struct RemoteCanvasTouchTests {
             return false
         })
         meanwhile()
-        try #require(await SessionTesting.waitUntil(timeout: .seconds(15)) { shown.session.phase == .connected })
+        try #require(await SessionTesting.waitUntil(timeout: .seconds(15)) { SessionTesting.isUp(shown.session) })
     }
 
     /// The finger that drags can be lifted while the connection is being made

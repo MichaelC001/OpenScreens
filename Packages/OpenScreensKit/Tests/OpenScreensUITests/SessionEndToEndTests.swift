@@ -185,7 +185,7 @@ struct SessionEndToEndTests {
         }
         session.start()
 
-        #expect(await waitUntil { session.phase == .connected })
+        #expect(await waitUntil { SessionTesting.isUp(session) })
         #expect(session.remoteSize == CGSize(width: 320, height: 200))
         #expect(session.engine.serverName == "OpenScreens Demo")
         #expect(session.activeQuality == .standard)
@@ -214,7 +214,7 @@ struct SessionEndToEndTests {
         model.sessions.sessionCountsAsUse = { asked.append($0); return false }
 
         session.start()
-        #expect(await waitUntil { session.phase == .connected })
+        #expect(await waitUntil { SessionTesting.isUp(session) })
         #expect(asked.isEmpty)
         try await Task.sleep(for: .milliseconds(300))
 
@@ -264,7 +264,7 @@ struct SessionEndToEndTests {
         #expect(asked == 0)
 
         session.start()
-        #expect(await waitUntil { session.phase == .connected })
+        #expect(await waitUntil { SessionTesting.isUp(session) })
 
         // Left too soon for it to count: it is asked about the next time.
         model.resignActive()
@@ -298,7 +298,7 @@ struct SessionEndToEndTests {
         #expect(!presenter.hasContents)
 
         session.start()
-        #expect(await waitUntil { session.phase == .connected })
+        #expect(await waitUntil { SessionTesting.isUp(session) })
         #expect(await waitUntil { presenter.hasContents })
         #expect(presenter.layer.contents != nil)
         #expect(presenter.presentedPixelSize == CGSize(width: 320, height: 200))
@@ -336,7 +336,7 @@ struct SessionEndToEndTests {
             server.stop()
         }
         session.start()
-        #expect(await waitUntil { session.phase == .connected })
+        #expect(await waitUntil { SessionTesting.isUp(session) })
         let presenter = session.engine.framebufferPresenter
         #expect(await waitUntil { presenter.hasContents })
 
@@ -384,7 +384,7 @@ struct SessionEndToEndTests {
         let (session, server, model) = try await makeSession()
         defer { server.stop() }
         session.start()
-        #expect(await waitUntil { session.phase == .connected })
+        #expect(await waitUntil { SessionTesting.isUp(session) })
         #expect(await waitUntil { SessionTesting.hasPicture(session) })
         let id = session.computer.id
         #expect(model.previews.image(for: id) == nil)
@@ -409,7 +409,7 @@ struct SessionEndToEndTests {
             server.stop()
         }
         session.start()
-        try #require(await waitUntil { session.phase == .connected })
+        try #require(await waitUntil { SessionTesting.isUp(session) })
 
         // Losing focus releases the button at the last point the canvas saw.
         let point = CGPoint(x: 300, y: 180)
@@ -432,7 +432,7 @@ struct SessionEndToEndTests {
             server.stop()
         }
         session.start()
-        #expect(await waitUntil { session.phase == .connected })
+        #expect(await waitUntil { SessionTesting.isUp(session) })
 
         session.click(.left, at: CGPoint(x: 123, y: 45))
         session.click(.right, at: CGPoint(x: 300, y: 199))
@@ -459,7 +459,7 @@ struct SessionEndToEndTests {
             server.stop()
         }
         session.start()
-        #expect(await waitUntil { session.phase == .connected })
+        #expect(await waitUntil { SessionTesting.isUp(session) })
 
         // Three lines down: three clicks.
         session.scrollWheel(
@@ -490,7 +490,7 @@ struct SessionEndToEndTests {
             server.stop()
         }
         session.start()
-        #expect(await waitUntil { session.phase == .connected })
+        #expect(await waitUntil { SessionTesting.isUp(session) })
 
         let place = CGPoint(x: 40, y: 30)
         session.pointer(buttons: .left, at: place)
@@ -576,7 +576,7 @@ struct SessionEndToEndTests {
             server.stop()
         }
         session.start()
-        #expect(await waitUntil { session.phase == .connected })
+        #expect(await waitUntil { SessionTesting.isUp(session) })
 
         // A 640×400 view showing a 320×200 screen: exactly 2 points per pixel.
         session.viewport.contentSize = session.remoteSize
@@ -593,7 +593,7 @@ struct SessionEndToEndTests {
             server.stop()
         }
         session.start()
-        #expect(await waitUntil { session.phase == .connected })
+        #expect(await waitUntil { SessionTesting.isUp(session) })
 
         session.type("Hi!")
         session.tap(.special(.returnKey))
@@ -620,7 +620,7 @@ struct SessionEndToEndTests {
             server.stop()
         }
         session.start()
-        #expect(await waitUntil { session.phase == .connected })
+        #expect(await waitUntil { SessionTesting.isUp(session) })
 
         // ⌘C is Control-C on a PC, unless the user turns the swap off.
         session.hardwareModifier(.leftCommand, down: true)
@@ -657,7 +657,7 @@ struct SessionEndToEndTests {
             server.stop()
         }
         session.start()
-        #expect(await waitUntil { session.phase == .connected })
+        #expect(await waitUntil { SessionTesting.isUp(session) })
 
         session.hardwareModifier(.leftShift, down: true)
         session.hardwareKeyDown(KeyStroke(key: 0, text: "A", textWithoutOption: "A", shortcutText: "a"))
@@ -682,7 +682,7 @@ struct SessionEndToEndTests {
             server.stop()
         }
         session.start()
-        #expect(await waitUntil { session.phase == .connected })
+        #expect(await waitUntil { SessionTesting.isUp(session) })
 
         session.toggleLatched(.shift)
         session.tap(keysym: Keysym.character("a"))
@@ -701,7 +701,7 @@ struct SessionEndToEndTests {
             server.stop()
         }
         session.start()
-        #expect(await waitUntil { session.phase == .connected })
+        #expect(await waitUntil { SessionTesting.isUp(session) })
 
         session.click(.left, at: CGPoint(x: 10, y: 10))
         session.type("secret")
@@ -739,7 +739,7 @@ struct SessionEndToEndTests {
         })
 
         session.submitCredentials(username: "", password: "s3cret", remember: true)
-        #expect(await waitUntil { session.phase == .connected })
+        #expect(await waitUntil { SessionTesting.isUp(session) })
         #expect(model.credentials.password(for: session.computer.id) == "s3cret")
         #expect(model.library.computer(session.computer.id)?.lastConnectedAt != nil)
     }
@@ -828,7 +828,7 @@ struct SessionEndToEndTests {
 
         #expect(storage.accounts().isEmpty)
         session.start()
-        #expect(await waitUntil { session.phase == .connected })
+        #expect(await waitUntil { SessionTesting.isUp(session) })
         #expect(storage.accounts().isEmpty)
     }
 
@@ -843,7 +843,7 @@ struct SessionEndToEndTests {
             server.stop()
         }
         session.start()
-        #expect(await waitUntil { session.phase == .connected })
+        #expect(await waitUntil { SessionTesting.isUp(session) })
         #expect(storage.accounts().isEmpty)
 
         session.saveToLibrary()
@@ -867,7 +867,7 @@ struct SessionEndToEndTests {
             return false
         })
         session.submitCredentials(username: "", password: "pilot", remember: true)
-        try #require(await waitUntil { session.phase == .connected })
+        try #require(await waitUntil { SessionTesting.isUp(session) })
         #expect(storage.accounts().isEmpty)
 
         server.endSessions(announced: true)
@@ -876,7 +876,7 @@ struct SessionEndToEndTests {
             return false
         })
         session.retry()
-        #expect(await waitUntil { session.phase == .connected })
+        #expect(await waitUntil { SessionTesting.isUp(session) })
         #expect(storage.accounts().isEmpty)
     }
 
@@ -907,7 +907,7 @@ struct SessionEndToEndTests {
         defer { server.stop() }
         #expect(session.settings.reconnectAutomatically)
         session.start()
-        #expect(await waitUntil { session.phase == .connected })
+        #expect(await waitUntil { SessionTesting.isUp(session) })
         server.clearEvents()
 
         server.endSessions(announced: true)
@@ -925,7 +925,7 @@ struct SessionEndToEndTests {
 
         // Asking for it is another matter.
         session.retry()
-        #expect(await waitUntil { session.phase == .connected })
+        #expect(await waitUntil { SessionTesting.isUp(session) })
     }
 
     /// The counterpart: a connection that just drops is a fault, and the
@@ -934,12 +934,12 @@ struct SessionEndToEndTests {
         let (session, server, _) = try await makeSession()
         defer { server.stop() }
         session.start()
-        #expect(await waitUntil { session.phase == .connected })
+        #expect(await waitUntil { SessionTesting.isUp(session) })
         server.clearEvents()
 
         server.endSessions(announced: false)
         #expect(await server.waitForEvents(timeout: .seconds(15)) { $0.contains(.connected) })
-        #expect(await waitUntil { session.phase == .connected })
+        #expect(await waitUntil { SessionTesting.isUp(session) })
     }
 
     /// What went wrong with a picture that has not changed since is only set
@@ -953,13 +953,13 @@ struct SessionEndToEndTests {
         session.reconnect()
         #expect(session.phase == .idle)
         session.start()
-        #expect(await waitUntil { session.phase == .connected })
+        #expect(await waitUntil { SessionTesting.isUp(session) })
         #expect(await waitUntil { SessionTesting.hasPicture(session) })
         server.clearEvents()
 
         session.reconnect()
         #expect(await server.waitForEvents(timeout: .seconds(15)) { $0.contains(.connected) })
-        #expect(await waitUntil { session.phase == .connected })
+        #expect(await waitUntil { SessionTesting.isUp(session) })
         #expect(await waitUntil { SessionTesting.hasPicture(session) })
         #expect(model.sessions.sessions.map(\.id) == [session.id])
     }
@@ -975,7 +975,7 @@ struct SessionEndToEndTests {
             server.stop()
         }
         session.start()
-        #expect(await waitUntil { session.phase == .connected })
+        #expect(await waitUntil { SessionTesting.isUp(session) })
 
         // Nothing has been said about how the device is held: a phone that
         // does not fold, or one whose hinge the system does not report.
@@ -1013,7 +1013,7 @@ struct SessionEndToEndTests {
             server.stop()
         }
         session.start()
-        #expect(await waitUntil { session.phase == .connected })
+        #expect(await waitUntil { SessionTesting.isUp(session) })
 
         #expect(session.devicePosture == nil)
         #expect(session.settings == session.computer.settings)
@@ -1042,7 +1042,7 @@ struct SessionEndToEndTests {
             server.stop()
         }
         session.start()
-        #expect(await waitUntil { session.phase == .connected })
+        #expect(await waitUntil { SessionTesting.isUp(session) })
         session.devicePostureChanged(to: .folded)
         #expect(session.settings.touchInput == .touch)
 
@@ -1090,7 +1090,7 @@ struct SessionEndToEndTests {
             server.stop()
         }
         session.start()
-        #expect(await waitUntil { session.phase == .connected })
+        #expect(await waitUntil { SessionTesting.isUp(session) })
 
         session.viewDidResize(to: CGSize(width: 640, height: 400), displayScale: 2)
         session.viewDidResize(to: CGSize(width: 400, height: 640), displayScale: 2)
@@ -1110,7 +1110,7 @@ struct SessionEndToEndTests {
             server.stop()
         }
         session.start()
-        #expect(await waitUntil { session.phase == .connected })
+        #expect(await waitUntil { SessionTesting.isUp(session) })
         session.devicePostureChanged(to: .open)
         session.viewDidResize(to: CGSize(width: 669, height: 935), displayScale: 3)
         let before = session.displaySizeRequestCount
@@ -1141,7 +1141,7 @@ struct SessionEndToEndTests {
             server.stop()
         }
         session.start()
-        #expect(await waitUntil { session.phase == .connected })
+        #expect(await waitUntil { SessionTesting.isUp(session) })
         session.devicePostureChanged(to: .open)
         session.viewDidResize(to: CGSize(width: 669, height: 935), displayScale: 3)
         let before = session.displaySizeRequestCount
@@ -1199,7 +1199,7 @@ struct SessionEndToEndTests {
         let (session, server, model) = try await makeSession()
         defer { server.stop() }
         session.start()
-        #expect(await waitUntil { session.phase == .connected })
+        #expect(await waitUntil { SessionTesting.isUp(session) })
 
         model.sessions.close(session)
         #expect(session.phase == .ended)
@@ -1275,7 +1275,7 @@ struct SessionEndToEndTests {
             server.stop()
         }
         session.start()
-        #expect(await waitUntil { session.phase == .connected })
+        #expect(await waitUntil { SessionTesting.isUp(session) })
         session.pictureInPictureChanged(isUp: true)
         session.appMovedToBackground(true)
 
@@ -1294,7 +1294,7 @@ struct SessionEndToEndTests {
             server.stop()
         }
         session.start()
-        #expect(await waitUntil { session.phase == .connected })
+        #expect(await waitUntil { SessionTesting.isUp(session) })
         server.clearEvents()
 
         var phases: [RemoteSession.Phase] = []

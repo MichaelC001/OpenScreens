@@ -25,7 +25,7 @@ struct SessionRetryTests {
         defer { server.stop() }
         session.retry()
 
-        #expect(await SessionTesting.waitUntil { session.phase == .connected })
+        #expect(await SessionTesting.waitUntil { SessionTesting.isUp(session) })
     }
 
     /// An address that was wrong is put right in the library, with the
@@ -46,7 +46,7 @@ struct SessionRetryTests {
         model.library.update(computer.id) { $0.port = Int(right) }
         session.retry()
 
-        #expect(await SessionTesting.waitUntil { session.phase == .connected })
+        #expect(await SessionTesting.waitUntil { SessionTesting.isUp(session) })
         #expect(session.computer.port == Int(right))
     }
 
@@ -68,7 +68,7 @@ struct SessionRetryTests {
         model.library.update(computer.id) { $0.port = Int(right) }
         #expect(model.sessions.open(computer) === session)
 
-        #expect(await SessionTesting.waitUntil { session.phase == .connected })
+        #expect(await SessionTesting.waitUntil { SessionTesting.isUp(session) })
     }
 
     /// A session that had been connected is one the engine can take up again
@@ -80,7 +80,7 @@ struct SessionRetryTests {
         let session = model.sessions.open(computer)
         defer { model.sessions.close(session) }
         session.start()
-        try #require(await SessionTesting.waitUntil { session.phase == .connected })
+        try #require(await SessionTesting.waitUntil { SessionTesting.isUp(session) })
         session.engine.configuration.reconnectionPolicy = VNCReconnectionPolicy(
             maximumAttempts: 1, initialDelay: 0)
         first.stop()
@@ -92,7 +92,7 @@ struct SessionRetryTests {
         model.library.update(computer.id) { $0.port = Int(port) }
         session.retry()
 
-        #expect(await SessionTesting.waitUntil { session.phase == .connected })
+        #expect(await SessionTesting.waitUntil { SessionTesting.isUp(session) })
         #expect(second.events.contains(.connected))
     }
 
@@ -106,7 +106,7 @@ struct SessionRetryTests {
         let session = model.sessions.open(computer)
         defer { model.sessions.close(session) }
         session.start()
-        try #require(await SessionTesting.waitUntil { session.phase == .connected })
+        try #require(await SessionTesting.waitUntil { SessionTesting.isUp(session) })
         session.engine.configuration.reconnectionPolicy = VNCReconnectionPolicy(
             maximumAttempts: 1, initialDelay: 0)
         server.stop()
@@ -120,7 +120,7 @@ struct SessionRetryTests {
         session.update { $0.colorDepth = .thousands }
         session.retry()
 
-        #expect(await SessionTesting.waitUntil { session.phase == .connected })
+        #expect(await SessionTesting.waitUntil { SessionTesting.isUp(session) })
         #expect(session.engine.configuration.videoQualityMode == .fullQuality)
         #expect(session.settings.quality == .fullQuality)
         #expect(session.settings.colorDepth == .thousands)
@@ -139,7 +139,7 @@ struct SessionRetryTests {
         let session = model.sessions.open(model.library.add(computer))
         defer { model.sessions.close(session) }
         session.start()
-        try #require(await SessionTesting.waitUntil { session.phase == .connected })
+        try #require(await SessionTesting.waitUntil { SessionTesting.isUp(session) })
         // What the engine does once no video has come, without its own tries.
         session.engine.configuration.reconnectionPolicy = VNCReconnectionPolicy(maximumAttempts: 0)
         session.engine.forceMediaBootstrapReconnect(reason: "a test")
@@ -158,7 +158,7 @@ struct SessionRetryTests {
         defer { again.stop() }
         session.retry()
 
-        #expect(await SessionTesting.waitUntil { session.phase == .connected })
+        #expect(await SessionTesting.waitUntil { SessionTesting.isUp(session) })
         #expect(session.engine.configuration.videoQualityMode == .standard)
         #expect(session.fallbackReason != nil)
         #expect(session.settings.quality == .highPerformance)
@@ -175,7 +175,7 @@ struct SessionRetryTests {
         session.start()
         try #require(await SessionTesting.waitUntil { session.isAskingToSignIn })
         session.submitCredentials(username: "", password: "before", remember: true)
-        try #require(await SessionTesting.waitUntil { session.phase == .connected })
+        try #require(await SessionTesting.waitUntil { SessionTesting.isUp(session) })
         session.engine.configuration.reconnectionPolicy = VNCReconnectionPolicy(
             maximumAttempts: 3, initialDelay: 0.2)
         server.stop()
@@ -187,6 +187,6 @@ struct SessionRetryTests {
 
         try #require(await SessionTesting.waitUntil { session.isAskingToSignIn })
         session.submitCredentials(username: "", password: "after", remember: false)
-        #expect(await SessionTesting.waitUntil { session.phase == .connected })
+        #expect(await SessionTesting.waitUntil { SessionTesting.isUp(session) })
     }
 }

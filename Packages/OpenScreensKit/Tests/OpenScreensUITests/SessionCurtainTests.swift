@@ -28,7 +28,7 @@ struct SessionCurtainTests {
         // Not before the session has seen to it that it is connected, which
         // on a busy computer takes a moment more: a curtain drawn by hand in
         // between is drawn a second time.
-        try #require(await SessionTesting.waitUntil { session.phase == .connected && session.connectedAt != nil })
+        try #require(await SessionTesting.waitUntil { SessionTesting.isUp(session) })
         return session
     }
 
@@ -39,7 +39,7 @@ struct SessionCurtainTests {
             if case .reconnecting = session.phase { return true }
             return false
         })
-        try #require(await SessionTesting.waitUntil(timeout: .seconds(15)) { session.phase == .connected })
+        try #require(await SessionTesting.waitUntil(timeout: .seconds(15)) { SessionTesting.isUp(session) })
     }
 
     /// It was asked for on the first connection only. After a moment without

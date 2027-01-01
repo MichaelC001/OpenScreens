@@ -22,7 +22,7 @@ struct SessionQuitTests {
         try model.credentials.setPassword("anything", for: computer.id, kind: .screenSharing)
         let session = model.sessions.open(model.library.add(computer))
         session.start()
-        try #require(await SessionTesting.waitUntil { session.phase == .connected })
+        try #require(await SessionTesting.waitUntil { SessionTesting.isUp(session) })
         return session
     }
 

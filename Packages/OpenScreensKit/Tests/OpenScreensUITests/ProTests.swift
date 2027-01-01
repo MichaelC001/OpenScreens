@@ -1177,7 +1177,7 @@ struct SessionWithoutHighPerformanceTests {
             $0.settings.sharedClipboard = false
             change(&$0.settings)
         }
-        try #require(await SessionTesting.waitUntil { session.isConnected })
+        try #require(await SessionTesting.waitUntil { SessionTesting.isUp(session) })
         return (session, model, server)
     }
 
